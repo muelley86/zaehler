@@ -8,9 +8,17 @@ from typing import Any, cast
 import pytest
 from fastapi.testclient import TestClient
 from httpx import Response
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from meters.models import User, UserMeasuringPointAccess
+from meters.models import (
+    AuditAction,
+    AuditEntityType,
+    AuditLog,
+    User,
+    UserMeasuringPointAccess,
+    UserRole,
+)
 
 
 def _grant(db: Session, *, user: User, mp_id: int, granted_by: User) -> None:
@@ -313,3 +321,108 @@ def test_recorder_write_still_works(
     resp = WRITE_CALLS["create_reading"](recorder_client, ids)
 
     assert resp.status_code == 201, resp.text
+
+
+def test_admin_creates_reader(admin_client: TestClient) -> None:
+    resp = admin_client.post(
+        "/api/v1/users",
+        json={
+            "username": "buchhaltung",
+            "email": None,
+            "role": "reader",
+            "initial_password": "test-pass-1234",
+        },
+    )
+
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["role"] == "reader"
+
+
+def test_last_admin_cannot_be_demoted_to_reader(
+    admin_client: TestClient,
+    admin_user: User,
+    db: Session,
+) -> None:
+    # Wie im bestehenden Test fuer recorder: der einzige aktive Admin ist der
+    # Akteur selbst, die Self-Action-Sperre greift (409) vor dem Last-Admin-Schutz.
+    resp = admin_client.patch(f"/api/v1/users/{admin_user.id}", json={"role": "reader"})
+
+    assert resp.status_code == 409
+    assert resp.json()["title"] == "Cannot perform action on own account"
+    db.expire_all()
+    refreshed = db.get(User, admin_user.id)
+    assert refreshed is not None
+    assert refreshed.role is UserRole.ADMIN
+
+
+def test_role_change_to_reader_removes_grants(
+    db: Session,
+    admin_user: User,
+    recorder_user: User,
+    admin_client: TestClient,
+    two_mps: tuple[dict[str, Any], dict[str, Any]],
+) -> None:
+    a, b = two_mps
+    _grant(db, user=recorder_user, mp_id=a["id"], granted_by=admin_user)
+    _grant(db, user=recorder_user, mp_id=b["id"], granted_by=admin_user)
+
+    resp = admin_client.patch(f"/api/v1/users/{recorder_user.id}", json={"role": "reader"})
+
+    assert resp.status_code == 200, resp.text
+    db.expire_all()
+    remaining = db.scalars(
+        select(UserMeasuringPointAccess).where(UserMeasuringPointAccess.user_id == recorder_user.id)
+    ).all()
+    assert remaining == []
+    entry = db.scalars(
+        select(AuditLog)
+        .where(AuditLog.entity_type == AuditEntityType.USER)
+        .where(AuditLog.entity_id == recorder_user.id)
+        .where(AuditLog.action == AuditAction.UPDATE)
+        .order_by(AuditLog.id.desc())
+    ).first()
+    assert entry is not None
+    assert entry.diff is not None
+    assert entry.diff["role"] == {"from": "recorder", "to": "reader"}
+    assert entry.diff["access_revoked"] == sorted([a["id"], b["id"]])
+
+
+def test_role_change_to_reader_without_grants_has_no_access_revoked(
+    db: Session,
+    recorder_user: User,
+    admin_client: TestClient,
+) -> None:
+    resp = admin_client.patch(f"/api/v1/users/{recorder_user.id}", json={"role": "reader"})
+
+    assert resp.status_code == 200, resp.text
+    db.expire_all()
+    entry = db.scalars(
+        select(AuditLog)
+        .where(AuditLog.entity_id == recorder_user.id)
+        .where(AuditLog.action == AuditAction.UPDATE)
+    ).one()
+    assert entry.diff is not None
+    assert "access_revoked" not in entry.diff
+
+
+def test_get_user_access_for_reader_returns_all(
+    admin_client: TestClient,
+    reader_user: User,
+    two_mps: tuple[dict[str, Any], dict[str, Any]],
+) -> None:
+    resp = admin_client.get(f"/api/v1/users/{reader_user.id}/measuring-points")
+
+    assert resp.status_code == 200
+    assert set(resp.json()["measuring_point_ids"]) == {two_mps[0]["id"], two_mps[1]["id"]}
+
+
+def test_put_user_access_rejects_reader_target(
+    admin_client: TestClient,
+    reader_user: User,
+) -> None:
+    resp = admin_client.put(
+        f"/api/v1/users/{reader_user.id}/measuring-points",
+        json={"measuring_point_ids": []},
+    )
+
+    assert resp.status_code == 422

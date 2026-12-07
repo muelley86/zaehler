@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Request, status
 from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
 from meters.api.deps import AdminUser, DbDep, client_ip
 from meters.core.problem import ProblemError
@@ -35,6 +36,7 @@ from meters.schemas import (
     UserUpdate,
 )
 from meters.services import auth as auth_service
+from meters.services.access import sees_all_measuring_points
 from meters.services.audit import record
 from meters.services.user_guard import assert_not_last_active_admin, assert_not_self
 
@@ -107,7 +109,7 @@ def update_user(
     )
     if role_change_requested:
         assert_not_self(actor_user_id=admin.id, target_user_id=user.id, action="change-role")
-        if user.role is UserRole.ADMIN and payload.role is UserRole.RECORDER:
+        if user.role is UserRole.ADMIN and payload.role is not UserRole.ADMIN:
             assert_not_last_active_admin(db, user, action="demote")
     if deactivation_requested:
         assert_not_self(actor_user_id=admin.id, target_user_id=user.id, action="deactivate")
@@ -119,6 +121,10 @@ def update_user(
         user.email = payload.email
     if payload.role is not None and payload.role is not user.role:
         diff["role"] = {"from": user.role.value, "to": payload.role.value}
+        if payload.role is UserRole.READER:
+            revoked = _revoke_all_access(db, user.id)
+            if revoked:
+                diff["access_revoked"] = revoked
         user.role = payload.role
     if payload.is_active is not None and payload.is_active != user.is_active:
         diff["is_active"] = {"from": user.is_active, "to": payload.is_active}
@@ -278,6 +284,22 @@ def delete_user(
 # ---------------------------------------------------------------------------
 
 
+def _revoke_all_access(db: Session, user_id: int) -> list[int]:
+    """Loescht alle Zuordnungen des Users und liefert die MP-IDs sortiert."""
+    mp_ids = sorted(
+        db.scalars(
+            select(UserMeasuringPointAccess.measuring_point_id).where(
+                UserMeasuringPointAccess.user_id == user_id
+            )
+        )
+    )
+    if mp_ids:
+        db.query(UserMeasuringPointAccess).filter(
+            UserMeasuringPointAccess.user_id == user_id
+        ).delete(synchronize_session=False)
+    return mp_ids
+
+
 @router.get("/{user_id}/measuring-points", response_model=UserAccessRead)
 def get_user_access(
     user_id: int,
@@ -292,7 +314,7 @@ def get_user_access(
     user = db.get(User, user_id)
     if user is None:
         raise ProblemError(status_code=404, title="User not found")
-    if user.role is UserRole.ADMIN:
+    if sees_all_measuring_points(user):
         ids = list(db.scalars(select(MeasuringPoint.id).order_by(MeasuringPoint.id)))
     else:
         ids = list(
@@ -321,18 +343,18 @@ def set_user_access(
 
     Lehnt 422 ab, wenn:
     - der Ziel-User nicht existiert,
-    - der Ziel-User Admin ist (für Admins ist die Tabelle bedeutungslos),
+    - der Ziel-User Admin oder Leser ist (für diese ist die Tabelle bedeutungslos),
     - eine der angegebenen MP-IDs nicht existiert.
     """
     user = db.get(User, user_id)
     if user is None:
         raise ProblemError(status_code=404, title="User not found")
-    if user.role is UserRole.ADMIN:
+    if sees_all_measuring_points(user):
         raise ProblemError(
             status_code=422,
-            title="Cannot grant access to admin",
+            title="Cannot grant access to admin or reader",
             detail=(
-                "Admin-Benutzer haben automatisch Zugriff auf alle Messstellen — "
+                "Administratoren und Leser haben automatisch Zugriff auf alle Messstellen — "
                 "explizite Zuweisungen sind nicht zulässig."
             ),
         )
