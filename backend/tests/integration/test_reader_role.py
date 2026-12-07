@@ -196,6 +196,23 @@ def test_mp_users_lists_reader_as_role_access(
     assert by_name[reader_user.username]["source"] != "grant"
 
 
+def test_mp_users_lists_reader_with_leftover_grant_once(
+    db: Session,
+    admin_user: User,
+    admin_client: TestClient,
+    reader_user: User,
+    two_mps: tuple[dict[str, Any], dict[str, Any]],
+) -> None:
+    _grant(db, user=reader_user, mp_id=two_mps[0]["id"], granted_by=admin_user)
+
+    resp = admin_client.get(f"/api/v1/measuring-points/{two_mps[0]['id']}/users")
+
+    assert resp.status_code == 200
+    entries = [u for u in resp.json() if u["username"] == reader_user.username]
+    assert len(entries) == 1
+    assert entries[0]["source"] != "grant"
+
+
 FORBIDDEN_DETAIL = "Diese Aktion erfordert die Berechtigung zum Erfassen."
 
 
@@ -398,11 +415,13 @@ def test_role_change_to_reader_without_grants_has_no_access_revoked(
     db.expire_all()
     entry = db.scalars(
         select(AuditLog)
+        .where(AuditLog.entity_type == AuditEntityType.USER)
         .where(AuditLog.entity_id == recorder_user.id)
         .where(AuditLog.action == AuditAction.UPDATE)
     ).one()
     assert entry.diff is not None
     assert "access_revoked" not in entry.diff
+    assert "can_assign_qr_tokens" not in entry.diff
 
 
 def test_get_user_access_for_reader_returns_all(
@@ -426,3 +445,61 @@ def test_put_user_access_rejects_reader_target(
     )
 
     assert resp.status_code == 422
+
+
+def _set_qr_flag(db: Session, user: User, value: bool) -> None:
+    user.can_assign_qr_tokens = value
+    db.add(user)
+    db.commit()
+
+
+def test_role_change_to_reader_clears_qr_flag_and_audits_it(
+    db: Session,
+    recorder_user: User,
+    admin_client: TestClient,
+) -> None:
+    _set_qr_flag(db, recorder_user, True)
+
+    resp = admin_client.patch(f"/api/v1/users/{recorder_user.id}", json={"role": "reader"})
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["can_assign_qr_tokens"] is False
+    db.expire_all()
+    entry = db.scalars(
+        select(AuditLog)
+        .where(AuditLog.entity_type == AuditEntityType.USER)
+        .where(AuditLog.entity_id == recorder_user.id)
+        .where(AuditLog.action == AuditAction.UPDATE)
+    ).one()
+    assert entry.diff is not None
+    assert entry.diff["can_assign_qr_tokens"] == {"from": True, "to": False}
+
+
+def test_qr_flag_does_not_revive_after_round_trip(
+    db: Session,
+    recorder_user: User,
+    admin_client: TestClient,
+) -> None:
+    _set_qr_flag(db, recorder_user, True)
+
+    admin_client.patch(f"/api/v1/users/{recorder_user.id}", json={"role": "reader"})
+    resp = admin_client.patch(f"/api/v1/users/{recorder_user.id}", json={"role": "recorder"})
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["can_assign_qr_tokens"] is False
+
+
+def test_role_change_to_reader_wins_over_qr_flag_in_same_patch(
+    db: Session,
+    recorder_user: User,
+    admin_client: TestClient,
+) -> None:
+    _set_qr_flag(db, recorder_user, True)
+
+    resp = admin_client.patch(
+        f"/api/v1/users/{recorder_user.id}",
+        json={"role": "reader", "can_assign_qr_tokens": True},
+    )
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["can_assign_qr_tokens"] is False

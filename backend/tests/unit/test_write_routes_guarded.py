@@ -1,4 +1,4 @@
-"""Strukturtest: jede schreibende Route unter /api/v1 braucht eine Schreib-Berechtigung."""
+"""Strukturtest: jede schreibende Route der App braucht eine Schreib-Berechtigung."""
 
 from __future__ import annotations
 
@@ -12,12 +12,26 @@ from meters.main import app
 
 WRITE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 WRITE_GUARDS: set[Callable[..., object]] = {require_admin, require_billing, require_recorder}
-# Auth-Routen (eigenes Passwort, 2FA, Logout, Dashboard-Layout) bleiben fuer alle Rollen offen.
-OPEN_PREFIX = "/api/v1/auth/"
+# Auth-Routen (Login, eigenes Passwort, 2FA, Logout, Dashboard-Layout) bleiben fuer alle
+# Rollen offen. Explizit gelistet: eine neue Auth-Schreibroute faellt durch, bis sie hier steht.
+OPEN_AUTH_ROUTES: frozenset[str] = frozenset(
+    {
+        "POST /api/v1/auth/login",
+        "POST /api/v1/auth/logout",
+        "POST /api/v1/auth/change-password",
+        "POST /api/v1/auth/2fa/verify",
+        "POST /api/v1/auth/2fa/setup",
+        "POST /api/v1/auth/2fa/activate",
+        "POST /api/v1/auth/2fa/disable",
+        "POST /api/v1/auth/2fa/backup-codes/regenerate",
+        "PUT /api/v1/auth/me/dashboard-layout",
+    }
+)
 # Routen mit eigener Zugriffslogik statt Rollen-Dependency; jeweils mit Begruendung.
 EXEMPT_ROUTES: dict[str, str] = {}
-# Untergrenze, damit eine leere Route-Enumeration nie als "alles geschuetzt" durchgeht.
-MIN_EXPECTED_WRITE_ROUTES = 50
+# Untergrenze (Ist: 104 schreibende Routen, Puffer 5), damit eine leere oder halbe
+# Route-Enumeration nie als "alles geschuetzt" durchgeht.
+MIN_EXPECTED_WRITE_ROUTES = 99
 
 
 def _calls(dependant: Dependant) -> Iterator[Callable[..., object] | None]:
@@ -46,7 +60,7 @@ def _write_routes() -> list[tuple[str, Dependant]]:
         dependant = getattr(route, "dependant", None)
         path = getattr(route, "path", "")
         methods: set[str] = set(getattr(route, "methods", None) or ())
-        if dependant is None or not path.startswith("/api/v1/"):
+        if dependant is None:
             continue
         for method in sorted(methods & WRITE_METHODS):
             found.append((f"{method} {path}", dependant))
@@ -57,7 +71,7 @@ def _unguarded(routes: list[tuple[str, Dependant]]) -> list[str]:
     return [
         label
         for label, dependant in routes
-        if not label.split(" ", 1)[1].startswith(OPEN_PREFIX)
+        if label not in OPEN_AUTH_ROUTES
         and label not in EXEMPT_ROUTES
         and not WRITE_GUARDS & set(_calls(dependant))
     ]
@@ -69,12 +83,21 @@ def test_route_enumeration_finds_the_real_write_routes() -> None:
     assert len(labels) >= MIN_EXPECTED_WRITE_ROUTES
     assert "POST /api/v1/readings" in labels
     assert "POST /api/v1/auth/change-password" in labels
+    assert labels >= OPEN_AUTH_ROUTES
+    assert "PUT /api/v1/users/{user_id}/measuring-points" in labels
+    assert "POST /api/v1/billing-circles" in labels
 
 
 def test_every_write_route_requires_a_write_permission() -> None:
     unguarded = _unguarded(_write_routes())
 
     assert not unguarded, "Schreibende Routen ohne Rollen-Dependency:\n" + "\n".join(unguarded)
+
+
+def test_new_auth_write_route_is_not_exempt() -> None:
+    auth_route = next(dep for label, dep in _write_routes() if label in OPEN_AUTH_ROUTES)
+
+    assert _unguarded([("POST /api/v1/auth/neu", auth_route)]) == ["POST /api/v1/auth/neu"]
 
 
 def test_guard_check_reports_a_current_user_only_write_route() -> None:

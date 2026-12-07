@@ -125,12 +125,18 @@ def update_user(
             revoked = _revoke_all_access(db, user.id)
             if revoked:
                 diff["access_revoked"] = revoked
+            if user.can_assign_qr_tokens:
+                # Reader duerfen nie zuweisen; das Merkmal soll nach Rueckwechsel nicht
+                # unbemerkt wieder aufleben.
+                diff["can_assign_qr_tokens"] = {"from": True, "to": False}
+                user.can_assign_qr_tokens = False
         user.role = payload.role
     if payload.is_active is not None and payload.is_active != user.is_active:
         diff["is_active"] = {"from": user.is_active, "to": payload.is_active}
         user.is_active = payload.is_active
     if (
         payload.can_assign_qr_tokens is not None
+        and not (role_change_requested and payload.role is UserRole.READER)
         and payload.can_assign_qr_tokens != user.can_assign_qr_tokens
     ):
         diff["can_assign_qr_tokens"] = {
