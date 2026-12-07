@@ -116,7 +116,7 @@
     - unbekannt → "Ungültiger QR-Code"
   - Token-Endpoints (`/api/v1/qr-tokens`): Listing/Bulk-Create/Render-QR
     /Unassign/Delete sind admin-only. Der Assign-Endpoint ist auch für
-    Recorder offen, deren `User.can_assign_qr_tokens=true` ist — und nur
+    Recorder (nicht Reader) offen, deren `User.can_assign_qr_tokens=true` ist — und nur
     für MPs, auf die der Recorder über Feature B Zugriff hat.
   - `parseScannedUrl` versteht zusätzlich das Legacy-Format `?mp=X` für
     eventuell noch existierende ausgedruckte Direkt-URL-Etiketten —

@@ -28,7 +28,7 @@ auf eigener Hardware. Keine Cloud, keine externen Abhängigkeiten zur Laufzeit.
 Monorepo (`/backend`, `/frontend`, `/docs`, `/deploy`). Das Frontend wird gebaut und
 vom FastAPI als Static Files ausgeliefert — ein Prozess, ein Port (Standard 8000).
 API unter `/api/v1/...`, alles andere fällt per SPA-Fallback auf `index.html`.
-Multi-User mit gemeinsamem Datenbestand, Rollen `admin` und `recorder`.
+Multi-User mit gemeinsamem Datenbestand, Rollen `admin`, `recorder` und `reader`.
 
 ## Entwicklungs-Befehle
 
