@@ -11,6 +11,7 @@ import {
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 
+import { sectionsFor } from '@/features/admin/adminNav';
 import { useAuth } from '@/features/auth/auth-context';
 import { TwoFactorSection } from '@/features/auth/TwoFactorSection';
 import { IosInstallHintCard } from '@/features/offline/IosInstallHintCard';
@@ -57,6 +58,7 @@ export function MorePage() {
   const { rememberFilters, setRememberFilters } = useFilterPrefs();
   const navigate = useNavigate();
   const isAdmin = me?.role === 'admin';
+  const billingSections = isAdmin ? [] : sectionsFor(me);
 
   const [themeChoice, setThemeChoice] = useState<ThemeChoice>(() => getStoredTheme());
   useEffect(() => applyTheme(themeChoice), [themeChoice]);
@@ -188,6 +190,18 @@ export function MorePage() {
                 label="Verwaltung"
                 sublabel="Benutzer, Messstellen, System …"
               />
+            </RowGroup>
+          </Section>
+        ) : null}
+
+        {/* Abrechnung — Nicht-Admins mit dem Merkmal „Abrechnung“. Admins erreichen das
+            Modul ueber die Verwaltung. Mobil ist dies der einzige Einstieg. */}
+        {billingSections.length > 0 ? (
+          <Section header="Abrechnung">
+            <RowGroup>
+              {billingSections.map((s) => (
+                <Row key={s.to} to={s.to} icon={s.icon} label={s.label} sublabel={s.description} />
+              ))}
             </RowGroup>
           </Section>
         ) : null}

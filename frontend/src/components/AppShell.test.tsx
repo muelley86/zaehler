@@ -15,13 +15,19 @@ import { renderWithRouter } from '@/tests/render';
 import { AppShell } from './AppShell';
 
 const { authState, onlineState } = vi.hoisted(() => ({
-  authState: { role: 'admin' },
+  authState: { role: 'admin', can_billing: false },
   onlineState: { pendingCount: 0 },
 }));
 
 vi.mock('@/features/auth/auth-context', () => ({
   useAuth: () => ({
-    me: { id: 1, username: 'tester', role: authState.role, is_active: true },
+    me: {
+      id: 1,
+      username: 'tester',
+      role: authState.role,
+      is_active: true,
+      can_billing: authState.can_billing,
+    },
     loading: false,
     login: vi.fn(),
     logout: vi.fn(),
@@ -55,6 +61,7 @@ function hrefs(): string[] {
 describe('AppShell', () => {
   beforeEach(() => {
     authState.role = 'admin';
+    authState.can_billing = false;
     onlineState.pendingCount = 0;
   });
 
@@ -100,5 +107,31 @@ describe('AppShell', () => {
     renderShell();
     expect(hrefs()).toContain('/erfassen');
     expect(screen.getByRole('link', { name: 'Neue Erfassung' })).toBeInTheDocument();
+  });
+
+  it.each(['recorder', 'reader'])(
+    'zeigt einem %s mit Merkmal Abrechnung den Eintrag Abrechnung',
+    (role) => {
+      authState.role = role;
+      authState.can_billing = true;
+      renderShell();
+      const link = screen.getByTestId('sidebar-billing');
+      expect(link).toHaveAttribute('href', '/admin/abrechnungskreise');
+      expect(link).toHaveTextContent('Abrechnung');
+      expect(hrefs()).not.toContain('/admin');
+    },
+  );
+
+  it('zeigt ohne Merkmal Abrechnung keinen Abrechnungs-Eintrag', () => {
+    authState.role = 'reader';
+    renderShell();
+    expect(screen.queryByTestId('sidebar-billing')).not.toBeInTheDocument();
+  });
+
+  it('zeigt einem Admin nur Verwaltung, keinen eigenen Abrechnungs-Eintrag', () => {
+    authState.can_billing = true;
+    renderShell();
+    expect(hrefs()).toContain('/admin');
+    expect(screen.queryByTestId('sidebar-billing')).not.toBeInTheDocument();
   });
 });
