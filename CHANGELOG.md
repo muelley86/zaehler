@@ -10,6 +10,13 @@ Ab v1.0.0 wird dieses File **automatisch** von
 generiert. Manuelle Einträge bitte oberhalb der nächsten Tag-Zeile
 ergänzen, sonst werden sie beim nächsten Lauf überschrieben.
 
+## [2.95.0](https://github.com/muelley86/zaehler/compare/v2.94.2...v2.95.0) (2026-12-07)
+
+
+### Funktionen
+
+* Benutzerrolle reader (lesen, auswerten, exportieren) ([#418](https://github.com/muelley86/zaehler/issues/418)) ([eb149da](https://github.com/muelley86/zaehler/commit/eb149da10f5543c6596836b2bf80c6696ef4729c))
+
 ## [2.94.2](https://github.com/muelley86/zaehler/compare/v2.94.1...v2.94.2) (2026-11-20)
 
 
