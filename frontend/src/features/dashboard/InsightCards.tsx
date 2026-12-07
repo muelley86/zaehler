@@ -10,13 +10,15 @@
  * Text, damit die Kachel (und damit die Anordnung) stabil bleibt.
  */
 
-import { Fragment, useId, useState } from 'react';
+import { Fragment, useContext, useId, useState } from 'react';
 import type { ReactNode } from 'react';
 import { AlertTriangle, TrendingDown, TrendingUp } from 'lucide-react';
 import { Link } from 'react-router';
 
 import { Section } from '@/components/ui';
+import { AuthContext } from '@/features/auth/auth-context';
 import { formatDateDe, formatDe } from '@/lib/format';
+import { canRecord } from '@/lib/permissions';
 import type { FlowDirection } from '@/lib/types';
 import type { DeviationInsight, StaleInsight } from './dashboardMetrics';
 
@@ -33,17 +35,22 @@ function staleText(insight: StaleInsight): string {
 }
 
 function StaleRow({ insight }: { insight: StaleInsight }) {
+  // Ohne AuthProvider (z. B. isolierte Kachel-Tests) gilt: nicht eingeschränkt.
+  const me = useContext(AuthContext)?.me ?? null;
+  const readOnly = me !== null && !canRecord(me);
   return (
     <li className="flex items-start gap-3 p-4">
       <AlertTriangle size={16} className="mt-0.5 shrink-0 text-warning" aria-hidden />
       <div className="flex-1 space-y-1">
         <div className="text-body text-label">{staleText(insight)}</div>
-        <Link
-          to={`/erfassen?mp=${insight.mpId}`}
-          className="text-caption font-semibold text-primary hover:underline"
-        >
-          Jetzt erfassen
-        </Link>
+        {readOnly ? null : (
+          <Link
+            to={`/erfassen?mp=${insight.mpId}`}
+            className="text-caption font-semibold text-primary hover:underline"
+          >
+            Jetzt erfassen
+          </Link>
+        )}
       </div>
     </li>
   );

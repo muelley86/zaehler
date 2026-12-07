@@ -17,6 +17,7 @@ import { useNavigate } from 'react-router';
 
 import { Sheet } from '@/components/ui';
 import { ApiError, api } from '@/lib/api';
+import { canRecord } from '@/lib/permissions';
 import { useAuth } from '@/features/auth/auth-context';
 import type { SearchHit, SearchMatchKind } from '@/lib/types';
 
@@ -114,9 +115,11 @@ export function GlobalSearchSheet({ open, onClose }: Props) {
 
   function handlePick(hit: SearchHit) {
     const isAdmin = me?.role === 'admin';
+    // Leser erfassen nichts: sie landen in der Erfassungsliste der Messstelle.
+    const recordOrList = canRecord(me) ? '/erfassen' : '/erfassungen';
     const target = isAdmin
       ? `/admin/messstellen/${hit.measuring_point_id}`
-      : `/erfassen?mp=${hit.measuring_point_id}`;
+      : `${recordOrList}?mp=${hit.measuring_point_id}`;
     onClose();
     void navigate(target);
   }

@@ -3,6 +3,7 @@
  * Kürzen der Eingabe und leeres Feld nach Schließen + erneutem Öffnen.
  */
 
+import { useLocation } from 'react-router';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
@@ -14,9 +15,13 @@ import type { SearchHit } from '@/lib/types';
 
 import { GlobalSearchSheet } from './GlobalSearchSheet';
 
+const { authState } = vi.hoisted(() => ({
+  authState: { role: 'admin' },
+}));
+
 vi.mock('@/features/auth/auth-context', () => ({
   useAuth: () => ({
-    me: { id: 1, username: 'admin', role: 'admin', is_active: true },
+    me: { id: 1, username: 'u', role: authState.role, is_active: true },
     loading: false,
     login: vi.fn(),
     logout: vi.fn(),
@@ -37,6 +42,11 @@ const HIT: SearchHit = {
 
 function mockSearch() {
   server.use(http.get('/api/v1/search', () => HttpResponse.json([HIT])));
+}
+
+function PathProbe() {
+  const { pathname, search } = useLocation();
+  return <div data-testid="ziel">{pathname + search}</div>;
 }
 
 describe('GlobalSearchSheet', () => {
@@ -73,5 +83,24 @@ describe('GlobalSearchSheet', () => {
 
     expect(screen.getByLabelText('Suchbegriff')).toHaveValue('');
     expect(screen.queryByText('Strom Halle')).not.toBeInTheDocument();
+  });
+
+  it('fuehrt einen Leser vom Treffer in die Erfassungsliste statt in die Erfassungsmaske', async () => {
+    authState.role = 'reader';
+    mockSearch();
+    const user = userEvent.setup();
+    renderWithRouter(
+      <>
+        <GlobalSearchSheet open onClose={() => {}} />
+        <PathProbe />
+      </>,
+    );
+    const input = screen.getByLabelText('Suchbegriff');
+    await waitFor(() => expect(input).toHaveFocus());
+    await user.type(input, 'Z-47');
+    await user.click(await screen.findByText('Strom Halle', {}, { timeout: 3000 }));
+
+    expect(screen.getByTestId('ziel')).toHaveTextContent('/erfassungen?mp=7');
+    authState.role = 'admin';
   });
 });

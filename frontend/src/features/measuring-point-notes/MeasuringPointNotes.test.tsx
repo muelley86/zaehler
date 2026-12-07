@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 
 import { renderWithRouter } from '@/tests/render';
@@ -9,9 +9,13 @@ import type { MeasuringPointNoteRead } from '@/lib/types';
 import { MeasuringPointNotes } from './MeasuringPointNotes';
 
 // Recorder mit id 2: darf eigene Notizen löschen, fremde nicht.
+const { authState } = vi.hoisted(() => ({
+  authState: { role: 'recorder' },
+}));
+
 vi.mock('@/features/auth/auth-context', () => ({
   useAuth: () => ({
-    me: { id: 2, username: 'recorder', role: 'recorder', is_active: true },
+    me: { id: 2, username: 'recorder', role: authState.role, is_active: true },
     loading: false,
     login: vi.fn(),
     logout: vi.fn(),
@@ -95,5 +99,29 @@ describe('MeasuringPointNotes', () => {
     expect(screen.queryByPlaceholderText(PLACEHOLDER)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Notiz hinzufügen' }));
     expect(screen.getByPlaceholderText(PLACEHOLDER)).toBeInTheDocument();
+  });
+
+  describe('als Leser', () => {
+    afterEach(() => {
+      authState.role = 'recorder';
+    });
+
+    it.each(['card', 'compact'] as const)(
+      'zeigt Notizen, aber weder Eingabe noch Loeschen (%s)',
+      async (variant) => {
+        authState.role = 'reader';
+        server.use(
+          // _own gehoert dem Nutzer mit id 2 — der Leser darf sie trotzdem nicht loeschen.
+          http.get('/api/v1/measuring-points/1/notes', () => HttpResponse.json([_own, _foreign])),
+        );
+        renderWithRouter(<MeasuringPointNotes mpId={1} variant={variant} />);
+
+        expect(await screen.findByText('Schlüssel beim Hausmeister')).toBeInTheDocument();
+        expect(screen.getByText('Zähler hinter dem Regal')).toBeInTheDocument();
+        expect(screen.queryByPlaceholderText(PLACEHOLDER)).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Notiz hinzufügen' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Notiz löschen' })).not.toBeInTheDocument();
+      },
+    );
   });
 });

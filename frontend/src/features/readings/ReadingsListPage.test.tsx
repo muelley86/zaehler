@@ -28,9 +28,13 @@ import { formatDateTimeDe } from '@/lib/format';
 
 import { ReadingsListPage } from './ReadingsListPage';
 
+const { authState } = vi.hoisted(() => ({
+  authState: { role: 'admin' },
+}));
+
 vi.mock('@/features/auth/auth-context', () => ({
   useAuth: () => ({
-    me: { id: 1, username: 'admin', role: 'admin', is_active: true },
+    me: { id: 1, username: 'admin', role: authState.role, is_active: true },
     loading: false,
     login: vi.fn(),
     logout: vi.fn(),
@@ -225,5 +229,48 @@ describe('ReadingsListPage — Mehrfach-Löschen', () => {
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: 'Weitere 50 anzeigen' })).toBeNull(),
     );
+  });
+});
+
+describe('ReadingsListPage — Rolle reader', () => {
+  beforeEach(() => {
+    authState.role = 'reader';
+    const realGet = api.get;
+    vi.spyOn(api, 'get').mockImplementation(<T,>(path: string): Promise<T> => realGet<T>(path));
+  });
+  afterEach(() => {
+    authState.role = 'admin';
+    vi.restoreAllMocks();
+  });
+
+  it('bietet einem Leser weder Bearbeiten, Loeschen noch Mehrfachauswahl an', async () => {
+    // id 1 ist hier der Leser selbst: ein frisches eigenes Reading waere fuer
+    // einen Erfasser noch bearbeitbar, das fremde (id 2) nie.
+    const own = {
+      ..._reading(601, '100', '2025-05-01T12:00:00'),
+      created_at: new Date().toISOString(),
+    };
+    const foreign = { ..._reading(602, '110', '2025-05-02T12:00:00'), created_by_user_id: 2 };
+    _mockEndpoints([own, foreign]);
+    renderWithRouter(<ReadingsListPage />);
+
+    expect(await screen.findAllByText('Strom Hauptzähler')).toHaveLength(2);
+    expect(screen.queryByRole('button', { name: 'Bearbeiten' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Löschen' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Auswählen' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /CSV/ })).toBeInTheDocument();
+  });
+
+  it('zeigt einem Erfasser sein frisches eigenes Reading weiterhin bearbeitbar', async () => {
+    authState.role = 'recorder';
+    const own = {
+      ..._reading(601, '100', '2025-05-01T12:00:00'),
+      created_at: new Date().toISOString(),
+    };
+    _mockEndpoints([own]);
+    renderWithRouter(<ReadingsListPage />);
+
+    expect(await screen.findByRole('button', { name: 'Bearbeiten' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Auswählen' })).toBeInTheDocument();
   });
 });

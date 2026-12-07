@@ -3,12 +3,40 @@
  * "+n weitere"/"weniger anzeigen"-Toggle ab neun Einträgen und die Leerzustände.
  */
 
-import { describe, expect, it } from 'vitest';
+import type { ReactElement } from 'react';
+import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
 
+import { AuthContext, type AuthState } from '@/features/auth/auth-context';
+import type { Me } from '@/lib/types';
 import { renderWithRouter } from '@/tests/render';
 import type { DeviationInsight, StaleInsight } from './dashboardMetrics';
 import { DeviationsCard, DueCard } from './InsightCards';
+
+const readerMe: Me = {
+  id: 1,
+  username: 'leser',
+  email: null,
+  role: 'reader',
+  is_active: true,
+  force_password_change: false,
+  totp_enabled: false,
+  can_assign_qr_tokens: false,
+  can_billing: false,
+  last_login_at: null,
+};
+
+function asReader(ui: ReactElement): ReactElement {
+  const value: AuthState = {
+    me: readerMe,
+    loading: false,
+    login: vi.fn(),
+    verifyTotp: vi.fn(),
+    logout: vi.fn(),
+    refresh: vi.fn(),
+  };
+  return <AuthContext.Provider value={value}>{ui}</AuthContext.Provider>;
+}
 
 function stale(overrides: Partial<StaleInsight> = {}): StaleInsight {
   return {
@@ -36,6 +64,14 @@ function deviation(overrides: Partial<DeviationInsight> = {}): DeviationInsight 
 }
 
 describe('DueCard / DeviationsCard', () => {
+  it('zeigt einem Leser die faellige Messstelle ohne "Jetzt erfassen"-Link', () => {
+    renderWithRouter(asReader(<DueCard insights={[stale()]} />));
+    expect(
+      screen.getByText('Wasser Garten: letzte Ablesung vor 60 Tagen (01.06.2026)'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Jetzt erfassen' })).not.toBeInTheDocument();
+  });
+
   it('rendert eine stale-Zeile mit Tagen, Datum und "Jetzt erfassen"-Link', () => {
     renderWithRouter(<DueCard insights={[stale()]} />);
     expect(

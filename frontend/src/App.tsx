@@ -17,6 +17,7 @@ import { Suspense, lazy } from 'react';
 import type { JSX, ReactNode } from 'react';
 
 import { AppShell } from '@/components/AppShell';
+import { canRecord } from '@/lib/permissions';
 import { useAuth } from '@/features/auth/auth-context';
 import { ChangePasswordPage } from '@/features/auth/ChangePasswordPage';
 import { LoginPage } from '@/features/auth/LoginPage';
@@ -250,8 +251,22 @@ export function App() {
       <Suspense fallback={<RouteFallback />}>
         <Routes>
           <Route path="/" element={<DashboardPage />} />
-          <Route path="/erfassen" element={<RecordReadingPage />} />
-          <Route path="/q/:token" element={<QrShortRedirect />} />
+          <Route
+            path="/erfassen"
+            element={
+              <RecorderOnly>
+                <RecordReadingPage />
+              </RecorderOnly>
+            }
+          />
+          <Route
+            path="/q/:token"
+            element={
+              <RecorderOnly>
+                <QrShortRedirect />
+              </RecorderOnly>
+            }
+          />
           <Route path="/erfassungen" element={<ReadingsListPage />} />
           <Route path="/auswertungen" element={<ReportsPage />} />
           {/* Detail einer verrechneten Messstelle — kein AdminOnly: das
@@ -334,6 +349,15 @@ export function App() {
 function BillingOnly({ children }: { children: ReactNode }) {
   const { me } = useAuth();
   if (me?.role !== 'admin' && !me?.can_billing) {
+    return <Navigate to="/" replace />;
+  }
+  return <>{children}</>;
+}
+
+/** Erfassen ist Admin und Erfasser vorbehalten; ein Leser landet auf der Startseite. */
+function RecorderOnly({ children }: { children: ReactNode }) {
+  const { me } = useAuth();
+  if (!canRecord(me)) {
     return <Navigate to="/" replace />;
   }
   return <>{children}</>;

@@ -54,6 +54,7 @@ import type {
 } from '@/lib/types';
 import { cx } from '@/components/ui/cx';
 
+import { canRecord } from '@/lib/permissions';
 import { TYPE_LABELS } from '@/lib/meterLabels';
 import { useFilterPrefs } from '@/features/prefs/filter-prefs-context';
 import { setCodec, stringCodec, useStickyState } from '@/lib/useStickyState';
@@ -589,15 +590,17 @@ export function ReadingsListPage() {
         title="Erfassungen"
         trailing={
           <div className="flex items-center gap-2">
-            <Button
-              variant={selectMode ? 'tinted' : 'plain'}
-              size="sm"
-              leftIcon={selectMode ? <X size={14} /> : <ListChecks size={14} />}
-              onClick={() => (selectMode ? exitSelectMode() : setSelectMode(true))}
-              disabled={!selectMode && items.length === 0}
-            >
-              {selectMode ? 'Abbrechen' : 'Auswählen'}
-            </Button>
+            {canRecord(me) ? (
+              <Button
+                variant={selectMode ? 'tinted' : 'plain'}
+                size="sm"
+                leftIcon={selectMode ? <X size={14} /> : <ListChecks size={14} />}
+                onClick={() => (selectMode ? exitSelectMode() : setSelectMode(true))}
+                disabled={!selectMode && items.length === 0}
+              >
+                {selectMode ? 'Abbrechen' : 'Auswählen'}
+              </Button>
+            ) : null}
             <Button
               variant="tinted"
               size="sm"
@@ -969,27 +972,29 @@ const ReadingItem = memo(function ReadingItem({
           ) : null}
         </div>
       </div>
-      <div className="mt-2 flex justify-end gap-1.5">
-        <Button
-          variant="plain"
-          size="sm"
-          leftIcon={<Pencil size={14} />}
-          disabled={!editable}
-          onClick={onEdit}
-        >
-          Bearbeiten
-        </Button>
-        <Button
-          variant="plain"
-          size="sm"
-          leftIcon={<Trash2 size={14} />}
-          disabled={!editable || busy}
-          onClick={() => void remove()}
-          className="text-danger hover:bg-danger/10"
-        >
-          Löschen
-        </Button>
-      </div>
+      {canRecord(me) ? (
+        <div className="mt-2 flex justify-end gap-1.5">
+          <Button
+            variant="plain"
+            size="sm"
+            leftIcon={<Pencil size={14} />}
+            disabled={!editable}
+            onClick={onEdit}
+          >
+            Bearbeiten
+          </Button>
+          <Button
+            variant="plain"
+            size="sm"
+            leftIcon={<Trash2 size={14} />}
+            disabled={!editable || busy}
+            onClick={() => void remove()}
+            className="text-danger hover:bg-danger/10"
+          >
+            Löschen
+          </Button>
+        </div>
+      ) : null}
     </li>
   );
 });
@@ -1077,28 +1082,30 @@ const DeliveryItem = memo(function DeliveryItem({
           <div className="text-caption text-tertiary">{info.unit}</div>
         </div>
       </div>
-      <div className="mt-2 flex justify-end gap-1.5">
-        <Button
-          variant="plain"
-          size="sm"
-          leftIcon={<Pencil size={14} />}
-          disabled={!editable}
-          onClick={onEdit}
-          title={editable ? 'Bearbeiten' : 'Nur Admin'}
-        >
-          Bearbeiten
-        </Button>
-        <Button
-          variant="plain"
-          size="sm"
-          leftIcon={<Trash2 size={14} />}
-          disabled={!editable || busy}
-          onClick={() => void remove()}
-          className="text-danger hover:bg-danger/10"
-        >
-          Löschen
-        </Button>
-      </div>
+      {canRecord(me) ? (
+        <div className="mt-2 flex justify-end gap-1.5">
+          <Button
+            variant="plain"
+            size="sm"
+            leftIcon={<Pencil size={14} />}
+            disabled={!editable}
+            onClick={onEdit}
+            title={editable ? 'Bearbeiten' : 'Nur Admin'}
+          >
+            Bearbeiten
+          </Button>
+          <Button
+            variant="plain"
+            size="sm"
+            leftIcon={<Trash2 size={14} />}
+            disabled={!editable || busy}
+            onClick={() => void remove()}
+            className="text-danger hover:bg-danger/10"
+          >
+            Löschen
+          </Button>
+        </div>
+      ) : null}
     </li>
   );
 });
@@ -1506,6 +1513,7 @@ function toggle<T>(set: Set<T>, value: T): Set<T> {
 }
 
 function canEdit(me: Me, reading: ReadingRead): boolean {
+  if (!canRecord(me)) return false;
   if (me.role === 'admin') return true;
   if (reading.created_by_user_id !== me.id) return false;
   const created = new Date(reading.created_at);
@@ -1521,6 +1529,6 @@ function itemKey(item: Item): string {
 // Darf der aktuelle User diesen Eintrag löschen? (gleiche Regel wie Einzel-
 // Löschen: Admin überall, Recorder nur eigene Readings <24h; Lieferungen Admin.)
 function itemEditable(item: Item, me: Me | null): boolean {
-  if (!me) return false;
+  if (!canRecord(me) || !me) return false;
   return item.kind === 'delivery' ? me.role === 'admin' : canEdit(me, item.reading);
 }

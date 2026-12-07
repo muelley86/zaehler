@@ -18,6 +18,7 @@ import { Plus, StickyNote, Trash2 } from 'lucide-react';
 import { Button, Card } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { useAuth } from '@/features/auth/auth-context';
+import { canRecord } from '@/lib/permissions';
 import { ApiError, api } from '@/lib/api';
 import { formatDateTimeDe } from '@/lib/format';
 import type { MeasuringPointNoteRead } from '@/lib/types';
@@ -96,7 +97,7 @@ export function MeasuringPointNotes({ mpId, variant }: MeasuringPointNotesProps)
   }
 
   const canDelete = (note: MeasuringPointNoteRead) =>
-    me?.role === 'admin' || (me !== null && note.created_by_user_id === me.id);
+    canRecord(me) && (me?.role === 'admin' || (me !== null && note.created_by_user_id === me.id));
 
   if (variant === 'compact' && (loadError !== null || notes === null)) return null;
 
@@ -136,7 +137,7 @@ export function MeasuringPointNotes({ mpId, variant }: MeasuringPointNotesProps)
       </ul>
     );
 
-  const form = formOpen ? (
+  const form = !canRecord(me) ? null : formOpen ? (
     <form onSubmit={(e) => void submit(e)} className="space-y-2">
       <label className="block">
         <span className="sr-only">Neue Notiz</span>
