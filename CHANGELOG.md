@@ -10,6 +10,13 @@ Ab v1.0.0 wird dieses File **automatisch** von
 generiert. Manuelle Einträge bitte oberhalb der nächsten Tag-Zeile
 ergänzen, sonst werden sie beim nächsten Lauf überschrieben.
 
+## [2.97.0](https://github.com/muelley86/zaehler/compare/v2.96.0...v2.97.0) (2026-12-07)
+
+
+### Funktionen
+
+* QR-Etikett fuehrt reader zu den Erfassungen der Messstelle ([#422](https://github.com/muelley86/zaehler/issues/422)) ([147c7f3](https://github.com/muelley86/zaehler/commit/147c7f318264b7ef9cfdf9732580475241efffd6))
+
 ## [2.96.0](https://github.com/muelley86/zaehler/compare/v2.95.0...v2.96.0) (2026-12-07)
 
 
