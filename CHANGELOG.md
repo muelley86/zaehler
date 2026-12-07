@@ -10,6 +10,13 @@ Ab v1.0.0 wird dieses File **automatisch** von
 generiert. Manuelle Einträge bitte oberhalb der nächsten Tag-Zeile
 ergänzen, sonst werden sie beim nächsten Lauf überschrieben.
 
+## [2.96.0](https://github.com/muelley86/zaehler/compare/v2.95.0...v2.96.0) (2026-12-07)
+
+
+### Funktionen
+
+* Menueeintrag zur Abrechnung fuer Nicht-Admins mit dem Merkmal ([#420](https://github.com/muelley86/zaehler/issues/420)) ([587f433](https://github.com/muelley86/zaehler/commit/587f433d837165c5ee89f65199ce44c34ac92933))
+
 ## [2.95.0](https://github.com/muelley86/zaehler/compare/v2.94.2...v2.95.0) (2026-12-07)
 
 
