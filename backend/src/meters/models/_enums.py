@@ -20,6 +20,7 @@ class HeatingSource(enum.StrEnum):
 class UserRole(enum.StrEnum):
     ADMIN = "admin"
     RECORDER = "recorder"
+    READER = "reader"
 
 
 class FlowDirection(enum.StrEnum):

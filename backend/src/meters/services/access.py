@@ -1,9 +1,9 @@
 """Per-Recorder MP-Zugriff (Feature B).
 
-Helfer für die Berechtigungsprüfung auf Messstellen-Ebene. Admin sieht
-immer alles — wir geben in dem Fall :data:`None` zurück (semantisch:
-"keine Beschränkung") oder lassen die Query unverändert. Das vermeidet
-es, für Admin teure Subqueries auszuführen.
+Helfer für die Berechtigungsprüfung auf Messstellen-Ebene. Admin und Reader
+sehen immer alles (siehe :func:`sees_all_measuring_points`) — wir geben in dem
+Fall :data:`None` zurück (semantisch: "keine Beschränkung") oder lassen die
+Query unverändert. Das vermeidet es, für Admin teure Subqueries auszuführen.
 
 Recorder ohne Eintrag in :class:`UserMeasuringPointAccess` haben für
 diese MP keinen Zugriff. Wir liefern in dem Fall **404 Not Found**, nicht
@@ -37,14 +37,23 @@ from meters.models import (
 )
 
 
+def sees_all_measuring_points(user: User) -> bool:
+    """Hat ``user`` ohne Zuweisung Lesesicht auf alle Messstellen?
+
+    Gilt für Admin und Reader. Reader dürfen nur lesen; Schreibrechte
+    hängen nicht an dieser Funktion.
+    """
+    return user.role in (UserRole.ADMIN, UserRole.READER)
+
+
 def accessible_mp_ids(db: DbSession, user: User) -> set[int] | None:
     """IDs der für ``user`` zugänglichen MPs.
 
-    Liefert ``None`` für Admins (semantisch "keine Beschränkung").
+    Liefert ``None`` für Admins und Reader (semantisch "keine Beschränkung").
     Recorder erhält ein konkretes Set — leer, falls keine Zuweisung
     vorhanden ist.
     """
-    if user.role is UserRole.ADMIN:
+    if sees_all_measuring_points(user):
         return None
     rows = db.scalars(
         select(UserMeasuringPointAccess.measuring_point_id).where(
@@ -133,7 +142,7 @@ def assert_can_access_mp(
 ) -> None:
     """Wirft 404, wenn ``user`` keinen Zugriff auf ``mp_id`` hat.
 
-    Admin: durchgelassen ohne DB-Lookup. Recorder: Subquery prüft den
+    Admin/Reader: durchgelassen ohne DB-Lookup. Recorder: Subquery prüft den
     Eintrag. 404 statt 403, um die Existenz fremder MPs nicht zu leaken
     (siehe Modul-Dokumentation).
 
@@ -144,7 +153,7 @@ def assert_can_access_mp(
     kann ein Recorder den ID-Raum abzählen. Solche Caller geben hier
     ihren eigenen, einheitlichen Titel mit.
     """
-    if user.role is UserRole.ADMIN:
+    if sees_all_measuring_points(user):
         return
     has_access = db.scalar(
         select(UserMeasuringPointAccess.measuring_point_id).where(
@@ -175,7 +184,7 @@ def assert_can_access_register(
     Wirft 404 sowohl wenn das Register nicht existiert als auch wenn der
     User keinen Zugriff auf die MP hat — kein Leak.
     """
-    if user.role is UserRole.ADMIN:
+    if sees_all_measuring_points(user):
         # Admin braucht den MP-Check nicht, aber das Register muss
         # existieren — sonst wäre die nachfolgende Logik im Caller mit
         # einer 500 statt einer sauberen 404 unterwegs. Existenz prüfen
@@ -205,7 +214,7 @@ def restrict_mp_query(
     """Hängt eine WHERE-Klausel an, die ``mp_id_column`` auf zugängliche
     MPs einschränkt.
 
-    Admin: Query unverändert. Recorder: ``mp_id_column.in_(subquery)``
+    Admin/Reader: Query unverändert. Recorder: ``mp_id_column.in_(subquery)``
     mit einer korrelierten Subquery auf
     :class:`UserMeasuringPointAccess`. Die Subquery wird nicht
     materialisiert; SQLite optimiert das in einen Hash-Join.
@@ -214,7 +223,7 @@ def restrict_mp_query(
     vom Typ Integer sein, die einen MeasuringPoint referenziert
     (z.B. ``MeasuringPoint.id`` direkt oder ``PhysicalMeter.measuring_point_id``).
     """
-    if user.role is UserRole.ADMIN:
+    if sees_all_measuring_points(user):
         return query
     subq = select(UserMeasuringPointAccess.measuring_point_id).where(
         UserMeasuringPointAccess.user_id == user.id

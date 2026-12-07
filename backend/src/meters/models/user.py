@@ -1,7 +1,8 @@
 """User — angemeldeter Benutzer der App.
 
-Zwei Rollen: ``admin`` (volle Rechte) und ``recorder`` (darf erfassen, eigene
-Erfassungen <24h ändern, sonst nur lesen). ``force_password_change`` zwingt
+Drei Rollen: ``admin`` (volle Rechte), ``recorder`` (darf erfassen, eigene
+Erfassungen <24h ändern, sonst nur lesen) und ``reader`` (liest alle
+Messstellen, Auswertungen und Exporte, schreibt nie). ``force_password_change`` zwingt
 beim ersten Login zum Passwortwechsel.
 """
 

@@ -48,6 +48,7 @@ from meters.services.access import (
     assert_can_access_mp,
     assert_can_access_register,
     restrict_mp_query,
+    sees_all_measuring_points,
 )
 from meters.services.audit import record
 from meters.services.consumption import aggregate_consumption
@@ -204,7 +205,7 @@ def list_readings(
     # Recorder: immer per Join über Register/PhysicalMeter filtern, damit
     # nur Readings auf zugänglichen MPs zurückkommen. Admin: Join nur
     # nötig, wenn measuring_point_id explizit gefiltert wird.
-    needs_mp_join = user.role is not UserRole.ADMIN or measuring_point_id is not None
+    needs_mp_join = not sees_all_measuring_points(user) or measuring_point_id is not None
     if needs_mp_join:
         stmt = stmt.join(Reading.register).join(Register.physical_meter)
     if register_id is not None:
