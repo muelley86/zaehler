@@ -15,7 +15,12 @@ Rollen:
 - reader: liest alle Messstellen, Zählerstände, Verbräuche und Auswertungen
   und exportiert sie als CSV (readings.csv, aggregate.csv). Schreibt nichts:
   Schreib-Routen antworten 403. Keine Messstellen-Zuordnung nötig oder möglich.
-  Gedacht für die Buchhaltung.
+  Gedacht für die Buchhaltung. Das Merkmal „Abrechnung“ (`can_billing`) kann der
+  Admin einem Leser im Benutzer-Editor setzen und entziehen; in der Benutzerliste
+  steht dafür eine Markierung „Abrechnung“. Das Merkmal „QR-Codes zuweisen“ wird
+  beim Wechsel auf reader gelöscht (Audit-Diff `can_assign_qr_tokens`
+  `{from: true, to: false}`) und lebt bei einem Rückwechsel auf recorder nicht
+  wieder auf.
 
 Registrierung: keine öffentliche Registrierung. Nur admin legt
 User an. Beim Anlegen wird ein initiales Passwort gesetzt
@@ -57,6 +62,11 @@ Audit:
 - Änderungen an Readings (update/delete) als AuditLog-Eintrag:
   AuditLog: id, user_id, action, entity_type, entity_id,
   diff (JSON: vorher/nachher), created_at
+- Schutz des Admin-Bestands (`services/user_guard.py`, 409): Der letzte aktive
+  Admin kann weder deaktiviert noch auf eine andere Rolle (recorder oder
+  reader) herabgestuft noch gelöscht werden; die eigene Rolle, der eigene
+  Aktiv-Status und das eigene Konto (Löschen) sind für den Admin gesperrt.
+  E-Mail und Merkmale am eigenen Konto bleiben änderbar.
 - Audit auch für: User-Anlage/Deaktivierung, Rollen-Änderung,
   Zählerwechsel, Vergabe/Entzug von MP-Zugriffen
   (action=access_granted/access_revoked, entity_type=user),
@@ -83,7 +93,8 @@ Per-Recorder MP-Zugriff:
   Berechtigung zum Erfassen.“ (Dependency `require_recorder`). Hier bewusst
   403: die MP ist für ihn ohnehin sichtbar. `can_assign_qr_tokens` wirkt für
   Reader nicht. Ein Strukturtest (`tests/unit/test_write_routes_guarded.py`)
-  verlangt für jede Schreib-Route außerhalb `/api/v1/auth/` eine der
+  verlangt für jede Schreib-Route der App, außer einer ausdrücklich gelisteten Menge
+  offener Auth-Routen, eine der
   Dependencies `require_admin`, `require_billing` oder `require_recorder`.
 - Recorder bekommt 404 statt 403 auf nicht-zugeordnete MPs — verhindert
   Existenz-Leaks. Das gilt auch für QR-Tokens: `resolve` und `assign`
