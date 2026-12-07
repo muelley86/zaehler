@@ -160,4 +160,50 @@ describe('UserEditSheet', () => {
     expect(screen.getByTestId('user-edit-role-select')).toBeDisabled();
     expect(screen.getByTestId('user-edit-delete')).toBeDisabled();
   });
+
+  it('bietet reader als Rolle an und sendet sie', async () => {
+    let patchBody: Record<string, unknown> | null = null;
+    server.use(
+      http.patch('/api/v1/users/:id', async ({ request }) => {
+        patchBody = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ ..._RECORDER, role: 'reader' });
+      }),
+    );
+    const onSaved = vi.fn();
+    const user = userEvent.setup();
+    renderWithRouter(
+      <UserEditSheet user={_RECORDER} me={_ADMIN_ME} onClose={() => {}} onSaved={onSaved} />,
+    );
+
+    await user.selectOptions(screen.getByTestId('user-edit-role-select'), 'reader');
+    await user.click(screen.getByRole('button', { name: /^Speichern$/ }));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(patchBody).toEqual({ role: 'reader' });
+  });
+
+  it('zeigt den QR-Schalter bei reader nicht', async () => {
+    const user = userEvent.setup();
+    renderWithRouter(
+      <UserEditSheet user={_RECORDER} me={_ADMIN_ME} onClose={() => {}} onSaved={() => {}} />,
+    );
+    expect(screen.getByLabelText('QR-Codes zuweisen')).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByTestId('user-edit-role-select'), 'reader');
+
+    expect(screen.queryByLabelText('QR-Codes zuweisen')).not.toBeInTheDocument();
+  });
+
+  it('weist beim Wechsel von recorder auf reader darauf hin, dass Zuordnungen entfallen', async () => {
+    const user = userEvent.setup();
+    renderWithRouter(
+      <UserEditSheet user={_RECORDER} me={_ADMIN_ME} onClose={() => {}} onSaved={() => {}} />,
+    );
+    const hint = /Die bisherigen Messstellen-Zuordnungen werden entfernt/;
+    expect(screen.queryByText(hint)).not.toBeInTheDocument();
+
+    await user.selectOptions(screen.getByTestId('user-edit-role-select'), 'reader');
+
+    expect(screen.getByText(hint)).toBeInTheDocument();
+  });
 });

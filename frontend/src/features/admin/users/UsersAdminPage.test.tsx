@@ -28,6 +28,22 @@ function _mockUsers() {
   server.use(http.get('/api/v1/users', () => HttpResponse.json([])));
 }
 
+function _user(id: number, username: string, role: 'admin' | 'recorder' | 'reader') {
+  return {
+    id,
+    username,
+    email: null,
+    role,
+    is_active: true,
+    force_password_change: false,
+    totp_enabled: false,
+    can_assign_qr_tokens: false,
+    can_billing: false,
+    last_login_at: null,
+    created_at: '2024-01-01T00:00:00Z',
+  };
+}
+
 afterEach(() => {
   window.localStorage.clear();
   window.sessionStorage.clear();
@@ -57,5 +73,54 @@ describe('UsersAdminPage — Rollen-Filter', () => {
 
     expect(pill).toHaveAttribute('aria-pressed', 'true'); // Filter wirkt
     expect(window.sessionStorage.getItem('filters.adminUsers.filter')).toBeNull();
+  });
+
+  it('zaehlt und filtert Leser ueber die Pill "Leser · n"', async () => {
+    server.use(
+      http.get('/api/v1/users', () =>
+        HttpResponse.json([_user(2, 'rec1', 'recorder'), _user(3, 'lese1', 'reader')]),
+      ),
+    );
+    const user = userEvent.setup();
+    renderWithRouter(<UsersAdminPage />);
+
+    const pill = await screen.findByRole('button', { name: 'Leser · 1' });
+    await user.click(pill);
+
+    expect(pill).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getAllByText('lese1').length).toBeGreaterThan(0);
+    expect(screen.queryAllByText('rec1')).toHaveLength(0);
+  });
+
+  it('zeigt bei einem Leser keinen Zugriffs-Knopf', async () => {
+    server.use(http.get('/api/v1/users', () => HttpResponse.json([_user(3, 'lese1', 'reader')])));
+    renderWithRouter(<UsersAdminPage />);
+
+    await screen.findAllByText('lese1');
+    expect(
+      screen.queryByRole('button', { name: 'Messstellen-Zugriff bearbeiten' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('legt einen Benutzer mit Rolle reader an', async () => {
+    _mockUsers();
+    let postBody: Record<string, unknown> | null = null;
+    server.use(
+      http.post('/api/v1/users', async ({ request }) => {
+        postBody = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json(_user(9, 'neu', 'reader'));
+      }),
+    );
+    const user = userEvent.setup();
+    renderWithRouter(<UsersAdminPage />);
+
+    await user.click(await screen.findByRole('button', { name: 'Benutzer anlegen' }));
+    await user.type(screen.getByLabelText(/Benutzername/), 'neu');
+    await user.selectOptions(screen.getByLabelText('Rolle'), 'reader');
+    await user.type(screen.getByLabelText(/Initial-Passwort/), 'ein-langes-passwort-1');
+    await user.click(screen.getByRole('button', { name: 'Anlegen' }));
+
+    await waitFor(() => expect(postBody).not.toBeNull());
+    expect(postBody).toMatchObject({ username: 'neu', role: 'reader' });
   });
 });

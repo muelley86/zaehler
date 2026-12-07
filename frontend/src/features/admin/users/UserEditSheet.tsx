@@ -148,8 +148,15 @@ export function UserEditSheet({ user, me, onClose, onSaved }: UserEditSheetProps
           data-testid="user-edit-role-select"
         >
           <option value="recorder">recorder</option>
+          <option value="reader">reader</option>
           <option value="admin">admin</option>
         </Select>
+
+        {role === 'reader' && user.role === 'recorder' ? (
+          <div className="rounded-card border-hairline border-border bg-fill p-3 text-caption text-secondary">
+            Leser sehen alle Messstellen. Die bisherigen Messstellen-Zuordnungen werden entfernt.
+          </div>
+        ) : null}
 
         <label className="flex cursor-pointer items-start gap-3 rounded-card border-hairline border-border bg-fill p-3">
           <Switch

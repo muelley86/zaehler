@@ -77,7 +77,9 @@ export function MpAccessCard({ mpId }: MpAccessCardProps) {
       </div>
       <div className="mt-3 space-y-2 text-body-sm">
         <div>
-          <div className="mb-1 text-caption text-tertiary">Admins (impliziter Zugriff)</div>
+          <div className="mb-1 text-caption text-tertiary">
+            Administratoren und Leser (impliziter Zugriff)
+          </div>
           {admins.length === 0 ? (
             <div className="text-caption text-quaternary italic">keine</div>
           ) : (
