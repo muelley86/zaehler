@@ -44,6 +44,7 @@ import { getSyncPhase, runSync, subscribeSyncState } from '@/lib/offline/syncEng
 import type { SyncPhase } from '@/lib/offline/syncEngine';
 import { createSyncScheduler } from '@/lib/offline/syncScheduler';
 import type { SyncScheduler } from '@/lib/offline/syncScheduler';
+import { canRecord } from '@/lib/permissions';
 import { useLatestRef } from '@/lib/useLatestRef';
 import { OnlineStatusContext } from './offline-context';
 import type { OnlineStatusState } from './offline-context';
@@ -63,6 +64,9 @@ export function OnlineStatusProvider({ children }: { children: ReactNode }) {
   const [syncPhase, setSyncPhase] = useState<SyncPhase>(() => getSyncPhase());
   const [lastSyncAt, setLastSyncAt] = useState<Date | null>(null);
   const userIdRef = useLatestRef(userId);
+  // Leser erfassen nichts — der Offline-Stammdaten-Snapshot (eine Anfrage je
+  // Messstelle) waere fuer sie nutzlos.
+  const mayRecordRef = useLatestRef(canRecord(auth?.me ?? null));
   const schedulerRef = useRef<SyncScheduler | null>(null);
 
   const doSync = useCallback(async () => {
@@ -72,12 +76,12 @@ export function OnlineStatusProvider({ children }: { children: ReactNode }) {
     if (result.stopped === 'done') {
       setLastSyncAt(new Date());
       // Serverkontakt war da — Stammdaten-Kopie im Hintergrund erneuern.
-      void refreshMasterDataSnapshot(id);
+      if (mayRecordRef.current) void refreshMasterDataSnapshot(id);
     }
     // Nach dem await kann inzwischen ein ANDERER User angemeldet sein —
     // dessen Scheduler darf das veraltete Ergebnis nicht sehen.
     if (userIdRef.current === id) schedulerRef.current?.onRunFinished(result);
-  }, [userIdRef]);
+  }, [userIdRef, mayRecordRef]);
 
   // Retry-Scheduler: lebt solange ein User angemeldet ist.
   useEffect(() => {
@@ -158,13 +162,13 @@ export function OnlineStatusProvider({ children }: { children: ReactNode }) {
     void doSync();
     // Wer lange nur online arbeitet (leere Queue), bekäme sonst nie einen
     // frischen Stammdaten-Snapshot — der Nach-Sync-Refresh feuert dann nicht.
-    void refreshMasterDataSnapshotIfStale(userId);
+    if (mayRecordRef.current) void refreshMasterDataSnapshotIfStale(userId);
     try {
       void navigator.storage?.persist?.().catch(() => undefined);
     } catch {
       /* Storage-API fehlt — egal. */
     }
-  }, [userId, doSync]);
+  }, [userId, doSync, mayRecordRef]);
 
   const runSyncNow = useCallback(() => {
     void doSync();

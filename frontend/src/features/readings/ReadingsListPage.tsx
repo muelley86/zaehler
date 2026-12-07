@@ -54,6 +54,7 @@ import type {
 } from '@/lib/types';
 import { cx } from '@/components/ui/cx';
 
+import { MeasuringPointNotes } from '@/features/measuring-point-notes/MeasuringPointNotes';
 import { canRecord } from '@/lib/permissions';
 import { TYPE_LABELS } from '@/lib/meterLabels';
 import { useFilterPrefs } from '@/features/prefs/filter-prefs-context';
@@ -233,6 +234,8 @@ export function ReadingsListPage() {
     next.delete('obis');
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams, setMpFilter, setObisFilter]);
+
+  const singleMpId = mpFilter.size === 1 ? (mpFilter.values().next().value ?? null) : null;
 
   // Datumsbereich kommt global aus dem FilterPrefsContext (Navigation);
   // `from`/`to` bleiben lokale Aliase, damit buildEntriesQuery und die
@@ -615,6 +618,12 @@ export function ReadingsListPage() {
       />
 
       <StaleDataHint servedAt={servedAt} />
+
+      {/* Leser haben keine Erfassungs-/Detailseite: bei genau einer gefilterten
+          Messstelle (Ziel der globalen Suche) die Notizen lesend einblenden. */}
+      {singleMpId !== null && !canRecord(me) ? (
+        <MeasuringPointNotes mpId={singleMpId} variant="compact" />
+      ) : null}
 
       {/* Offline erfasste Einträge — leben bis zum Sync nur in IndexedDB
           und tauchen deshalb nicht in der Server-Liste darunter auf. */}

@@ -92,14 +92,44 @@ describe('UsersAdminPage — Rollen-Filter', () => {
     expect(screen.queryAllByText('rec1')).toHaveLength(0);
   });
 
-  it('zeigt bei einem Leser keinen Zugriffs-Knopf', async () => {
-    server.use(http.get('/api/v1/users', () => HttpResponse.json([_user(3, 'lese1', 'reader')])));
+  it('zeigt bei einem Leser keinen Zugriffs-Knopf, bei einem Recorder schon', async () => {
+    server.use(
+      http.get('/api/v1/users', () =>
+        HttpResponse.json([_user(2, 'rec1', 'recorder'), _user(3, 'lese1', 'reader')]),
+      ),
+    );
+    const user = userEvent.setup();
     renderWithRouter(<UsersAdminPage />);
 
     await screen.findAllByText('lese1');
+    // Kontrolle: der Knopf existiert fuer den Recorder, sonst waere die Pruefung leer.
+    expect(
+      screen.getAllByRole('button', { name: 'Messstellen-Zugriff bearbeiten' }).length,
+    ).toBeGreaterThan(0);
+    await user.click(await screen.findByRole('button', { name: 'Leser · 1' }));
     expect(
       screen.queryByRole('button', { name: 'Messstellen-Zugriff bearbeiten' }),
     ).not.toBeInTheDocument();
+  });
+
+  it('zeigt die Abrechnungs-Markierung nur bei Nicht-Admins mit can_billing', async () => {
+    server.use(
+      http.get('/api/v1/users', () =>
+        HttpResponse.json([
+          { ..._user(3, 'lese1', 'reader'), can_billing: true },
+          _user(4, 'lese2', 'reader'),
+        ]),
+      ),
+    );
+    renderWithRouter(<UsersAdminPage />);
+
+    await screen.findAllByText('lese1');
+    const withFlag = screen.getAllByTestId('user-billing-marker');
+    expect(withFlag.length).toBeGreaterThan(0);
+    for (const marker of withFlag) {
+      expect(marker.closest('li')).toHaveTextContent('lese1');
+      expect(marker.closest('li')).not.toHaveTextContent('lese2');
+    }
   });
 
   it('legt einen Benutzer mit Rolle reader an', async () => {

@@ -1,9 +1,9 @@
 /**
  * MpAccessCard — Read-Only-Liste der User mit Zugriff auf eine MP.
  *
- * Auf der Messstellen-Detailseite (admin-only). Admins erscheinen mit
- * source="admin" (impliziter Vollzugriff), explizit zugewiesene Recorder
- * mit source="grant".
+ * Auf der Messstellen-Detailseite (admin-only). Admins und Leser erscheinen
+ * mit source="admin" (impliziter Vollzugriff über die Rolle), explizit
+ * zugewiesene Recorder mit source="grant".
  *
  * Editiert wird der Zugriff weiterhin User-zentriert über
  * :file:`features/admin/UserAccessSheet.tsx` — diese Card liefert nur

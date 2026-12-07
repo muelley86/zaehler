@@ -5,7 +5,7 @@
 
 import { useLocation } from 'react-router';
 import { http, HttpResponse } from 'msw';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
@@ -50,6 +50,10 @@ function PathProbe() {
 }
 
 describe('GlobalSearchSheet', () => {
+  afterEach(() => {
+    authState.role = 'admin';
+  });
+
   it('zeigt Treffer ab der Mindestlänge und verwirft sie beim Kürzen', async () => {
     mockSearch();
     const user = userEvent.setup();
@@ -101,6 +105,5 @@ describe('GlobalSearchSheet', () => {
     await user.click(await screen.findByText('Strom Halle', {}, { timeout: 3000 }));
 
     expect(screen.getByTestId('ziel')).toHaveTextContent('/erfassungen?mp=7');
-    authState.role = 'admin';
   });
 });

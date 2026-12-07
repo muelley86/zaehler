@@ -6,7 +6,7 @@
 
 import { MemoryRouter, useLocation } from 'react-router';
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const { mockMe } = vi.hoisted(() => ({
   mockMe: {
@@ -65,6 +65,10 @@ function renderAt(path: string) {
 }
 
 describe('App — Routing fuer reader', () => {
+  afterEach(() => {
+    mockMe.role = 'reader';
+  });
+
   it('leitet einen Leser von /erfassen auf / um', async () => {
     renderAt('/erfassen');
     expect(await screen.findByText('dashboard-seite')).toBeInTheDocument();
@@ -88,6 +92,5 @@ describe('App — Routing fuer reader', () => {
     mockMe.role = 'recorder';
     renderAt('/erfassen');
     expect(await screen.findByText('erfassen-seite')).toBeInTheDocument();
-    mockMe.role = 'reader';
   });
 });

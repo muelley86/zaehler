@@ -181,6 +181,18 @@ function RoleBadge({ role }: { role: UserRole }) {
   );
 }
 
+function BillingMarker({ user }: { user: UserRead }) {
+  if (user.role === 'admin' || !user.can_billing) return null;
+  return (
+    <span
+      data-testid="user-billing-marker"
+      className="rounded-badge bg-primary-soft px-1.5 py-0.5 text-micro font-semibold text-primary-deep uppercase"
+    >
+      Abrechnung
+    </span>
+  );
+}
+
 function UserRow({
   user,
   me,
@@ -252,8 +264,9 @@ function UserRow({
         >
           {user.email ?? '—'}
         </div>
-        <div>
+        <div className="flex flex-wrap items-center gap-1.5">
           <RoleBadge role={user.role} />
+          <BillingMarker user={user} />
         </div>
         <div className="flex items-center gap-2">
           <Switch
@@ -356,6 +369,7 @@ function UserListItem({
           <div className="flex flex-wrap items-baseline gap-2">
             <span className="truncate text-body font-semibold text-label">{user.username}</span>
             <RoleBadge role={user.role} />
+            <BillingMarker user={user} />
             {isSelf ? (
               <span className="rounded-badge bg-primary-soft px-1.5 py-0.5 text-micro font-semibold text-primary-deep uppercase">
                 Du

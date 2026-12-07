@@ -274,3 +274,60 @@ describe('ReadingsListPage — Rolle reader', () => {
     expect(screen.getByRole('button', { name: 'Auswählen' })).toBeInTheDocument();
   });
 });
+
+describe('ReadingsListPage — Notizen fuer Leser', () => {
+  const NOTE = 'Zaehler hinter dem Schrank';
+  let notesRequests: number;
+
+  beforeEach(() => {
+    authState.role = 'reader';
+    notesRequests = 0;
+    const realGet = api.get;
+    vi.spyOn(api, 'get').mockImplementation(<T,>(path: string): Promise<T> => realGet<T>(path));
+    _mockEndpoints([_reading(701, '100', '2025-05-01T12:00:00')]);
+    server.use(
+      http.get('/api/v1/measuring-points/:id/notes', () => {
+        notesRequests += 1;
+        return HttpResponse.json([
+          {
+            id: 1,
+            measuring_point_id: 1,
+            text: NOTE,
+            created_at: '2025-05-01T10:00:00Z',
+            created_by_user_id: 2,
+            created_by_username: 'erfasser',
+          },
+        ]);
+      }),
+    );
+  });
+  afterEach(() => {
+    authState.role = 'admin';
+    vi.restoreAllMocks();
+  });
+
+  it('zeigt einem Leser die Notizen der gefilterten Messstelle, ohne Bearbeiten', async () => {
+    renderWithRouter(<ReadingsListPage />, { initialEntries: ['/?mp=1'] });
+
+    expect(await screen.findByText(NOTE)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Notiz löschen' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Notiz hinzufügen/ })).not.toBeInTheDocument();
+  });
+
+  it('zeigt einem Leser ohne Messstellen-Filter keine Notizen', async () => {
+    renderWithRouter(<ReadingsListPage />);
+
+    expect((await screen.findAllByText('Strom Hauptzähler')).length).toBeGreaterThan(0);
+    expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
+    expect(notesRequests).toBe(0);
+  });
+
+  it('zeigt einem Erfasser mit ?mp= keine Notizen in der Liste', async () => {
+    authState.role = 'recorder';
+    renderWithRouter(<ReadingsListPage />, { initialEntries: ['/?mp=1'] });
+
+    expect((await screen.findAllByText('Strom Hauptzähler')).length).toBeGreaterThan(0);
+    expect(screen.queryByText(NOTE)).not.toBeInTheDocument();
+    expect(notesRequests).toBe(0);
+  });
+});

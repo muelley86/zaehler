@@ -1,6 +1,6 @@
 /**
  * UserEditSheet — Editor fuer Benutzer-Stammdaten (E-Mail, Rolle, Aktiv,
- * QR-Zuweisungs-Recht) plus Hard-Delete.
+ * QR-Zuweisungs-Recht, Abrechnung bei Lesern) plus Hard-Delete.
  *
  * Schutz-Regeln werden im Backend durchgesetzt (Self-Action,
  * Last-Active-Admin, Daten-Bezuege beim Loeschen) — das UI ergaenzt das nur
@@ -50,6 +50,7 @@ export function UserEditSheet({ user, me, onClose, onSaved }: UserEditSheetProps
   const [role, setRole] = useState<UserRole>(user.role);
   const [isActive, setIsActive] = useState(user.is_active);
   const [canAssignTokens, setCanAssignTokens] = useState(user.can_assign_qr_tokens);
+  const [canBilling, setCanBilling] = useState(user.can_billing);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -62,6 +63,7 @@ export function UserEditSheet({ user, me, onClose, onSaved }: UserEditSheetProps
     if (canAssignTokens !== user.can_assign_qr_tokens) {
       diff['can_assign_qr_tokens'] = canAssignTokens;
     }
+    if (canBilling !== user.can_billing) diff['can_billing'] = canBilling;
     return Object.keys(diff).length > 0 ? diff : null;
   }
 
@@ -187,6 +189,25 @@ export function UserEditSheet({ user, me, onClose, onSaved }: UserEditSheetProps
               <div className="text-caption text-tertiary">
                 Erlaubt diesem Recorder, einen frisch geklebten QR-Sticker selbst einer
                 zugaenglichen Messstelle zuzuordnen.
+              </div>
+            </div>
+          </label>
+        ) : null}
+
+        {role === 'reader' ? (
+          <label className="flex cursor-pointer items-start gap-3 rounded-card border-hairline border-border bg-fill p-3">
+            <Switch
+              checked={canBilling}
+              onChange={() => setCanBilling((v) => !v)}
+              disabled={busy}
+              ariaLabel="Abrechnung"
+            />
+            <div className="min-w-0 flex-1">
+              <div className="text-body font-semibold text-label">Abrechnung</div>
+              <div className="text-caption text-tertiary">
+                Oeffnet das Modul Stromabrechnung: Rechnungen importieren, Laeufe berechnen und
+                festschreiben, nach Agrarmonitor uebertragen. Die uebrige Verwaltung bleibt
+                Administratoren vorbehalten.
               </div>
             </div>
           </label>
