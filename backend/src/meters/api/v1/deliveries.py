@@ -13,7 +13,7 @@ from fastapi import APIRouter, Query, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from meters.api.deps import AdminUser, CurrentUser, DbDep, client_ip
+from meters.api.deps import AdminUser, CurrentUser, DbDep, RecorderUser, client_ip
 from meters.core.problem import ProblemError
 from meters.models import (
     AuditAction,
@@ -122,7 +122,7 @@ def create_delivery(
     payload: DeliveryCreate,
     request: Request,
     db: DbDep,
-    user: CurrentUser,
+    user: RecorderUser,
 ) -> DeliveryRead:
     register = db.get(Register, register_id)
     if register is None:

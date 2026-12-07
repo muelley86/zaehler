@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any, cast
 
 import pytest
 from fastapi.testclient import TestClient
+from httpx import Response
 from sqlalchemy.orm import Session
 
 from meters.models import User, UserMeasuringPointAccess
@@ -184,3 +186,130 @@ def test_mp_users_lists_reader_as_role_access(
     by_name = {u["username"]: u for u in resp.json()}
     assert by_name[reader_user.username]["source"] == by_name["admin"]["source"]
     assert by_name[reader_user.username]["source"] != "grant"
+
+
+FORBIDDEN_DETAIL = "Diese Aktion erfordert die Berechtigung zum Erfassen."
+
+
+class _Ids:
+    """Echte Objekte, gegen die die Schreib-Aufrufe des Readers laufen."""
+
+    def __init__(self, mp_id: int, register_id: int, reading_id: int, token: str) -> None:
+        self.mp_id = mp_id
+        self.register_id = register_id
+        self.reading_id = reading_id
+        self.token = token
+
+
+@pytest.fixture
+def ids(admin_client: TestClient) -> _Ids:
+    mp = _create_water_mp(admin_client, name="W", serial="SN-W")
+    reading_id = _add_reading(admin_client, mp, "10", "2025-01-15T12:00:00")
+    resp = admin_client.post("/api/v1/qr-tokens", json={"count": 1})
+    assert resp.status_code == 201, resp.text
+    return _Ids(
+        mp_id=mp["id"],
+        register_id=mp["physical_meters"][0]["registers"][0]["id"],
+        reading_id=reading_id,
+        token=resp.json()[0]["token"],
+    )
+
+
+_WriteCall = Callable[[TestClient, _Ids], Response]
+
+WRITE_CALLS: dict[str, _WriteCall] = {
+    "create_reading": lambda c, i: c.post(
+        "/api/v1/readings",
+        json={
+            "register_id": i.register_id,
+            "value": "11",
+            "reading_at": "2025-02-15T12:00:00",
+        },
+    ),
+    "update_reading": lambda c, i: c.patch(f"/api/v1/readings/{i.reading_id}", json={"value": "2"}),
+    "delete_reading": lambda c, i: c.delete(f"/api/v1/readings/{i.reading_id}"),
+    "bulk_delete_readings": lambda c, i: c.post(
+        "/api/v1/readings/bulk-delete", json={"ids": [i.reading_id]}
+    ),
+    "add_reading_photo": lambda c, i: c.post(
+        f"/api/v1/readings/{i.reading_id}/photos",
+        files={"photo": ("m.jpg", b"\xff\xd8\xff", "image/jpeg")},
+    ),
+    "delete_reading_photo": lambda c, i: c.delete(f"/api/v1/readings/{i.reading_id}/photos/1"),
+    "create_delivery": lambda c, i: c.post(
+        f"/api/v1/registers/{i.register_id}/deliveries",
+        json={"delivery_at": "2025-02-01T12:00:00", "amount": "5"},
+    ),
+    "create_note": lambda c, i: c.post(
+        f"/api/v1/measuring-points/{i.mp_id}/notes", json={"text": "Notiz"}
+    ),
+    "delete_note": lambda c, i: c.delete("/api/v1/measuring-point-notes/1"),
+    "assign_qr_token": lambda c, i: c.post(
+        f"/api/v1/qr-tokens/{i.token}/assign", json={"measuring_point_id": i.mp_id}
+    ),
+}
+
+
+@pytest.mark.parametrize("call_name", sorted(WRITE_CALLS))
+def test_reader_write_routes_return_403(
+    call_name: str,
+    admin_client: TestClient,
+    reader_client: TestClient,
+    ids: _Ids,
+) -> None:
+    readings_before = len(admin_client.get("/api/v1/readings").json())
+
+    resp = WRITE_CALLS[call_name](reader_client, ids)
+
+    assert resp.status_code == 403, resp.text
+    assert resp.json()["detail"] == FORBIDDEN_DETAIL
+    assert len(admin_client.get("/api/v1/readings").json()) == readings_before
+
+
+def test_reader_with_qr_flag_still_cannot_assign(
+    db: Session,
+    reader_user: User,
+    reader_client: TestClient,
+    ids: _Ids,
+) -> None:
+    reader_user.can_assign_qr_tokens = True
+    db.commit()
+
+    resp = WRITE_CALLS["assign_qr_token"](reader_client, ids)
+
+    assert resp.status_code == 403, resp.text
+    assert resp.json()["detail"] == FORBIDDEN_DETAIL
+    resolved = reader_client.get(f"/api/v1/qr-tokens/{ids.token}/resolve")
+    assert resolved.status_code == 200, resolved.text
+    assert resolved.json()["can_assign"] is False
+
+
+def test_reader_with_billing_flag_can_use_billing(
+    db: Session, reader_user: User, reader_client: TestClient
+) -> None:
+    reader_user.can_billing = True
+    db.commit()
+
+    assert reader_client.get("/api/v1/billing-circles").status_code == 200
+
+
+def test_reader_can_change_own_password(reader_client: TestClient) -> None:
+    resp = reader_client.post(
+        "/api/v1/auth/change-password",
+        json={"current_password": "reader-pass-12345", "new_password": "neues-passwort-1234"},
+    )
+    assert resp.status_code == 200, resp.text
+
+
+def test_recorder_write_still_works(
+    db: Session,
+    admin_user: User,
+    recorder_user: User,
+    recorder_client: TestClient,
+    ids: _Ids,
+) -> None:
+    _grant(db, user=recorder_user, mp_id=ids.mp_id, granted_by=admin_user)
+
+    resp = WRITE_CALLS["create_reading"](recorder_client, ids)
+
+    assert resp.status_code == 201, resp.text

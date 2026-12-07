@@ -15,7 +15,7 @@ from fastapi import APIRouter, Query, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
-from meters.api.deps import AdminUser, CurrentUser, DbDep, client_ip
+from meters.api.deps import AdminUser, CurrentUser, DbDep, RecorderUser, client_ip
 from meters.core.config import settings
 from meters.core.problem import ProblemError
 from meters.models import (
@@ -88,6 +88,8 @@ def _build_token_url(request: Request, token_str: str) -> str:
 
 
 def _can_user_assign(user: User) -> bool:
+    if user.role is UserRole.READER:
+        return False
     return user.role is UserRole.ADMIN or user.can_assign_qr_tokens
 
 
@@ -307,7 +309,7 @@ def assign(
     payload: QrTokenAssignRequest,
     request: Request,
     db: DbDep,
-    user: CurrentUser,
+    user: RecorderUser,
 ) -> QrTokenRead:
     """Ordnet den Token einer Messstelle zu.
 

@@ -11,7 +11,7 @@ from fastapi import APIRouter, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from meters.api.deps import CurrentUser, DbDep, client_ip
+from meters.api.deps import CurrentUser, DbDep, RecorderUser, client_ip
 from meters.core.problem import ProblemError
 from meters.models import (
     AuditAction,
@@ -67,7 +67,7 @@ def create_note(
     payload: MeasuringPointNoteCreate,
     request: Request,
     db: DbDep,
-    user: CurrentUser,
+    user: RecorderUser,
 ) -> MeasuringPointNoteRead:
     assert_can_access_mp(db, user, mp_id)
     if db.get(MeasuringPoint, mp_id) is None:
@@ -94,7 +94,7 @@ def create_note(
 
 
 @router.delete("/measuring-point-notes/{note_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_note(note_id: int, request: Request, db: DbDep, user: CurrentUser) -> None:
+def delete_note(note_id: int, request: Request, db: DbDep, user: RecorderUser) -> None:
     note = db.get(MeasuringPointNote, note_id)
     if note is None:
         raise ProblemError(status_code=404, title=_NOTE_NOT_FOUND)
