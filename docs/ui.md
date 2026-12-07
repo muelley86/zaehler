@@ -87,6 +87,11 @@
   wählbar (Hinweis, dass Messstellen-Zuordnungen entfallen), dazu für Leser
   der Schalter „Abrechnung"; Benutzer mit diesem Merkmal tragen in der Liste
   die Markierung „Abrechnung". Der Zugriffs-Knopf gilt nur für Erfasser.
+- Navigation zur Abrechnung für Nicht-Admins: Erfasser und Leser mit dem Merkmal
+  „Abrechnung" bekommen in der Sidebar einen Abschnitt „Abrechnung" mit dem Eintrag
+  „Abrechnungskreise" und unter Einstellungen (`/mehr`, mobil der einzige Einstieg)
+  dieselbe Zeile. Beide kommen aus `sectionsFor(me)` in `features/admin/adminNav.ts`.
+  Admins erreichen das Modul weiterhin über „Verwaltung".
 - Oberfläche der Rolle `reader` (Buchhaltung, nur lesend; `canRecord(me)` in
   `lib/permissions.ts` blendet alles Erfassende aus):
   - Navigation ohne Eintrag „Erfassen"; in der Tab-Leiste steht stattdessen

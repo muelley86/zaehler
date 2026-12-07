@@ -10,10 +10,21 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderWithRouter } from '@/tests/render';
 import { MorePage } from './MorePage';
 
-const { logout } = vi.hoisted(() => ({ logout: vi.fn() }));
+const { logout, authState } = vi.hoisted(() => ({
+  logout: vi.fn(),
+  authState: { role: 'admin', can_billing: false },
+}));
 
 vi.mock('@/features/auth/auth-context', () => ({
-  useAuth: () => ({ me: { username: 'admin', role: 'admin', email: null }, logout }),
+  useAuth: () => ({
+    me: {
+      username: 'admin',
+      role: authState.role,
+      email: null,
+      can_billing: authState.can_billing,
+    },
+    logout,
+  }),
 }));
 vi.mock('@/features/auth/TwoFactorSection', () => ({ TwoFactorSection: () => null }));
 
@@ -22,6 +33,8 @@ afterEach(() => {
   window.sessionStorage.clear();
   vi.restoreAllMocks();
   logout.mockReset();
+  authState.role = 'admin';
+  authState.can_billing = false;
 });
 
 describe('MorePage — Filter merken', () => {
@@ -57,5 +70,34 @@ describe('MorePage — Version', () => {
     renderWithRouter(<MorePage />);
 
     expect(screen.getByTestId('more-version')).toHaveTextContent(`v${__APP_VERSION__}`);
+  });
+});
+
+describe('MorePage — Abrechnung', () => {
+  it.each(['recorder', 'reader'])('zeigt einem %s mit Merkmal Abrechnung den Eintrag', (role) => {
+    authState.role = role;
+    authState.can_billing = true;
+    renderWithRouter(<MorePage />);
+
+    expect(screen.getByRole('link', { name: /Abrechnung/ })).toHaveAttribute(
+      'href',
+      '/admin/abrechnungskreise',
+    );
+    expect(screen.queryByRole('link', { name: /Verwaltung/ })).not.toBeInTheDocument();
+  });
+
+  it('zeigt ohne Merkmal keinen Abrechnungs-Eintrag', () => {
+    authState.role = 'reader';
+    renderWithRouter(<MorePage />);
+
+    expect(screen.queryByRole('link', { name: /Abrechnung/ })).not.toBeInTheDocument();
+  });
+
+  it('zeigt einem Admin die Verwaltung statt eines eigenen Abrechnungs-Eintrags', () => {
+    authState.can_billing = true;
+    renderWithRouter(<MorePage />);
+
+    expect(screen.getByRole('link', { name: /Verwaltung/ })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Abrechnung/ })).not.toBeInTheDocument();
   });
 });

@@ -28,6 +28,7 @@ import {
 import { NavLink, useLocation, useNavigate } from 'react-router';
 
 import { GlobalSearchSheet } from '@/features/_shell/GlobalSearchSheet';
+import { sectionsFor } from '@/features/admin/adminNav';
 import { useAuth } from '@/features/auth/auth-context';
 import { canRecord } from '@/lib/permissions';
 import { useOnlineStatus } from '@/features/offline/offline-context';
@@ -110,6 +111,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const isAdmin = me?.role === 'admin';
+  // Nicht-Admins mit dem Merkmal „Abrechnung“: direkter Einstieg ins Abrechnungsmodul.
+  // Admins erreichen es ueber „Verwaltung“.
+  const billingSections = isAdmin ? [] : sectionsFor(me);
   const mayRecord = canRecord(me);
   const primaryNav = PRIMARY_NAV.filter((n) => !n.recordOnly || mayRecord);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -207,6 +211,29 @@ export function AppShell({ children }: { children: ReactNode }) {
               </div>
               {ADMIN_NAV.map((n) => (
                 <NavLink key={n.to} to={n.to} className={sidebarLink}>
+                  {(state) => (
+                    <>
+                      {renderActiveRail(state)}
+                      <span
+                        className={cx('shrink-0', state.isActive ? 'opacity-100' : 'opacity-70')}
+                      >
+                        {n.icon}
+                      </span>
+                      {n.label}
+                    </>
+                  )}
+                </NavLink>
+              ))}
+            </>
+          )}
+
+          {billingSections.length > 0 && (
+            <>
+              <div className="px-2.5 pt-4 pb-1.5 text-caption-bold text-tertiary uppercase">
+                Abrechnung
+              </div>
+              {billingSections.map((n) => (
+                <NavLink key={n.to} to={n.to} className={sidebarLink} data-testid="sidebar-billing">
                   {(state) => (
                     <>
                       {renderActiveRail(state)}
