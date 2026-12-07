@@ -1,12 +1,16 @@
 /**
- * Routing-Test: die Rolle `reader` darf nichts erfassen. `/erfassen` und
- * `/q/:token` leiten auf `/` um; `/sync` bleibt offen (offene Erfassungen
- * muessen sich auch dort noch abarbeiten lassen).
+ * Routing-Test: die Rolle `reader` darf nichts erfassen. `/erfassen` leitet auf
+ * `/` um; `/sync` bleibt offen (offene Erfassungen muessen sich auch dort noch
+ * abarbeiten lassen). Ein QR-Kurzlink `/q/:token` fuehrt den Leser zu den
+ * Erfassungen der zugeordneten Messstelle, ohne Zuordnung auf `/`.
  */
 
+import { http, HttpResponse } from 'msw';
 import { MemoryRouter, useLocation } from 'react-router';
 import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { server } from '@/tests/server';
 
 const { mockMe } = vi.hoisted(() => ({
   mockMe: {
@@ -41,6 +45,9 @@ vi.mock('@/features/dashboard/DashboardPage', () => ({
 vi.mock('@/features/readings/RecordReadingPage', () => ({
   RecordReadingPage: () => <div>erfassen-seite</div>,
 }));
+vi.mock('@/features/readings/ReadingsListPage', () => ({
+  ReadingsListPage: () => <div>erfassungen-seite</div>,
+}));
 vi.mock('@/features/offline/PendingSyncPage', () => ({
   PendingSyncPage: () => <div>sync-seite</div>,
 }));
@@ -49,8 +56,13 @@ import { App } from '@/App';
 import { FilterPrefsProvider } from '@/features/prefs/FilterPrefsProvider';
 
 function LocationProbe() {
-  const { pathname } = useLocation();
-  return <div data-testid="pfad">{pathname}</div>;
+  const { pathname, search } = useLocation();
+  return (
+    <>
+      <div data-testid="pfad">{pathname}</div>
+      <div data-testid="query">{search}</div>
+    </>
+  );
 }
 
 function renderAt(path: string) {
@@ -76,10 +88,63 @@ describe('App — Routing fuer reader', () => {
     expect(screen.queryByText('erfassen-seite')).not.toBeInTheDocument();
   });
 
-  it('leitet einen Leser von /q/K7MP3X9F auf / um', async () => {
+  it('fuehrt einen Leser von /q/:token zu den Erfassungen der zugeordneten Messstelle', async () => {
+    const tokens: string[] = [];
+    server.use(
+      http.get('/api/v1/qr-tokens/:token/resolve', ({ params }) => {
+        tokens.push(String(params.token));
+        return HttpResponse.json({ measuring_point_id: 7, can_assign: false });
+      }),
+    );
+    renderAt('/q/k7mp3x9f');
+    expect(await screen.findByText('erfassungen-seite')).toBeInTheDocument();
+    expect(screen.getByTestId('pfad')).toHaveTextContent(/^\/erfassungen$/);
+    expect(screen.getByTestId('query')).toHaveTextContent(/^\?mp=7$/);
+    expect(tokens).toEqual(['K7MP3X9F']);
+    expect(screen.queryByText('erfassen-seite')).not.toBeInTheDocument();
+  });
+
+  it('leitet einen Leser bei einem nicht zugeordneten QR-Code auf / um', async () => {
+    server.use(
+      http.get('/api/v1/qr-tokens/:token/resolve', () =>
+        HttpResponse.json({ measuring_point_id: null, can_assign: false }),
+      ),
+    );
     renderAt('/q/K7MP3X9F');
     expect(await screen.findByText('dashboard-seite')).toBeInTheDocument();
     expect(screen.getByTestId('pfad')).toHaveTextContent(/^\/$/);
+  });
+
+  it('leitet einen Leser bei einem unbekannten QR-Code auf / um', async () => {
+    server.use(
+      http.get('/api/v1/qr-tokens/:token/resolve', () =>
+        HttpResponse.json({ title: 'Token not found', status: 404 }, { status: 404 }),
+      ),
+    );
+    renderAt('/q/K7MP3X9F');
+    expect(await screen.findByText('dashboard-seite')).toBeInTheDocument();
+    expect(screen.getByTestId('pfad')).toHaveTextContent(/^\/$/);
+  });
+
+  it('fragt bei einem ungueltigen Token-Format nichts ab und leitet auf / um', async () => {
+    let requests = 0;
+    server.use(
+      http.get('/api/v1/qr-tokens/:token/resolve', () => {
+        requests += 1;
+        return HttpResponse.json({ measuring_point_id: 7, can_assign: false });
+      }),
+    );
+    renderAt('/q/zu-kurz');
+    expect(await screen.findByText('dashboard-seite')).toBeInTheDocument();
+    expect(requests).toBe(0);
+  });
+
+  it('schickt einen Erfasser von /q/:token weiterhin zum Erfassen', async () => {
+    mockMe.role = 'recorder';
+    renderAt('/q/k7mp3x9f');
+    expect(await screen.findByText('erfassen-seite')).toBeInTheDocument();
+    expect(screen.getByTestId('pfad')).toHaveTextContent(/^\/erfassen$/);
+    expect(screen.getByTestId('query')).toHaveTextContent(/^\?token=K7MP3X9F$/);
   });
 
   it('laesst einen Leser /sync oeffnen', async () => {

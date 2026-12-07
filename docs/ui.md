@@ -98,7 +98,10 @@
     „Auswertungen".
   - Die globale Suche führt von einem Treffer in die Erfassungsliste der
     Messstelle (`/erfassungen?mp=<id>`) statt in die Erfassungsmaske.
-  - `/erfassen` und `/q/:token` leiten auf das Dashboard um.
+  - `/erfassen` leitet auf das Dashboard um.
+  - Ein gescanntes QR-Etikett (`/q/:token`) führt zu den Erfassungen der
+    zugeordneten Messstelle (`/erfassungen?mp={id}`, `ReaderQrRedirect`). Ist der
+    Token unbekannt oder keiner Messstelle zugeordnet, geht es auf das Dashboard.
   - Auf der Erfassungsliste entfallen Bearbeiten, Löschen und Mehrfachauswahl;
     ist genau eine Messstelle gefiltert (Ziel der Suche), stehen darüber deren
     Notizen, ausschließlich lesend. Admins und Erfasser haben die Notizen

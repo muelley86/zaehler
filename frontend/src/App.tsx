@@ -19,6 +19,7 @@ import type { JSX, ReactNode } from 'react';
 import { AppShell } from '@/components/AppShell';
 import { canRecord } from '@/lib/permissions';
 import { useAuth } from '@/features/auth/auth-context';
+import { ReaderQrRedirect } from '@/features/scanner/ReaderQrRedirect';
 import { ChangePasswordPage } from '@/features/auth/ChangePasswordPage';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { TwoFactorSetupPage } from '@/features/auth/TwoFactorSetupPage';
@@ -186,13 +187,21 @@ const TOKEN_RE = /^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{8}$/;
  * enkodieren kann (eine Version weniger im QR — siehe Backend-Doc in
  * ``_build_token_url``). Token wird zur Großschreibung normalisiert, bei
  * ungültigem Format Weiterleitung zur Startseite.
+ *
+ * Ein Leser erfasst nichts: er landet stattdessen bei den Erfassungen der
+ * zugeordneten Messstelle (``ReaderQrRedirect``).
  */
 function QrShortRedirect(): JSX.Element {
   const { token } = useParams<{ token: string }>();
+  const { me } = useAuth();
   if (!token || !TOKEN_RE.test(token)) {
     return <Navigate to="/" replace />;
   }
-  return <Navigate to={`/erfassen?token=${token.toUpperCase()}`} replace />;
+  const normalized = token.toUpperCase();
+  if (!canRecord(me)) {
+    return <ReaderQrRedirect token={normalized} />;
+  }
+  return <Navigate to={`/erfassen?token=${normalized}`} replace />;
 }
 
 /**
@@ -259,14 +268,7 @@ export function App() {
               </RecorderOnly>
             }
           />
-          <Route
-            path="/q/:token"
-            element={
-              <RecorderOnly>
-                <QrShortRedirect />
-              </RecorderOnly>
-            }
-          />
+          <Route path="/q/:token" element={<QrShortRedirect />} />
           <Route path="/erfassungen" element={<ReadingsListPage />} />
           <Route path="/auswertungen" element={<ReportsPage />} />
           {/* Detail einer verrechneten Messstelle — kein AdminOnly: das
