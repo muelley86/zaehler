@@ -182,6 +182,38 @@ describe('OnlineStatusProvider oldestPendingAt', () => {
   });
 });
 
+describe('OnlineStatusProvider Stammdaten-Snapshot', () => {
+  async function countSnapshotRequests(me: Me): Promise<number> {
+    globalThis.indexedDB = new IDBFactory();
+    resetOfflineDbForTests();
+    let requests = 0;
+    server.use(
+      http.get('/api/v1/measuring-points', () => {
+        requests += 1;
+        return HttpResponse.json([]);
+      }),
+    );
+    render(
+      <AuthContext.Provider value={{ ...AUTH, me }}>
+        <OnlineStatusProvider>
+          <ProbeOldest />
+        </OnlineStatusProvider>
+      </AuthContext.Provider>,
+    );
+    // Sync + Stale-Check laufen beim Mount asynchron an; kurz abwarten.
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    return requests;
+  }
+
+  it('laedt den Snapshot fuer einen Erfasser', async () => {
+    expect(await countSnapshotRequests(ME)).toBeGreaterThan(0);
+  });
+
+  it('laedt keinen Snapshot fuer einen Leser', async () => {
+    expect(await countSnapshotRequests({ ...ME, role: 'reader' })).toBe(0);
+  });
+});
+
 describe('StaleDataHint', () => {
   it('online nichts, offline "Stand von <Datum>"', () => {
     const servedAt = new Date('2026-07-10T08:30:00Z');

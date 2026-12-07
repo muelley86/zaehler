@@ -48,7 +48,7 @@ Erfassung erfolgt oft nachträglich.
   oder Admin, beides im Audit-Log (`measuring_point_note`).
 
 - User: id, username (unique), email (optional), password_hash,
-  role (admin|recorder), is_active, created_at, last_login_at,
+  role (admin|recorder|reader), is_active, created_at, last_login_at,
   dashboard_layout (JSON `{order, collapsed}`, NULL = Standard; Migration 0044)
 
 - Session: id, user_id, token_hash, created_at, expires_at,

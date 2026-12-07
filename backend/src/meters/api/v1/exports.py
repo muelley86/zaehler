@@ -33,12 +33,11 @@ from meters.models import (
     PhysicalMeter,
     Reading,
     Register,
-    UserRole,
 )
 from meters.schemas.common import csv_guard_formula, format_decimal_de, to_utc_iso
 from meters.services import audit
 from meters.services import backup as backup_service
-from meters.services.access import restrict_mp_query
+from meters.services.access import restrict_mp_query, sees_all_measuring_points
 
 router = APIRouter(prefix="/export", tags=["export"])
 
@@ -65,7 +64,7 @@ def readings_csv(db: DbDep, user: CurrentUser) -> StreamingResponse:
         .order_by(Reading.reading_at, Reading.id)
     )
     # Recorder bekommt nur Readings auf zugänglichen MPs — über Join.
-    if user.role is not UserRole.ADMIN:
+    if not sees_all_measuring_points(user):
         stmt = stmt.join(Reading.register).join(Register.physical_meter)
         stmt = restrict_mp_query(stmt, user, mp_id_column=PhysicalMeter.measuring_point_id)
     rows = list(db.scalars(stmt))

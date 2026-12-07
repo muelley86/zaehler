@@ -23,6 +23,8 @@ Alle Endpoints unter `/api/v1`. Fehler im RFC-7807-Format
 
 ## Users (admin only)
 
+`PUT /users/{id}/measuring-points` lehnt Admin- und Reader-Targets mit 422 ab.
+
 - `GET /users`
 - `POST /users`
 - `PATCH /users/{id}`
@@ -59,7 +61,7 @@ Alle Endpoints unter `/api/v1`. Fehler im RFC-7807-Format
   `location_id`/`location_name`/`main_location_id`/`main_location_name` wie
   bei echten Messstellen). Top-Level:
   `from_date`, `to_date`, `previous_from_date`, `previous_to_date`,
-  `granularity`, `partial` (`true` für Nicht-Admins: nur zugeordnete
+  `granularity`, `partial` (`true` für Recorder: nur zugeordnete
   Messstellen enthalten). Vorperiode = gleich viele ganze Monate zurück, wenn
   der Bereich monatsaligned ist, sonst gleiche Tageslänge endend am Tag vor
   `from_at`. `granularity=month|year` liest die materialisierte Tabelle
@@ -106,6 +108,11 @@ Alle Endpoints unter `/api/v1`. Fehler im RFC-7807-Format
 - `POST /readings`
 - `PATCH /readings/{id}`
 - `DELETE /readings/{id}`
+
+Schreib-Routen (`POST/PATCH/DELETE /readings`, `POST /readings/bulk-delete`,
+Foto-Upload/-Löschung, `POST /registers/{id}/deliveries`,
+`POST /measuring-points/{id}/notes`, `DELETE /measuring-point-notes/{id}`,
+`POST /qr-tokens/{token}/assign`) antworten für die Rolle `reader` mit 403.
 
 ## Export
 

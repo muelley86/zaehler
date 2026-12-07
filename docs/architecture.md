@@ -8,7 +8,7 @@
 - Ein Prozess, ein Port (Standard 8000)
 - API-Routen unter /api/v1/..., alles andere → SPA-Fallback auf index.html
 - Multi-User mit gemeinsamem Datenbestand (alle Nutzer sehen dieselben Zähler)
-- Rollen: admin und recorder (siehe Sektion Auth & Benutzer)
+- Rollen: admin, recorder und reader (siehe Sektion Auth & Benutzer)
 - PWA mit vollem Offline-Modus (seit v2.69.0): Erfassung inkl. Fotos offline,
   historische Daten als letzter bekannter Stand, Auto-Sync bei Serverkontakt —
   Details in „Weitere Features → Offline-Modus"

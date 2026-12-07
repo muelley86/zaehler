@@ -759,16 +759,16 @@ def get_mp_users(
 ) -> list[MpAccessUserRead]:
     """Liste aller User mit Zugriff auf diese Messstelle.
 
-    Admins sind immer dabei (impliziter Vollzugriff). Recorder erscheinen,
+    Admins und Reader sind immer dabei (impliziter Lesezugriff). Recorder erscheinen,
     wenn sie einen Eintrag in :class:`UserMeasuringPointAccess` haben.
     """
     if db.get(MeasuringPoint, mp_id) is None:
         raise ProblemError(status_code=404, title="Measuring point not found")
 
-    admins = list(
+    role_access_users = list(
         db.scalars(
             select(User)
-            .where(User.role == UserRole.ADMIN, User.is_active.is_(True))
+            .where(User.role.in_((UserRole.ADMIN, UserRole.READER)), User.is_active.is_(True))
             .order_by(User.username)
         )
     )
@@ -781,6 +781,7 @@ def get_mp_users(
             )
             .where(
                 UserMeasuringPointAccess.measuring_point_id == mp_id,
+                User.role == UserRole.RECORDER,
                 User.is_active.is_(True),
             )
             .order_by(User.username)
@@ -788,7 +789,7 @@ def get_mp_users(
     )
 
     out: list[MpAccessUserRead] = []
-    for u in admins:
+    for u in role_access_users:
         out.append(
             MpAccessUserRead(
                 user_id=u.id,

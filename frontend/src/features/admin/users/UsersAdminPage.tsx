@@ -29,7 +29,7 @@ type Filter = 'all' | UserRole | 'inactive';
 // Session-Memory des Rollen-Filters („Filter merken").
 const FILTER_NS = 'filters.adminUsers.';
 const isUserFilter = (x: string): x is Filter =>
-  x === 'all' || x === 'admin' || x === 'recorder' || x === 'inactive';
+  x === 'all' || x === 'admin' || x === 'recorder' || x === 'reader' || x === 'inactive';
 const FILTER_CODEC = enumCodec<Filter>(isUserFilter);
 
 export function UsersAdminPage() {
@@ -57,12 +57,13 @@ export function UsersAdminPage() {
   const refresh = () => setTick((t) => t + 1);
 
   const counts = useMemo(() => {
-    const c = { all: 0, admin: 0, recorder: 0, inactive: 0 };
+    const c = { all: 0, admin: 0, recorder: 0, reader: 0, inactive: 0 };
     users?.forEach((u) => {
       c.all += 1;
       if (!u.is_active) c.inactive += 1;
       if (u.role === 'admin') c.admin += 1;
       if (u.role === 'recorder') c.recorder += 1;
+      if (u.role === 'reader') c.reader += 1;
     });
     return c;
   }, [users]);
@@ -96,6 +97,9 @@ export function UsersAdminPage() {
         </Pill>
         <Pill active={filter === 'recorder'} onClick={() => setFilter('recorder')}>
           Erfasser · {counts.recorder}
+        </Pill>
+        <Pill active={filter === 'reader'} onClick={() => setFilter('reader')}>
+          Leser · {counts.reader}
         </Pill>
         <Pill active={filter === 'inactive'} onClick={() => setFilter('inactive')}>
           Inaktiv · {counts.inactive}
@@ -177,6 +181,18 @@ function RoleBadge({ role }: { role: UserRole }) {
   );
 }
 
+function BillingMarker({ user }: { user: UserRead }) {
+  if (user.role === 'admin' || !user.can_billing) return null;
+  return (
+    <span
+      data-testid="user-billing-marker"
+      className="rounded-badge bg-primary-soft px-1.5 py-0.5 text-micro font-semibold text-primary-deep uppercase"
+    >
+      Abrechnung
+    </span>
+  );
+}
+
 function UserRow({
   user,
   me,
@@ -248,8 +264,9 @@ function UserRow({
         >
           {user.email ?? '—'}
         </div>
-        <div>
+        <div className="flex flex-wrap items-center gap-1.5">
           <RoleBadge role={user.role} />
+          <BillingMarker user={user} />
         </div>
         <div className="flex items-center gap-2">
           <Switch
@@ -352,6 +369,7 @@ function UserListItem({
           <div className="flex flex-wrap items-baseline gap-2">
             <span className="truncate text-body font-semibold text-label">{user.username}</span>
             <RoleBadge role={user.role} />
+            <BillingMarker user={user} />
             {isSelf ? (
               <span className="rounded-badge bg-primary-soft px-1.5 py-0.5 text-micro font-semibold text-primary-deep uppercase">
                 Du
@@ -481,6 +499,7 @@ function CreateUserForm({ onCreated }: { onCreated: () => void }) {
           />
           <Select label="Rolle" value={role} onChange={(e) => setRole(e.target.value as UserRole)}>
             <option value="recorder">recorder</option>
+            <option value="reader">reader</option>
             <option value="admin">admin</option>
           </Select>
           <TextField

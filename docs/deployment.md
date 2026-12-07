@@ -78,5 +78,14 @@ Schlägt einer der Schritte 3.2-3.5 fehl, bleibt der alte Service laufen — die
 SQLite-Datei wird nicht angefasst, du hast trotzdem ein frisches Backup, und
 kannst den Fehler in Ruhe beheben.
 
+**Rollback auf eine Version vor der Rolle `reader`:** Die Rolle brauchte keine
+Migration — `user.role` ist ein `VARCHAR(16)` ohne CHECK-Constraint. Eine ältere
+App-Version kennt den Wert `reader` aber nicht und scheitert beim Laden eines
+solchen Benutzers (SQLAlchemy: `LookupError … is not among the defined enum
+values`), also bei dessen Login und überall, wo die Benutzerzeile gelesen wird.
+Vor dem Zurückrollen deshalb alle Leser auf eine andere Rolle umstellen
+(Admin ▸ Benutzer). Wer den Rollback bereits ohne diesen Schritt gemacht hat,
+setzt die Rolle der betroffenen Benutzer direkt in der Datenbank um.
+
 Für regelmäßige automatische Updates (z. B. wöchentlich) kann ein einfacher
 Cron-Job eingerichtet werden — siehe README, Abschnitt 6.

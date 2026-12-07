@@ -106,6 +106,23 @@ def recorder_user(db: Session) -> User:
 
 
 @pytest.fixture
+def reader_user(db: Session) -> User:
+    user = User(
+        username="reader",
+        email=None,
+        password_hash=hash_password("reader-pass-12345"),
+        role=UserRole.READER,
+        is_active=True,
+        force_password_change=False,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    db.rollback()  # Pool-Connection freigeben, s. admin_user
+    return user
+
+
+@pytest.fixture
 def admin_client(admin_user: User) -> Iterator[TestClient]:
     del admin_user
     with TestClient(app) as c:
@@ -124,6 +141,18 @@ def recorder_client(recorder_user: User) -> Iterator[TestClient]:
         resp = c.post(
             "/api/v1/auth/login",
             json={"username": "recorder", "password": "recorder-pass-1234"},
+        )
+        assert resp.status_code == 200, resp.text
+        yield c
+
+
+@pytest.fixture
+def reader_client(reader_user: User) -> Iterator[TestClient]:
+    del reader_user
+    with TestClient(app) as c:
+        resp = c.post(
+            "/api/v1/auth/login",
+            json={"username": "reader", "password": "reader-pass-12345"},
         )
         assert resp.status_code == 200, resp.text
         yield c

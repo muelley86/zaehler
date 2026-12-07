@@ -11,7 +11,7 @@ export const HEATING_UNITS: readonly HeatingUnit[] = [
   'L',
   'm³',
 ];
-export type UserRole = 'admin' | 'recorder';
+export type UserRole = 'admin' | 'recorder' | 'reader';
 
 export interface Me {
   id: number;

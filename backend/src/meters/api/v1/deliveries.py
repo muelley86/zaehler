@@ -13,7 +13,7 @@ from fastapi import APIRouter, Query, Request, status
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from meters.api.deps import AdminUser, CurrentUser, DbDep, client_ip
+from meters.api.deps import AdminUser, CurrentUser, DbDep, RecorderUser, client_ip
 from meters.core.problem import ProblemError
 from meters.models import (
     AuditAction,
@@ -21,7 +21,6 @@ from meters.models import (
     Delivery,
     PhysicalMeter,
     Register,
-    UserRole,
 )
 from meters.schemas import (
     BulkDeleteRequest,
@@ -32,7 +31,11 @@ from meters.schemas import (
     DeliveryUpdate,
 )
 from meters.schemas.common import to_utc_iso
-from meters.services.access import assert_can_access_register, restrict_mp_query
+from meters.services.access import (
+    assert_can_access_register,
+    restrict_mp_query,
+    sees_all_measuring_points,
+)
 from meters.services.audit import record
 
 router = APIRouter(tags=["deliveries"])
@@ -92,7 +95,7 @@ def list_all_deliveries(
     )
     # Recorder: immer per Join filtern, damit nur Lieferungen auf
     # zugänglichen MPs zurückkommen. Admin: Join nur bei expliziten Filter.
-    needs_mp_join = user.role is not UserRole.ADMIN or measuring_point_id is not None
+    needs_mp_join = not sees_all_measuring_points(user) or measuring_point_id is not None
     if needs_mp_join:
         stmt = stmt.join(Delivery.register).join(Register.physical_meter)
     if register_id is not None:
@@ -119,7 +122,7 @@ def create_delivery(
     payload: DeliveryCreate,
     request: Request,
     db: DbDep,
-    user: CurrentUser,
+    user: RecorderUser,
 ) -> DeliveryRead:
     register = db.get(Register, register_id)
     if register is None:

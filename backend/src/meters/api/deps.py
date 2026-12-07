@@ -96,6 +96,20 @@ def require_admin(user: CurrentUser) -> User:
 AdminUser = Annotated[User, Depends(require_admin)]
 
 
+def require_recorder(user: CurrentUser) -> User:
+    """Schreibende Erfassung: alle Rollen ausser ``reader`` (nur Lesesicht)."""
+    if user.role is UserRole.READER:
+        raise ProblemError(
+            status_code=403,
+            title="Forbidden",
+            detail="Diese Aktion erfordert die Berechtigung zum Erfassen.",
+        )
+    return user
+
+
+RecorderUser = Annotated[User, Depends(require_recorder)]
+
+
 def require_billing(user: CurrentUser) -> User:
     """Abrechnungsmodul: Admin oder Benutzer mit dem Merkmal ``can_billing``.
 

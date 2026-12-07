@@ -160,4 +160,116 @@ describe('UserEditSheet', () => {
     expect(screen.getByTestId('user-edit-role-select')).toBeDisabled();
     expect(screen.getByTestId('user-edit-delete')).toBeDisabled();
   });
+
+  it('bietet reader als Rolle an und sendet sie', async () => {
+    let patchBody: Record<string, unknown> | null = null;
+    server.use(
+      http.patch('/api/v1/users/:id', async ({ request }) => {
+        patchBody = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({ ..._RECORDER, role: 'reader' });
+      }),
+    );
+    const onSaved = vi.fn();
+    const user = userEvent.setup();
+    renderWithRouter(
+      <UserEditSheet user={_RECORDER} me={_ADMIN_ME} onClose={() => {}} onSaved={onSaved} />,
+    );
+
+    await user.selectOptions(screen.getByTestId('user-edit-role-select'), 'reader');
+    await user.click(screen.getByRole('button', { name: /^Speichern$/ }));
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(patchBody).toEqual({ role: 'reader' });
+  });
+
+  it('zeigt den QR-Schalter bei reader nicht', async () => {
+    const user = userEvent.setup();
+    renderWithRouter(
+      <UserEditSheet user={_RECORDER} me={_ADMIN_ME} onClose={() => {}} onSaved={() => {}} />,
+    );
+    expect(screen.getByLabelText('QR-Codes zuweisen')).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByTestId('user-edit-role-select'), 'reader');
+
+    expect(screen.queryByLabelText('QR-Codes zuweisen')).not.toBeInTheDocument();
+  });
+
+  it('weist beim Wechsel von recorder auf reader darauf hin, dass Zuordnungen entfallen', async () => {
+    const user = userEvent.setup();
+    renderWithRouter(
+      <UserEditSheet user={_RECORDER} me={_ADMIN_ME} onClose={() => {}} onSaved={() => {}} />,
+    );
+    const hint = /Die bisherigen Messstellen-Zuordnungen werden entfernt/;
+    expect(screen.queryByText(hint)).not.toBeInTheDocument();
+
+    await user.selectOptions(screen.getByTestId('user-edit-role-select'), 'reader');
+
+    expect(screen.getByText(hint)).toBeInTheDocument();
+  });
+
+  describe('Abrechnung', () => {
+    const _READER: UserRead = { ..._RECORDER, id: 7, username: 'lese1', role: 'reader' };
+
+    async function saveAndCapture(sheetUser: UserRead, toggle: boolean, newEmail?: string) {
+      let patchBody: Record<string, unknown> | null = null;
+      server.use(
+        http.patch('/api/v1/users/:id', async ({ request }) => {
+          patchBody = (await request.json()) as Record<string, unknown>;
+          return HttpResponse.json(sheetUser);
+        }),
+      );
+      const onSaved = vi.fn();
+      const user = userEvent.setup();
+      renderWithRouter(
+        <UserEditSheet user={sheetUser} me={_ADMIN_ME} onClose={() => {}} onSaved={onSaved} />,
+      );
+      if (toggle) await user.click(screen.getByLabelText('Abrechnung'));
+      if (newEmail) await user.type(screen.getByLabelText(/E-Mail/), newEmail);
+      await user.click(screen.getByRole('button', { name: /^Speichern$/ }));
+      return { onSaved, getBody: () => patchBody };
+    }
+
+    it('setzt can_billing bei einem Leser', async () => {
+      const { onSaved, getBody } = await saveAndCapture(_READER, true);
+
+      await waitFor(() => expect(onSaved).toHaveBeenCalled());
+      expect(getBody()).toEqual({ can_billing: true });
+    });
+
+    it('entzieht can_billing bei einem Leser', async () => {
+      const { onSaved, getBody } = await saveAndCapture({ ..._READER, can_billing: true }, true);
+
+      await waitFor(() => expect(onSaved).toHaveBeenCalled());
+      expect(getBody()).toEqual({ can_billing: false });
+    });
+
+    it('sendet can_billing nicht, wenn der Schalter unveraendert bleibt', async () => {
+      const { onSaved, getBody } = await saveAndCapture(
+        { ..._READER, can_billing: true },
+        false,
+        'a@b.de',
+      );
+
+      await waitFor(() => expect(onSaved).toHaveBeenCalled());
+      expect(getBody()).toEqual({ email: 'a@b.de' });
+    });
+
+    it('zeigt den Schalter bei recorder und admin nicht', () => {
+      const { unmount } = renderWithRouter(
+        <UserEditSheet user={_RECORDER} me={_ADMIN_ME} onClose={() => {}} onSaved={() => {}} />,
+      );
+      expect(screen.queryByLabelText('Abrechnung')).not.toBeInTheDocument();
+      unmount();
+
+      renderWithRouter(
+        <UserEditSheet
+          user={{ ..._RECORDER, id: 8, role: 'admin' }}
+          me={_ADMIN_ME}
+          onClose={() => {}}
+          onSaved={() => {}}
+        />,
+      );
+      expect(screen.queryByLabelText('Abrechnung')).not.toBeInTheDocument();
+    });
+  });
 });

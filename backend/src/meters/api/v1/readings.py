@@ -21,7 +21,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
-from meters.api.deps import CurrentUser, DbDep, client_ip
+from meters.api.deps import CurrentUser, DbDep, RecorderUser, client_ip
 from meters.core.problem import ProblemError
 from meters.models import (
     AuditAction,
@@ -48,6 +48,7 @@ from meters.services.access import (
     assert_can_access_mp,
     assert_can_access_register,
     restrict_mp_query,
+    sees_all_measuring_points,
 )
 from meters.services.audit import record
 from meters.services.consumption import aggregate_consumption
@@ -204,7 +205,7 @@ def list_readings(
     # Recorder: immer per Join über Register/PhysicalMeter filtern, damit
     # nur Readings auf zugänglichen MPs zurückkommen. Admin: Join nur
     # nötig, wenn measuring_point_id explizit gefiltert wird.
-    needs_mp_join = user.role is not UserRole.ADMIN or measuring_point_id is not None
+    needs_mp_join = not sees_all_measuring_points(user) or measuring_point_id is not None
     if needs_mp_join:
         stmt = stmt.join(Reading.register).join(Register.physical_meter)
     if register_id is not None:
@@ -226,7 +227,7 @@ def create_reading(
     payload: ReadingCreate,
     request: Request,
     db: DbDep,
-    user: CurrentUser,
+    user: RecorderUser,
 ) -> ReadingRead:
     register = db.get(Register, payload.register_id)
     if register is None or not register.is_active:
@@ -301,7 +302,7 @@ def update_reading(
     payload: ReadingUpdate,
     request: Request,
     db: DbDep,
-    user: CurrentUser,
+    user: RecorderUser,
 ) -> ReadingRead:
     reading = db.get(Reading, reading_id)
     if reading is None:
@@ -370,7 +371,7 @@ def delete_reading(
     reading_id: int,
     request: Request,
     db: DbDep,
-    user: CurrentUser,
+    user: RecorderUser,
 ) -> None:
     reading = db.get(Reading, reading_id)
     if reading is None:
@@ -409,7 +410,7 @@ def bulk_delete_readings(
     payload: BulkDeleteRequest,
     request: Request,
     db: DbDep,
-    user: CurrentUser,
+    user: RecorderUser,
 ) -> BulkDeleteResult:
     """Sammel-Löschung mehrerer Erfassungen über eine Liste von IDs.
 
@@ -471,7 +472,7 @@ def add_reading_photo(
     reading_id: int,
     request: Request,
     db: DbDep,
-    user: CurrentUser,
+    user: RecorderUser,
     photo: Annotated[UploadFile, File()],
     gps_lat: Annotated[float | None, Form()] = None,
     gps_lon: Annotated[float | None, Form()] = None,
@@ -527,7 +528,7 @@ def delete_reading_photo(
     photo_id: int,
     request: Request,
     db: DbDep,
-    user: CurrentUser,
+    user: RecorderUser,
 ) -> None:
     # Reihenfolge ist sicherheitsrelevant: erst Reading + Zugriff, dann
     # Foto. Andersherum wäre der Statuscode ein Existenz-Orakel — "Foto

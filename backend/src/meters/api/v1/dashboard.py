@@ -25,7 +25,7 @@ from sqlalchemy.orm import selectinload
 
 from meters.api.deps import CurrentUser, DbDep
 from meters.core.problem import ProblemError
-from meters.models import MeasuringPoint, OwnerAssignment, User, UserRole
+from meters.models import MeasuringPoint, OwnerAssignment, User
 from meters.schemas.dashboard import (
     DashboardMeasuringPoint,
     DashboardRegister,
@@ -34,7 +34,7 @@ from meters.schemas.dashboard import (
     DashboardVirtualMeasuringPoint,
 )
 from meters.schemas.reading import ConsumptionPoint as ConsumptionPointRead
-from meters.services.access import restrict_mp_query
+from meters.services.access import restrict_mp_query, sees_all_measuring_points
 from meters.services.consumption import ConsumptionPoint, Granularity, aggregate_consumption
 from meters.services.consumption_source import (
     SourceCache,
@@ -284,7 +284,7 @@ def dashboard(
         previous_to_date=prev.end if prev is not None else None,
         # Recorder sieht nur zugewiesene Messstellen -> Summen unvollstaendig
         # (gleiche Semantik wie /reports/aggregate).
-        partial=user.role is not UserRole.ADMIN,
+        partial=not sees_all_measuring_points(user),
         items=items,
         virtual_items=virtual_items,
     )

@@ -12,6 +12,15 @@ Rollen:
   innerhalb von 24h bearbeiten/löschen. Kein Zugriff auf
   User-Verwaltung, keine MeasuringPoint-/PhysicalMeter-Änderungen,
   kein Zählerwechsel.
+- reader: liest alle Messstellen, Zählerstände, Verbräuche und Auswertungen
+  und exportiert sie als CSV (readings.csv, aggregate.csv). Schreibt nichts:
+  Schreib-Routen antworten 403. Keine Messstellen-Zuordnung nötig oder möglich.
+  Gedacht für die Buchhaltung. Das Merkmal „Abrechnung“ (`can_billing`) kann der
+  Admin einem Leser im Benutzer-Editor setzen und entziehen; in der Benutzerliste
+  steht dafür eine Markierung „Abrechnung“. Das Merkmal „QR-Codes zuweisen“ wird
+  beim Wechsel auf reader gelöscht (Audit-Diff `can_assign_qr_tokens`
+  `{from: true, to: false}`) und lebt bei einem Rückwechsel auf recorder nicht
+  wieder auf.
 
 Registrierung: keine öffentliche Registrierung. Nur admin legt
 User an. Beim Anlegen wird ein initiales Passwort gesetzt
@@ -53,6 +62,11 @@ Audit:
 - Änderungen an Readings (update/delete) als AuditLog-Eintrag:
   AuditLog: id, user_id, action, entity_type, entity_id,
   diff (JSON: vorher/nachher), created_at
+- Schutz des Admin-Bestands (`services/user_guard.py`, 409): Der letzte aktive
+  Admin kann weder deaktiviert noch auf eine andere Rolle (recorder oder
+  reader) herabgestuft noch gelöscht werden; die eigene Rolle, der eigene
+  Aktiv-Status und das eigene Konto (Löschen) sind für den Admin gesperrt.
+  E-Mail und Merkmale am eigenen Konto bleiben änderbar.
 - Audit auch für: User-Anlage/Deaktivierung, Rollen-Änderung,
   Zählerwechsel, Vergabe/Entzug von MP-Zugriffen
   (action=access_granted/access_revoked, entity_type=user),
@@ -66,17 +80,31 @@ Per-Recorder MP-Zugriff:
 - Default für neue Recorder: keine Zuordnung (least privilege). Admin
   vergibt explizit, was sichtbar sein soll.
 - Admin sieht und bedient alle MPs unabhängig von der Tabelle (kein
-  Eintrag nötig — Rolle reicht).
+  Eintrag nötig — Rolle reicht). Reader sieht ebenfalls alle MPs ohne
+  Tabelleneintrag (nur lesend); übrig gebliebene Einträge werden ignoriert.
+  Beim Wechsel auf reader werden die Zuordnungen gelöscht und im Audit-Eintrag
+  der Rollenänderung als `access_revoked` festgehalten.
 - Filter greift in: GET /measuring-points (+/{id}/state, /consumption,
   /qr admin-only sowieso), GET /readings, /deliveries und beim POST/PATCH/
   DELETE auf Reading/Delivery via Pre-Check über register_id.
+- Reader bekommt auf die zehn Schreib-Routen (Readings inkl. Fotos und
+  Bulk-Delete, `POST /registers/{id}/deliveries`, MP-Notizen anlegen/löschen,
+  `POST /qr-tokens/{token}/assign`) 403 „Diese Aktion erfordert die
+  Berechtigung zum Erfassen.“ (Dependency `require_recorder`). Hier bewusst
+  403: die MP ist für ihn ohnehin sichtbar. `can_assign_qr_tokens` wirkt für
+  Reader nicht. Ein Strukturtest (`tests/unit/test_write_routes_guarded.py`)
+  verlangt für jede Schreib-Route der App, außer einer ausdrücklich gelisteten Menge
+  offener Auth-Routen, eine der
+  Dependencies `require_admin`, `require_billing` oder `require_recorder`.
 - Recorder bekommt 404 statt 403 auf nicht-zugeordnete MPs — verhindert
   Existenz-Leaks. Das gilt auch für QR-Tokens: `resolve` und `assign`
   antworten bei einem Token an einer fremden MP mit 404 (kein 409 mit
   `measuring_point_id`).
 - Verwaltung: GET/PUT /api/v1/users/{id}/measuring-points (admin-only,
-  PUT ersetzt das komplette Set, lehnt Admin-Targets mit 422 ab).
-  Read-only-Liste pro MP: GET /api/v1/measuring-points/{id}/users.
+  PUT ersetzt das komplette Set, lehnt Admin- und Reader-Targets mit 422 ab;
+  GET liefert für Reader alle MPs).
+  Read-only-Liste pro MP: GET /api/v1/measuring-points/{id}/users
+  (Admins und aktive Reader als rollenbasierter Zugriff).
 - Side-Effect: GET /api/v1/export/dump.json ist jetzt admin-only
   (Voll-Backup ist als Recorder-Artefakt sinnlos und semantisch
   inkonsistent mit dem Filter-Modell).
@@ -90,7 +118,8 @@ Per-Recorder MP-Zugriff:
   auch derer, für die er keinen `UserMeasuringPointAccess`-Eintrag hat.
   Das Merkmal ist also kein reiner Modul-Schalter, sondern erweitert die
   Lesesicht. Beim Vergeben entsprechend bewerten; die Schreibrechte auf
-  Readings bleiben davon unberührt.
+  Readings bleiben davon unberührt. `can_billing` ist rollenunabhängig und
+  öffnet das Abrechnungsmodul auch für einen Reader.
 
 
 Passwortwechsel und Sessions:

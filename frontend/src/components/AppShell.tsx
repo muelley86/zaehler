@@ -29,6 +29,7 @@ import { NavLink, useLocation, useNavigate } from 'react-router';
 
 import { GlobalSearchSheet } from '@/features/_shell/GlobalSearchSheet';
 import { useAuth } from '@/features/auth/auth-context';
+import { canRecord } from '@/lib/permissions';
 import { useOnlineStatus } from '@/features/offline/offline-context';
 import { pendingAgeLevel, pendingBadgeClass } from '@/lib/offline/pendingAge';
 import { countOpen } from '@/lib/offline/outbox';
@@ -46,11 +47,12 @@ interface NavItem {
   icon: ReactNode;
   end?: boolean;
   adminOnly?: boolean;
+  recordOnly?: boolean;
 }
 
 const PRIMARY_NAV: NavItem[] = [
   { to: '/', label: 'Dashboard', icon: <LayoutDashboard size={18} />, end: true },
-  { to: '/erfassen', label: 'Erfassen', icon: <PencilLine size={18} /> },
+  { to: '/erfassen', label: 'Erfassen', icon: <PencilLine size={18} />, recordOnly: true },
   { to: '/erfassungen', label: 'Erfassungen', icon: <ClipboardList size={18} /> },
   { to: '/auswertungen', label: 'Auswertungen', icon: <BarChart3 size={18} /> },
 ];
@@ -108,6 +110,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const isAdmin = me?.role === 'admin';
+  const mayRecord = canRecord(me);
+  const primaryNav = PRIMARY_NAV.filter((n) => !n.recordOnly || mayRecord);
   const [searchOpen, setSearchOpen] = useState(false);
   const showMobileDateBar = DATE_ROUTES.includes(pathname);
 
@@ -182,7 +186,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
 
         <nav className="flex flex-col gap-0.5">
-          {PRIMARY_NAV.map((n) => (
+          {primaryNav.map((n) => (
             <NavLink key={n.to} to={n.to} end={n.end ?? false} className={sidebarLink}>
               {(state) => (
                 <>
@@ -340,39 +344,47 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span>Dashboard</span>
           </NavLink>
 
-          {/* Erfassen-CTA — prominenter Plus-Button im Primary-Gradient */}
-          <NavLink
-            to="/erfassen"
-            aria-label="Neue Erfassung"
-            className="flex flex-col items-center gap-1 pt-1.5 pb-1.5"
-          >
-            {({ isActive }) => (
-              <>
-                <span
-                  className={cx(
-                    'flex h-9 w-9 items-center justify-center rounded-[12px]',
-                    'text-white shadow-glow-primary bg-gradient-primary',
-                    isActive && 'ring-2 ring-primary ring-offset-2 ring-offset-surface-high',
-                  )}
-                >
-                  <Plus size={20} strokeWidth={2.5} aria-hidden />
-                </span>
-                <span
-                  className={cx(
-                    'text-[10px] font-medium tracking-tight',
-                    isActive ? 'text-primary' : 'text-tertiary',
-                  )}
-                >
-                  Erfassen
-                </span>
-              </>
-            )}
-          </NavLink>
+          {/* Erfassen-CTA — prominenter Plus-Button im Primary-Gradient (nicht für Leser) */}
+          {mayRecord ? (
+            <NavLink
+              to="/erfassen"
+              aria-label="Neue Erfassung"
+              className="flex flex-col items-center gap-1 pt-1.5 pb-1.5"
+            >
+              {({ isActive }) => (
+                <>
+                  <span
+                    className={cx(
+                      'flex h-9 w-9 items-center justify-center rounded-[12px]',
+                      'text-white shadow-glow-primary bg-gradient-primary',
+                      isActive && 'ring-2 ring-primary ring-offset-2 ring-offset-surface-high',
+                    )}
+                  >
+                    <Plus size={20} strokeWidth={2.5} aria-hidden />
+                  </span>
+                  <span
+                    className={cx(
+                      'text-[10px] font-medium tracking-tight',
+                      isActive ? 'text-primary' : 'text-tertiary',
+                    )}
+                  >
+                    Erfassen
+                  </span>
+                </>
+              )}
+            </NavLink>
+          ) : null}
 
           <NavLink to="/erfassungen" className={tabBarLink}>
             <ClipboardList size={22} strokeWidth={2} />
             <span>Erfassungen</span>
           </NavLink>
+          {mayRecord ? null : (
+            <NavLink to="/auswertungen" className={tabBarLink}>
+              <BarChart3 size={22} strokeWidth={2} />
+              <span>Auswertungen</span>
+            </NavLink>
+          )}
           <NavLink to="/mehr" className={tabBarLink}>
             <span className="relative">
               <MoreHorizontal size={22} strokeWidth={2} />

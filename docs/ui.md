@@ -82,7 +82,23 @@
 - Login-Seite, "Passwort ändern"-Dialog, erzwungene Änderung beim
   ersten Login
 - Admin-Bereich: User-Verwaltung (Liste, anlegen, deaktivieren,
-  Rolle ändern, Passwort zurücksetzen), AuditLog-Ansicht
+  Rolle ändern, Passwort zurücksetzen), AuditLog-Ansicht. Rollen-Filter
+  Alle/Admins/Erfasser/„Leser"/Inaktiv; im Editor ist die Rolle `reader`
+  wählbar (Hinweis, dass Messstellen-Zuordnungen entfallen), dazu für Leser
+  der Schalter „Abrechnung"; Benutzer mit diesem Merkmal tragen in der Liste
+  die Markierung „Abrechnung". Der Zugriffs-Knopf gilt nur für Erfasser.
+- Oberfläche der Rolle `reader` (Buchhaltung, nur lesend; `canRecord(me)` in
+  `lib/permissions.ts` blendet alles Erfassende aus):
+  - Navigation ohne Eintrag „Erfassen"; in der Tab-Leiste steht stattdessen
+    „Auswertungen".
+  - Die globale Suche führt von einem Treffer in die Erfassungsliste der
+    Messstelle (`/erfassungen?mp=<id>`) statt in die Erfassungsmaske.
+  - `/erfassen` und `/q/:token` leiten auf das Dashboard um.
+  - Auf der Erfassungsliste entfallen Bearbeiten, Löschen und Mehrfachauswahl;
+    ist genau eine Messstelle gefiltert (Ziel der Suche), stehen darüber deren
+    Notizen, ausschließlich lesend. Admins und Erfasser haben die Notizen
+    auf ihren eigenen Seiten und sehen sie hier nicht.
+  - Der Offline-Stammdaten-Snapshot wird für Leser nicht geladen.
 - Reading-Liste zeigt Ersteller-Namen pro Eintrag
 - QR-Scan-Workflow (Token-Verheiratung):
   - Admin erzeugt im Bereich `/qr-codes` anonyme Tokens auf Vorrat
@@ -116,7 +132,8 @@
     - unbekannt → "Ungültiger QR-Code"
   - Token-Endpoints (`/api/v1/qr-tokens`): Listing/Bulk-Create/Render-QR
     /Unassign/Delete sind admin-only. Der Assign-Endpoint ist auch für
-    Recorder offen, deren `User.can_assign_qr_tokens=true` ist — und nur
+    Recorder offen, deren `User.can_assign_qr_tokens=true` ist (für Reader wirkt das
+    Merkmal nicht) — und nur
     für MPs, auf die der Recorder über Feature B Zugriff hat.
   - `parseScannedUrl` versteht zusätzlich das Legacy-Format `?mp=X` für
     eventuell noch existierende ausgedruckte Direkt-URL-Etiketten —

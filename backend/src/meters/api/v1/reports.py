@@ -20,9 +20,10 @@ from fastapi import APIRouter, Query
 from fastapi.responses import StreamingResponse
 
 from meters.api.deps import CurrentUser, DbDep
-from meters.models import MeterType, ReportDimension, UserRole
+from meters.models import MeterType, ReportDimension
 from meters.schemas.common import csv_guard_formula, format_decimal_de
 from meters.schemas.report import ReportAggregateResponse, ReportRow
+from meters.services.access import sees_all_measuring_points
 from meters.services.consumption import Granularity
 from meters.services.report_aggregation import (
     METER_TYPE_LABELS,
@@ -133,7 +134,7 @@ def aggregate(
         granularity=granularity,
         from_date=from_at,
         to_date=to_at,
-        partial=user.role is not UserRole.ADMIN,
+        partial=not sees_all_measuring_points(user),
         rows=[ReportRow.model_validate(r) for r in rows],
     )
 
