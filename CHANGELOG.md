@@ -10,6 +10,13 @@ Ab v1.0.0 wird dieses File **automatisch** von
 generiert. Manuelle Einträge bitte oberhalb der nächsten Tag-Zeile
 ergänzen, sonst werden sie beim nächsten Lauf überschrieben.
 
+## [2.98.0](https://github.com/muelley86/zaehler/compare/v2.97.0...v2.98.0) (2026-12-08)
+
+
+### Funktionen
+
+* Sidebar und Seitenueberschrift bleiben am Desktop stehen, Version unter dem App-Namen ([#424](https://github.com/muelley86/zaehler/issues/424)) ([b67db0f](https://github.com/muelley86/zaehler/commit/b67db0f32a3fafb399a40f27cd18ea191bf9656b))
+
 ## [2.97.0](https://github.com/muelley86/zaehler/compare/v2.96.0...v2.97.0) (2026-12-07)
 
 
