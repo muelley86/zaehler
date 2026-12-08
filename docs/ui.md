@@ -87,6 +87,17 @@
   wählbar (Hinweis, dass Messstellen-Zuordnungen entfallen), dazu für Leser
   der Schalter „Abrechnung"; Benutzer mit diesem Merkmal tragen in der Liste
   die Markierung „Abrechnung". Der Zugriffs-Knopf gilt nur für Erfasser.
+- App-Shell (`components/AppShell.tsx`): Die Desktop-Sidebar ist am Viewport fixiert
+  (sticky, volle Fensterhöhe) und scrollt nicht mit der Seite. Drei Zonen: fester Kopf
+  (Logo, darunter die App-Version, Suche, Datumsbereich), Navigation (scrollt nur bei
+  sehr niedrigem Fenster in sich) und fester Fuß mit Profilzeile (führt nach `/mehr`)
+  und Abmelden. Einen eigenen Menüeintrag „Einstellungen" gibt es in der Sidebar nicht.
+  Mobil steht die Version ebenfalls unter dem App-Namen im Header.
+- Seitenüberschrift (`components/ui/LargeTitle.tsx`): bleibt am Desktop beim Scrollen oben
+  stehen (sticky, Glas-Hintergrund), mobil nicht. Ebenso das Untermenü der Verwaltung.
+  Voraussetzung: kein Vorfahre ist Scroll-Container — Seiten-Container und `<main>` nutzen
+  ab `md` daher `overflow-clip` statt `overflow-hidden`/`auto`. Sitzt ein Titel nicht direkt
+  im Seiten-Container (Flex-Zeile o. ä.), `sticky={false}` setzen.
 - Navigation zur Abrechnung für Nicht-Admins: Erfasser und Leser mit dem Merkmal
   „Abrechnung" bekommen in der Sidebar einen Abschnitt „Abrechnung" mit dem Eintrag
   „Abrechnungskreise" und unter Einstellungen (`/mehr`, mobil der einzige Einstieg)

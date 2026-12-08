@@ -3,8 +3,10 @@
  *
  * Mobile (<= md): kompakter Header oben mit Logo-Lockup + Bottom-Tab-Bar
  * unten (Glasflächen, 4 Tabs: Dashboard / Erfassen-CTA / Erfassungen / Mehr).
- * Desktop (>= md): 240-px-Sidebar links mit Logo, primären Routen,
- * Admin-Sektion und Profil-Footer.
+ * Desktop (>= md): 240-px-Sidebar links, am Viewport fixiert (sticky, volle
+ * Fensterhöhe). Drei Zonen: fester Kopf (Logo + Version, Suche, Datum),
+ * Navigation (scrollt nur bei sehr niedrigem Fenster in sich) und fester
+ * Fuß mit Profil + Abmelden — beides bleibt beim Scrollen der Seite sichtbar.
  *
  * Die Admin-Sektion enthält nur einen Eintrag "Verwaltung" auf den Hub
  * (/admin); die acht Sub-Bereiche werden im AdminLayout selber per
@@ -58,12 +60,8 @@ const PRIMARY_NAV: NavItem[] = [
   { to: '/auswertungen', label: 'Auswertungen', icon: <BarChart3 size={18} /> },
 ];
 
-// Sekundäre Navigation: enthält /mehr (Profil, 2FA, Theme, Logout). Auf
-// Mobile in der Tab-Bar als "Mehr"-Tab; auf Desktop separat unten in der
-// Sidebar gerendert (klar von Hauptnav abgesetzt).
-const SECONDARY_NAV: NavItem[] = [
-  { to: '/mehr', label: 'Einstellungen', icon: <Settings size={18} /> },
-];
+// /mehr (Profil, 2FA, Theme, Logout): auf Mobile der "Mehr"-Tab in der
+// Tab-Bar, auf Desktop die Profilzeile im festen Sidebar-Fuß.
 
 // Top-Level-Admin-Eintrag: nur ein Link auf den Hub. Die sieben Sub-Bereiche
 // (Messstellen, Standorte, Benutzer, QR-Codes, Audit, System, Sessions)
@@ -71,19 +69,27 @@ const SECONDARY_NAV: NavItem[] = [
 // Tab-Strip (Mobile).
 const ADMIN_NAV: NavItem[] = [{ to: '/admin', label: 'Verwaltung', icon: <Settings size={18} /> }];
 
-function LogoLockup({ size = 'md' }: { size?: 'sm' | 'md' }) {
+function LogoLockup({ size = 'md', versionTestId }: { size?: 'sm' | 'md'; versionTestId: string }) {
   const square = size === 'sm' ? 'h-7 w-7' : 'h-8 w-8';
   return (
     <div className="flex items-center gap-2.5" data-testid="logo-lockup">
       <div
         className={cx(
-          'flex items-center justify-center rounded-[9px] text-white shadow-glow-primary bg-gradient-primary',
+          'flex shrink-0 items-center justify-center rounded-[9px] text-white shadow-glow-primary bg-gradient-primary',
           square,
         )}
       >
-        <Gauge size={size === 'sm' ? 16 : 18} strokeWidth={2.5} />
+        <Gauge size={size === 'sm' ? 16 : 18} strokeWidth={2.5} aria-hidden />
       </div>
-      <div className="text-headline tracking-tight text-label">Zählerstand</div>
+      <div className="min-w-0">
+        <div className="text-headline leading-tight tracking-tight text-label">Zählerstand</div>
+        <div
+          data-testid={versionTestId}
+          className="text-micro leading-tight tracking-tight text-tertiary"
+        >
+          v{__APP_VERSION__}
+        </div>
+      </div>
     </div>
   );
 }
@@ -91,7 +97,7 @@ function LogoLockup({ size = 'md' }: { size?: 'sm' | 'md' }) {
 function Avatar({ name, role }: { name: string; role: string }) {
   const initial = (name[0] ?? '?').toUpperCase();
   return (
-    <div className="flex min-w-0 items-center gap-2.5">
+    <div className="flex min-w-0 flex-1 items-center gap-2.5">
       <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-body-sm font-bold text-white bg-gradient-primary">
         {initial}
       </div>
@@ -163,12 +169,14 @@ export function AppShell({ children }: { children: ReactNode }) {
         data-testid="app-sidebar"
         className={cx(
           'hidden md:flex md:w-60 md:shrink-0 md:flex-col',
+          // Am Viewport fixiert: bleibt stehen, während die Seite scrollt.
+          'md:sticky md:top-0 md:h-dvh md:self-start',
           'md:glass md:border-r-hairline md:border-border md:bg-surface',
           'md:px-3 md:pt-5 md:pt-safe-top md:pb-3',
         )}
       >
         <div className="px-2 pb-4">
-          <LogoLockup />
+          <LogoLockup versionTestId="sidebar-version" />
         </div>
 
         {/* Such-Button im Sidebar-Header — vor dem ersten Nav-Eintrag, damit
@@ -178,18 +186,24 @@ export function AppShell({ children }: { children: ReactNode }) {
           onClick={() => setSearchOpen(true)}
           data-testid="sidebar-search"
           aria-label="Suche öffnen"
-          className="mb-2 flex items-center gap-2.5 rounded-pill border-hairline border-border bg-fill/50 px-2.5 py-2 text-body-sm font-medium text-secondary transition-colors hover:bg-fill hover:text-label"
+          className="mb-2 flex shrink-0 items-center gap-2.5 rounded-pill border-hairline border-border bg-fill/50 px-2.5 py-2 text-body-sm font-medium text-secondary transition-colors hover:bg-fill hover:text-label"
         >
           <Search size={18} className="shrink-0 opacity-70" />
           Suchen
         </button>
 
         {/* Globaler Datumsbereich — direkt unter „Suchen", immer sichtbar. */}
-        <div className="mb-3 border-b-hairline border-separator pb-3">
+        <div className="mb-3 shrink-0 border-b-hairline border-separator pb-3">
           <GlobalDateRange variant="sidebar" />
         </div>
 
-        <nav className="flex flex-col gap-0.5">
+        {/* Einzige scrollende Zone der Sidebar. -mx/px lässt Platz für die
+            Aktiv-Markierung (-left-1.5), die overflow sonst abschneiden würde. */}
+        <nav
+          data-testid="sidebar-nav"
+          aria-label="Hauptnavigation"
+          className="-mx-1.5 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-1.5"
+        >
           {primaryNav.map((n) => (
             <NavLink key={n.to} to={n.to} end={n.end ?? false} className={sidebarLink}>
               {(state) => (
@@ -271,51 +285,37 @@ export function AppShell({ children }: { children: ReactNode }) {
               )}
             </NavLink>
           ) : null}
-
-          <div className="px-2.5 pt-4 pb-1.5 text-caption-bold text-tertiary uppercase">Profil</div>
-          {SECONDARY_NAV.map((n) => (
-            <NavLink key={n.to} to={n.to} className={sidebarLink}>
-              {(state) => (
-                <>
-                  {renderActiveRail(state)}
-                  <span className={cx('shrink-0', state.isActive ? 'opacity-100' : 'opacity-70')}>
-                    {n.icon}
-                  </span>
-                  {n.label}
-                </>
-              )}
-            </NavLink>
-          ))}
         </nav>
 
-        <div className="mt-auto border-t-hairline border-separator px-1 pt-3">
-          <div
-            data-testid="sidebar-version"
-            className="px-1 pb-2 text-micro tracking-tight text-quaternary uppercase"
+        <div
+          data-testid="sidebar-footer"
+          className="flex shrink-0 items-center gap-1 border-t-hairline border-separator px-1 pt-3"
+        >
+          <NavLink
+            to="/mehr"
+            aria-label="Profil & Einstellungen"
+            data-testid="sidebar-profile"
+            className={({ isActive }) =>
+              cx(
+                'flex min-w-0 flex-1 items-center gap-2 rounded-pill px-1.5 py-1.5 transition-colors',
+                isActive ? 'bg-fill' : 'hover:bg-fill/60',
+              )
+            }
           >
-            v{__APP_VERSION__}
-          </div>
-          <div className="flex items-center gap-2 px-1">
-            <NavLink
-              to="/mehr"
-              aria-label="Profil & Einstellungen"
-              data-testid="sidebar-profile"
-              className="flex min-w-0 flex-1 items-center gap-2.5 rounded-pill px-1 py-1 transition-colors hover:bg-fill"
-            >
-              <Avatar name={me?.username ?? '–'} role={me?.role ?? ''} />
-            </NavLink>
-            <button
-              type="button"
-              onClick={() => void handleLogout()}
-              aria-label="Abmelden"
-              data-testid="sidebar-logout"
-              disabled={!isOnline}
-              title={isOnline ? undefined : 'Abmelden ist offline nicht möglich'}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-tertiary transition-colors hover:bg-fill hover:text-danger disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-tertiary"
-            >
-              <LogOut size={16} />
-            </button>
-          </div>
+            <Avatar name={me?.username ?? '–'} role={me?.role ?? ''} />
+            <Settings size={16} aria-hidden className="shrink-0 text-tertiary" />
+          </NavLink>
+          <button
+            type="button"
+            onClick={() => void handleLogout()}
+            aria-label="Abmelden"
+            data-testid="sidebar-logout"
+            disabled={!isOnline}
+            title={isOnline ? 'Abmelden' : 'Abmelden ist offline nicht möglich'}
+            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-tertiary transition-colors hover:bg-fill hover:text-danger disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-tertiary"
+          >
+            <LogOut size={16} aria-hidden />
+          </button>
         </div>
       </aside>
 
@@ -327,7 +327,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           className="glass sticky top-0 z-20 flex items-center justify-between gap-2 border-b-hairline border-border bg-surface px-4 pt-safe-top pb-2.5 md:hidden"
         >
           <div className="pt-3">
-            <LogoLockup size="sm" />
+            <LogoLockup size="sm" versionTestId="mobile-version" />
           </div>
           <div className="flex items-center gap-2 pt-3">
             <button
@@ -353,7 +353,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 
         <OfflineBanner />
 
-        <main className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto pb-24 md:pb-8">
+        {/* Desktop: kein Scroll-Container (clip statt hidden/auto) — die Seite scrollt
+            am Dokument, damit Sidebar und Seitenüberschrift am Viewport kleben können. */}
+        <main className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto pb-24 md:overflow-x-clip md:overflow-y-visible md:pb-8">
           {children}
         </main>
 

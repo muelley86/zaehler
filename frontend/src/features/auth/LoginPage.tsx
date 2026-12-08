@@ -81,7 +81,7 @@ export function LoginPage() {
   }
 
   return (
-    <div className="relative flex min-h-full items-center justify-center overflow-hidden bg-bg p-4 pt-safe-top">
+    <div className="relative flex min-h-full items-center justify-center overflow-hidden bg-bg p-4 pt-safe-top md:overflow-clip">
       <PageGlows accent="electricity" />
       <Card className="relative z-10 w-full max-w-sm" padded={false}>
         <div className="flex flex-col items-center gap-3 px-6 pt-8 pb-2 text-center">

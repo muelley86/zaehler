@@ -710,7 +710,7 @@ export function ReadingsListPage() {
       </Section>
 
       {selectMode ? (
-        <div className="shadow-card sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-card border-hairline border-border bg-surface-solid/95 p-3 backdrop-blur-sm">
+        <div className="shadow-card sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-card border-hairline border-border bg-surface-solid/95 p-3 backdrop-blur-sm md:top-[4.5rem]">
           <span className="text-body-sm font-semibold text-label">{selected.size} ausgewählt</span>
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <Button
@@ -843,7 +843,7 @@ export function ReadingsListPage() {
 
 function PageContainer({ children }: { children: React.ReactNode }) {
   return (
-    <div className="relative min-h-full overflow-hidden bg-bg">
+    <div className="relative min-h-full overflow-hidden bg-bg md:overflow-clip">
       <PageGlows accent="electricity" />
       <div className="relative z-10 space-y-5 p-4 pb-12 md:p-7">{children}</div>
     </div>

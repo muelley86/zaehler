@@ -5,7 +5,7 @@
  * Sub-Sidebar (Desktop, ~ 13rem) bzw. oben einen sticky horizontalen
  * Tab-Strip (Mobile/Tablet < md) und reicht den Page-Content via
  * ``<Outlet />`` durch. Der frueher pro Page wiederholte ``PageContainer``-
- * Helper (``relative min-h-full overflow-hidden bg-bg`` + {@link PageGlows} +
+ * Helper (``relative min-h-full overflow-hidden bg-bg md:overflow-clip`` + {@link PageGlows} +
  * ``space-y-5 p-4 pb-12 md:p-7``) ist hierhin gewandert. Sub-Pages rendern
  * nur noch ihren Inhalt als Fragment.
  */
@@ -38,13 +38,13 @@ export function AdminLayout() {
   const sichtbar = sectionsFor(me);
 
   return (
-    <div className="relative min-h-full overflow-hidden bg-bg">
+    <div className="relative min-h-full overflow-hidden bg-bg md:overflow-clip">
       <PageGlows accent="electricity" />
       <div className="relative z-10 flex flex-col md:flex-row">
         {/* Desktop: Sub-Sidebar links */}
         <aside
           data-testid="admin-sub-sidebar"
-          className="hidden md:block md:w-52 md:shrink-0 md:border-r-hairline md:border-border md:p-4"
+          className="hidden md:sticky md:top-0 md:block md:h-dvh md:w-52 md:shrink-0 md:self-start md:overflow-y-auto md:border-r-hairline md:border-border md:p-4"
         >
           <div className="px-2 pb-2 text-caption-bold text-tertiary uppercase">Verwaltung</div>
           <nav className="flex flex-col gap-0.5">
