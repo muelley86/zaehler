@@ -97,7 +97,18 @@
   stehen (sticky, Glas-Hintergrund), mobil nicht. Ebenso das Untermenü der Verwaltung.
   Voraussetzung: kein Vorfahre ist Scroll-Container — Seiten-Container und `<main>` nutzen
   ab `md` daher `overflow-clip` statt `overflow-hidden`/`auto`. Sitzt ein Titel nicht direkt
-  im Seiten-Container (Flex-Zeile o. ä.), `sticky={false}` setzen.
+  im Seiten-Container (Flex-Zeile o. ä.), `sticky={false}` setzen (so auf der
+  Messstellen-Detailseite, wo der Titel neben dem Umbenennen-Stift steht).
+  - Der Titel ist randlos über negative Ränder (`md:-mx-7`) und setzt deshalb `md:p-7`
+    am Seiten-Container voraus. Neue Seiten übernehmen das Muster der bestehenden
+    (`relative min-h-full overflow-hidden bg-bg md:overflow-clip`, innen `p-4 md:p-7`).
+  - Die Auswahl-Leiste der Erfassungsliste klebt am Desktop unter dem Titel
+    (`md:top-[4.5rem]` in `ReadingsListPage.tsx`). Der Wert ist an die einzeilige
+    Titelhöhe gekoppelt: ändert sich die Höhe von `LargeTitle`, dort nachziehen. Bricht
+    der Titel bei schmalem Fenster um, kann die Leiste ihn überlappen (bekannt, offen).
+  - Ein „Zurück"-Link über dem Titel (Detailseiten) bleibt nicht stehen, nur der Titel.
+  - Mobil bleibt alles wie zuvor: Seiten-Container und `<main>` behalten dort
+    `overflow-hidden`/`auto`, sticky Header und Tab-Leiste liegen außerhalb von `<main>`.
 - Navigation zur Abrechnung für Nicht-Admins: Erfasser und Leser mit dem Merkmal
   „Abrechnung" bekommen in der Sidebar einen Abschnitt „Abrechnung" mit dem Eintrag
   „Abrechnungskreise" und unter Einstellungen (`/mehr`, mobil der einzige Einstieg)
