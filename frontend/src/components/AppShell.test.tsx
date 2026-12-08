@@ -1,5 +1,6 @@
 /**
- * Test fuer den Versions-Indikator im Sidebar-Footer.
+ * Tests fuer die App-Shell: Versions-Indikator unter dem App-Namen,
+ * fixierte Sidebar und rollenabhaengige Navigation.
  *
  * Vite injiziert ``__APP_VERSION__`` zur Build-Zeit aus
  * ``.release-please-manifest.json``. In Tests wird derselbe Mechanismus
@@ -65,17 +66,45 @@ describe('AppShell', () => {
     onlineState.pendingCount = 0;
   });
 
-  it('zeigt den Versions-Indikator im Sidebar-Footer', () => {
-    renderWithRouter(
-      <AppShell>
-        <div>content</div>
-      </AppShell>,
-    );
-    const versionEl = screen.getByTestId('sidebar-version');
-    expect(versionEl).toBeInTheDocument();
+  it('zeigt die Version im Sidebar-Kopf direkt unter dem App-Namen', () => {
+    renderShell();
+    const lockup = within(screen.getByTestId('app-sidebar')).getByTestId('logo-lockup');
+    const versionEl = within(lockup).getByTestId('sidebar-version');
     // Muss mit "v" beginnen — kann "vdev" im Test-Setup oder eine echte
     // Versionsnummer sein. Wir verlassen uns nicht auf die genaue Form.
     expect(versionEl.textContent).toMatch(/^v\S+/);
+    expect(lockup).toHaveTextContent(/^Zählerstandv\S+/);
+  });
+
+  it('zeigt die Version auch im mobilen Header unter dem App-Namen', () => {
+    renderShell();
+    const lockup = within(screen.getByTestId('app-mobile-header')).getByTestId('logo-lockup');
+    expect(within(lockup).getByTestId('mobile-version').textContent).toMatch(/^v\S+/);
+  });
+
+  it('fixiert die Sidebar auf Fensterhöhe, nur die Navigation scrollt', () => {
+    renderShell();
+    expect(screen.getByTestId('app-sidebar')).toHaveClass('md:sticky', 'md:top-0', 'md:h-dvh');
+    expect(screen.getByTestId('sidebar-nav')).toHaveClass('min-h-0', 'flex-1', 'overflow-y-auto');
+  });
+
+  it('hält Profil und Abmelden im festen Sidebar-Fuß, außerhalb der scrollenden Navigation', () => {
+    renderShell();
+    const footer = within(screen.getByTestId('sidebar-footer'));
+    const nav = within(screen.getByTestId('sidebar-nav'));
+    expect(footer.getByTestId('sidebar-profile')).toHaveAttribute('href', '/mehr');
+    expect(footer.getByRole('button', { name: 'Abmelden' })).toBeInTheDocument();
+    expect(nav.queryByTestId('sidebar-logout')).not.toBeInTheDocument();
+  });
+
+  it('führt in der Sidebar nur über die Profilzeile zu den Einstellungen', () => {
+    renderShell();
+    const sidebar = within(screen.getByTestId('app-sidebar'));
+    const toSettings = sidebar
+      .getAllByRole('link')
+      .filter((a) => a.getAttribute('href') === '/mehr');
+    expect(toSettings).toHaveLength(1);
+    expect(toSettings[0]).toHaveAttribute('data-testid', 'sidebar-profile');
   });
 
   it('zeigt einem Leser keinen Erfassen-Eintrag', () => {

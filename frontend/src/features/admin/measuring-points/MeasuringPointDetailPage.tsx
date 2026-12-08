@@ -347,7 +347,7 @@ function MeasuringPointTitle({
           </form>
         ) : (
           <div className="flex items-center gap-2">
-            <LargeTitle title={mp.name} />
+            <LargeTitle title={mp.name} sticky={false} />
             {isAdmin ? (
               <button
                 type="button"

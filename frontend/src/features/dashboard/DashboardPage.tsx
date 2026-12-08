@@ -302,7 +302,7 @@ export function DashboardPage() {
 
 function PageContainer({ children }: { children: ReactNode }) {
   return (
-    <div className="relative min-h-full overflow-hidden bg-bg">
+    <div className="relative min-h-full overflow-hidden bg-bg md:overflow-clip">
       <PageGlows accent="electricity" />
       <div className="relative z-10 space-y-5 p-4 pb-12 md:p-7">{children}</div>
     </div>

@@ -29,7 +29,7 @@ import { StorageSummary } from './StorageSummary';
 
 function PageContainer({ children }: { children: ReactNode }) {
   return (
-    <div className="relative min-h-full overflow-hidden bg-bg">
+    <div className="relative min-h-full overflow-hidden bg-bg md:overflow-clip">
       <PageGlows accent="electricity" />
       <div className="relative z-10 p-4 md:p-7">{children}</div>
     </div>

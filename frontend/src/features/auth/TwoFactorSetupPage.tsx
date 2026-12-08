@@ -15,7 +15,7 @@ import { TwoFactorSection } from '@/features/auth/TwoFactorSection';
 
 export function TwoFactorSetupPage() {
   return (
-    <div className="relative min-h-full overflow-hidden bg-bg">
+    <div className="relative min-h-full overflow-hidden bg-bg md:overflow-clip">
       <PageGlows accent="electricity" />
       <div className="relative z-10 mx-auto max-w-md space-y-5 p-4 pt-safe-top md:p-7">
         <div className="flex flex-col items-center gap-3 pt-6 text-center">

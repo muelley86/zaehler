@@ -96,7 +96,7 @@ export function MorePage() {
   const initial = (me?.username[0] ?? '?').toUpperCase();
 
   return (
-    <div className="relative min-h-full overflow-hidden bg-bg">
+    <div className="relative min-h-full overflow-hidden bg-bg md:overflow-clip">
       <PageGlows accent="electricity" />
       <div className="relative z-10 space-y-5 p-4 pb-12 md:p-7">
         <LargeTitle title="Mehr" />
