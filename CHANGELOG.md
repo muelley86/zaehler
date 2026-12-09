@@ -10,6 +10,13 @@ Ab v1.0.0 wird dieses File **automatisch** von
 generiert. Manuelle Einträge bitte oberhalb der nächsten Tag-Zeile
 ergänzen, sonst werden sie beim nächsten Lauf überschrieben.
 
+## [2.99.1](https://github.com/muelley86/zaehler/compare/v2.99.0...v2.99.1) (2026-12-09)
+
+
+### Dokumentation
+
+* Scroll-Modell und Fallstricke der fixierten Sidebar und Seitenueberschrift ([#426](https://github.com/muelley86/zaehler/issues/426)) ([80d870b](https://github.com/muelley86/zaehler/commit/80d870bfd6fec8f86adb8322b61043135d4a1756))
+
 ## [2.99.0](https://github.com/muelley86/zaehler/compare/v2.98.0...v2.99.0) (2026-12-09)
 
 
