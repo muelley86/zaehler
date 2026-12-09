@@ -80,6 +80,7 @@ describe('ReportsPage — explizites Auswerten', () => {
     expect(screen.getByText(/„Auswerten" drücken/)).toBeInTheDocument();
     expect(urls).toHaveLength(0);
     expect(screen.getByRole('button', { name: 'CSV' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'XLSX' })).toBeDisabled();
   });
 
   it('rendert die Ergebnis-Tabelle nach „Auswerten"', async () => {
@@ -471,6 +472,41 @@ describe('ReportsPage — Filter', () => {
     await runReport();
 
     await waitFor(() => expect(urls.some((u) => u.includes('kostenstelle=10001'))).toBe(true));
+  });
+});
+
+describe('ReportsPage — XLSX-Export', () => {
+  it('lädt die ausgeführte Auswertung als XLSX vom Server', async () => {
+    mockEndpoints();
+    const hrefs: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      hrefs.push(this.getAttribute('href') ?? '');
+    });
+    renderWithRouter(<ReportsPage />);
+    await runReport();
+    await screen.findByText('10001');
+
+    fireEvent.click(screen.getByRole('button', { name: 'XLSX' }));
+
+    expect(hrefs).toHaveLength(1);
+    expect(hrefs[0]).toMatch(/^\/api\/v1\/reports\/aggregate\.xlsx\?dimension=measuring_point/);
+    click.mockRestore();
+  });
+
+  it('ist im Vergleich deaktiviert und nennt den Grund', async () => {
+    mockEndpoints();
+    renderWithRouter(<ReportsPage />);
+    await screen.findByRole('button', { name: 'Auswerten' });
+    fireEvent.click(screen.getByRole('switch', { name: 'Vergleich' }));
+    await runReport();
+    await screen.findByText('10001');
+
+    const button = screen.getByRole('button', { name: 'XLSX' });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('title', 'Der Vergleich lässt sich nur als CSV exportieren.');
+    expect(screen.getByRole('button', { name: 'CSV' })).toBeEnabled();
   });
 });
 

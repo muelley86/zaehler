@@ -3,7 +3,7 @@
  *
  * Gruppiert nach einer Dimension (Kostenstelle/Eigentümer/Standort/
  * Hauptstandort/Zählerart/Messstelle) über einen Zeitraum, optional je Bucket
- * oder gesamt, mit Perioden-Vergleich, CSV-Export und optionalem Diagramm.
+ * oder gesamt, mit Perioden-Vergleich, CSV-/XLSX-Export und optionalem Diagramm.
  *
  * Die Seite lädt NICHT automatisch: Filter (oder eine gespeicherte Auswertung)
  * setzen, dann „Auswerten" — erst dann wird `/reports/aggregate` abgefragt
@@ -106,6 +106,7 @@ const DEFAULT_DIMENSION: ReportDimension = 'measuring_point';
 const DEFAULT_GRANULARITY: ReportGranularity = 'total';
 const DEFAULT_PERIOD_KIND: ReportPeriodKind = 'shared_range';
 const DEFAULT_COMPARE_KIND: CompareKind = 'previous_year';
+const XLSX_COMPARISON_HINT = 'Der Vergleich lässt sich nur als CSV exportieren.';
 
 interface NumOption {
   id: number;
@@ -129,6 +130,14 @@ function numOptions(
   return [...map.entries()]
     .map(([id, label]) => ({ id, label }))
     .sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/** Server-Export laden: `Content-Disposition: attachment` -> der Klick lädt
+ * herunter, ohne die Seite zu verlassen. */
+function downloadFromServer(href: string): void {
+  const a = document.createElement('a');
+  a.href = href;
+  a.click();
 }
 
 function downloadCsv(filename: string, rows: string[][]): void {
@@ -528,6 +537,7 @@ export function ReportsPage() {
   const showPeriodCol = run !== null && run.resultB === null && run.input.granularity !== 'total';
   const groupHeader = run ? DIMENSION_LABELS[run.input.dimension] : '';
   const csvHref = run ? `/api/v1/reports/aggregate.csv?${run.input.queryA}` : null;
+  const xlsxHref = run ? `/api/v1/reports/aggregate.xlsx?${run.input.queryA}` : null;
 
   const exportComparisonCsv = useCallback(() => {
     if (!comparison || !comparisonPeriods) return;
@@ -539,13 +549,14 @@ export function ReportsPage() {
       exportComparisonCsv();
       return;
     }
-    if (!csvHref) return;
-    // Server liefert Content-Disposition: attachment -> Klick lädt herunter,
-    // ohne die Seite zu verlassen.
-    const a = document.createElement('a');
-    a.href = csvHref;
-    a.click();
+    if (csvHref) downloadFromServer(csvHref);
   }, [comparison, exportComparisonCsv, csvHref]);
+
+  // XLSX gibt es nur vom Server und nur für die einfache Auswertung: der
+  // Vergleich wird im Browser gerechnet und bleibt beim CSV.
+  const exportXlsx = useCallback(() => {
+    if (xlsxHref) downloadFromServer(xlsxHref);
+  }, [xlsxHref]);
 
   // Badge am zugeklappten Filter-Panel: zeigt, wie viele Filter aktiv sind
   // (gleiche Pille wie im Dashboard).
@@ -807,6 +818,16 @@ export function ReportsPage() {
               onClick={exportCsv}
             >
               CSV
+            </Button>
+            <Button
+              variant="bordered"
+              size="sm"
+              leftIcon={<Download size={16} />}
+              disabled={run === null || comparison !== null}
+              title={comparison ? XLSX_COMPARISON_HINT : undefined}
+              onClick={exportXlsx}
+            >
+              XLSX
             </Button>
             {isAdmin ? (
               <Button variant="tinted" size="sm" leftIcon={<Save size={16} />} onClick={saveConfig}>

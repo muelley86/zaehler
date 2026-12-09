@@ -143,6 +143,7 @@ def test_reader_report_is_not_partial(
     assert resp.status_code == 200, resp.text
     assert resp.json()["partial"] is False
     assert reader_client.get("/api/v1/reports/aggregate.csv", params=params).status_code == 200
+    assert reader_client.get("/api/v1/reports/aggregate.xlsx", params=params).status_code == 200
 
 
 def test_reader_dashboard_is_not_partial(

@@ -59,8 +59,8 @@
   Perioden-Köpfe zeigen den vom Backend zurückgemeldeten Datumsbereich des
   ausgeführten Laufs (`periodLabel`: „01.01.2025 – 31.12.2025", offene Enden
   „ab …"/„bis …", sonst „Gesamter Zeitraum"); dieselben Labels tragen die
-  Vergleichs-CSV und die Diagramm-Legende. **Nur im CSV-Export**
-  (`/reports/aggregate.csv`, nicht Tabelle/JSON/Vergleichs-CSV) stehen
+  Vergleichs-CSV und die Diagramm-Legende. **Nur im CSV- und XLSX-Export**
+  (`/reports/aggregate.csv` bzw. `.xlsx`, nicht Tabelle/JSON/Vergleichs-CSV) stehen
   zusätzlich `Seriennummer` (nach `Gruppen_ID`) sowie `Wandlerfaktor`,
   `Zählerstand_Beginn`, `Zählerstand_Ende` (vor `Verbrauch`) — befüllt nur
   bei Gruppierung „Messstelle" für echte Messstellen
