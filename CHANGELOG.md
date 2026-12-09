@@ -10,6 +10,13 @@ Ab v1.0.0 wird dieses File **automatisch** von
 generiert. Manuelle Einträge bitte oberhalb der nächsten Tag-Zeile
 ergänzen, sonst werden sie beim nächsten Lauf überschrieben.
 
+## [2.99.0](https://github.com/muelley86/zaehler/compare/v2.98.0...v2.99.0) (2026-12-09)
+
+
+### Funktionen
+
+* Auswertung zusaetzlich als XLSX exportieren ([#427](https://github.com/muelley86/zaehler/issues/427)) ([96ddc09](https://github.com/muelley86/zaehler/commit/96ddc0916fb8fb0e798ac909648bb7b0c93a5524))
+
 ## [2.98.0](https://github.com/muelley86/zaehler/compare/v2.97.0...v2.98.0) (2026-12-08)
 
 
