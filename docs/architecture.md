@@ -31,6 +31,11 @@ Backend (`backend/src/meters/`):
 Frontend (`frontend/src/`):
 
 - `App.tsx` + `main.tsx` — Router-Wiring, Layout-Shells (Bottom-Tab mobile / Sidebar desktop)
+- Scroll-Modell: Am Desktop scrollt das Dokument, nicht `<main>`. Sidebar, Verwaltungs-Untermenü
+  und Seitenüberschrift kleben per `position: sticky` am Viewport. Deshalb darf ab `md` kein
+  Vorfahre ein Scroll-Container sein — `overflow-clip` statt `overflow-hidden`/`auto`
+  (ein `overflow-hidden` an einem Seiten-Container schaltet sticky stillschweigend ab).
+  Details und Fallstricke in `docs/ui.md` (App-Shell, Seitenüberschrift).
 - `features/{auth,dashboard,readings,scanner,offline,admin,export,more}` — vertikale Slices, jeweils Routes + Components + Tests beieinander
 - `features/dashboard/` — `DashboardPage.tsx` ist reine Komposition; Daten/State kommen aus Hooks (`useDashboardData` Cache/SWR, `useDashboardFilters`), Fachlogik aus reinen Selektoren (`dashboardSelectors.ts` Filter/Optionen, `dashboardMetrics.ts` KPI/Hinweise/Top-Verbraucher), Darstellung aus `KpiTiles`/`InsightsCard`/`TopConsumers`. Keine Diagramme (seit v2.72: dafür die Auswertungen-Seite).
 - `features/reports/` — `ReportsPage.tsx` hält Filter-State + Konfig-Laden/-Speichern und komponiert `SavedReportsSection` (ganz oben), Filter-Sections, Aktionszeile („Auswerten"/CSV/Speichern) und `ReportResults` (Platzhalter, Stale-Hinweis, Umschalter Tabelle|Diagramm; `ReportTables.tsx`, lazy `ReportChart.tsx` — einziger Pfad dieser Route zum Recharts-Chunk). `useReportQuery.ts` trennt anstehende von ausgeführter Query, `reportChartSeries.ts` ist der reine Adapter `ReportRow[]` → Chart-Gruppen, `reportUtils.ts` hält Labels/Perioden/Diff/Query-Builder/`runBlocker`.
