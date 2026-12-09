@@ -2,59 +2,41 @@
 
 ``GET /reports/aggregate`` liefert Summen je Gruppe (Kostenstelle | Eigentuemer
 | Standort | Hauptstandort | Zaehlerart) ueber einen Zeitraum, optional je Bucket
-(Tag/Woche/Monat/Jahr) oder als Gesamt-Summe. ``/aggregate.csv`` liefert dieselbe
-Auswertung als CSV-Download. Beide fuer alle angemeldeten Nutzer (kein Admin-Gate);
-der Recorder-MP-Zugriffsfilter greift ueber den Service, ``partial`` markiert
-potenziell unvollstaendige Summen.
+(Tag/Woche/Monat/Jahr) oder als Gesamt-Summe. ``/aggregate.csv`` und
+``/aggregate.xlsx`` liefern dieselbe Auswertung als Download. Alle fuer alle
+angemeldeten Nutzer (kein Admin-Gate); der Recorder-MP-Zugriffsfilter greift
+ueber den Service, ``partial`` markiert potenziell unvollstaendige Summen.
 """
 
 from __future__ import annotations
 
-import csv
-import io
 from datetime import date
-from decimal import Decimal
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Query
-from fastapi.responses import StreamingResponse
+from fastapi import APIRouter, Depends, Query, Response
 
 from meters.api.deps import CurrentUser, DbDep
 from meters.models import MeterType, ReportDimension
-from meters.schemas.common import csv_guard_formula, format_decimal_de
 from meters.schemas.report import ReportAggregateResponse, ReportRow
 from meters.services.access import sees_all_measuring_points
 from meters.services.consumption import Granularity
 from meters.services.report_aggregation import (
-    METER_TYPE_LABELS,
     GroupBucketRow,
     ReportFilter,
     aggregate_report,
+)
+from meters.services.report_export import (
+    XLSX_MEDIA_TYPE,
+    ExportRow,
+    build_export_rows,
+    csv_content,
+    xlsx_content,
 )
 from meters.services.report_meter_readings import meter_columns_for_rows
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 
 GranularityParam = Literal["day", "week", "month", "year", "total"]
-
-_DIMENSION_LABELS: dict[ReportDimension, str] = {
-    ReportDimension.KOSTENSTELLE: "Kostenstelle",
-    ReportDimension.OWNER: "Eigentümer",
-    ReportDimension.LOCATION: "Standort",
-    ReportDimension.MAIN_LOCATION: "Hauptstandort",
-    ReportDimension.METER_TYPE: "Zählerart",
-    ReportDimension.MEASURING_POINT: "Messstelle",
-}
-
-
-def _de_date(d: date | None) -> str:
-    """Datum als TT.MM.JJJJ fuer das deutsche Excel-CSV; ``None`` -> Leerstring."""
-    return d.strftime("%d.%m.%Y") if d else ""
-
-
-def _de_decimal(value: Decimal | None) -> str:
-    """Decimal im deutschen Excel-Format; ``None`` -> Leerstring."""
-    return format_decimal_de(value) if value is not None else ""
 
 
 def _to_filter(
@@ -139,8 +121,7 @@ def aggregate(
     )
 
 
-@router.get("/aggregate.csv")
-def aggregate_csv(
+def _export_rows(
     db: DbDep,
     user: CurrentUser,
     dimension: ReportDimension,
@@ -154,7 +135,9 @@ def aggregate_csv(
     meter_type: list[MeterType] = Query(default_factory=list),
     measuring_point_id: list[int] = Query(default_factory=list),
     virtual_measuring_point_id: list[int] = Query(default_factory=list),
-) -> StreamingResponse:
+) -> list[ExportRow]:
+    """Gemeinsame Dependency der Datei-Exporte: dieselbe Auswertung wie
+    ``/aggregate``, als Exportzeilen."""
     filters = _to_filter(
         main_location_id,
         location_id,
@@ -170,62 +153,29 @@ def aggregate_csv(
     meter_cols = meter_columns_for_rows(
         db, rows, dimension=dimension, from_date=from_at, to_date=to_at
     )
-
-    buffer = io.StringIO()
-    # Semikolon-Delimiter + Komma-Dezimal + deutsche Daten + UTF-8-BOM: das CSV
-    # wird in Excel/LibreOffice (DE-Locale) geöffnet; siehe schemas.common.
-    writer = csv.writer(buffer, delimiter=";", lineterminator="\n")
-    writer.writerow(
-        [
-            "Dimension",
-            "Gruppe",
-            "Gruppen_ID",
-            "Seriennummer",
-            "Zählerart",
-            "Richtung",
-            "Einheit",
-            "Periode_von",
-            "Periode_bis",
-            "Wandlerfaktor",
-            "Zählerstand_Beginn",
-            "Zählerstand_Ende",
-            "Verbrauch",
-        ]
+    return build_export_rows(
+        rows, meter_cols, dimension=dimension, from_date=from_at, to_date=to_at
     )
-    dim_label = _DIMENSION_LABELS[dimension]
-    for r, m in zip(rows, meter_cols, strict=True):
-        writer.writerow(
-            [
-                dim_label,
-                csv_guard_formula(r.group_label),
-                # group_key traegt die ID der Dimension: bei Messstelle die MP-ID
-                # (stabiler PK, Match-Key fuer externe Import-Blaetter), bei
-                # Zaehlerart leer (dort gibt es keinen Schluessel). Virtuelle
-                # Messstellen bekommen ein V-Praefix — ihr Key-Namensraum ist
-                # von echten MP-IDs getrennt.
-                (f"V{r.group_key}" if r.is_virtual else str(r.group_key))
-                if r.group_key is not None
-                else "",
-                csv_guard_formula(m.serial_number),
-                METER_TYPE_LABELS[r.meter_type],
-                # Einspeisung (2.8.x) ist eine eigene Zeile, nie mit Bezug summiert.
-                "Einspeisung" if r.direction == "einspeisung" else "Bezug",
-                csv_guard_formula(r.unit),
-                # Bucket-Modi tragen die Bucket-Grenzen je Zeile; im Gesamt-Modus
-                # (keine Buckets) auf den gewaehlten Zeitraum (from_at/to_at)
-                # zurueckfallen, sonst blieben die Perioden-Spalten leer.
-                _de_date(r.period_start or from_at),
-                _de_date(r.period_end or to_at),
-                # Staende wie am Display; Verbrauch = (Ende - Beginn) x Faktor.
-                str(m.transformer_factor) if m.transformer_factor is not None else "",
-                _de_decimal(m.start_value),
-                _de_decimal(m.end_value),
-                format_decimal_de(r.consumption),
-            ]
-        )
-    # BOM voranstellen, sonst rät deutsches Excel auf Windows-1252 -> Umlaut-Müll.
-    return StreamingResponse(
-        iter(["﻿" + buffer.getvalue()]),
+
+
+ExportRowsDep = Annotated[list[ExportRow], Depends(_export_rows)]
+
+
+@router.get("/aggregate.csv")
+def aggregate_csv(rows: ExportRowsDep) -> Response:
+    return Response(
+        content=csv_content(rows),
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": 'attachment; filename="auswertung.csv"'},
+    )
+
+
+@router.get("/aggregate.xlsx")
+def aggregate_xlsx(rows: ExportRowsDep) -> Response:
+    """Wie ``/aggregate.csv``, aber als Excel-Datei: Seriennummern bleiben Text
+    (Excel nullt in einer CSV alles jenseits der 15. Stelle)."""
+    return Response(
+        content=xlsx_content(rows),
+        media_type=XLSX_MEDIA_TYPE,
+        headers={"Content-Disposition": 'attachment; filename="auswertung.xlsx"'},
     )

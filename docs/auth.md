@@ -13,7 +13,7 @@ Rollen:
   User-Verwaltung, keine MeasuringPoint-/PhysicalMeter-Änderungen,
   kein Zählerwechsel.
 - reader: liest alle Messstellen, Zählerstände, Verbräuche und Auswertungen
-  und exportiert sie als CSV (readings.csv, aggregate.csv). Schreibt nichts:
+  und exportiert sie als CSV/XLSX (readings.csv, aggregate.csv, aggregate.xlsx). Schreibt nichts:
   Schreib-Routen antworten 403. Keine Messstellen-Zuordnung nötig oder möglich.
   Gedacht für die Buchhaltung. Das Merkmal „Abrechnung“ (`can_billing`) kann der
   Admin einem Leser im Benutzer-Editor setzen und entziehen; in der Benutzerliste

@@ -73,7 +73,9 @@ Alle Endpoints unter `/api/v1`. Fehler im RFC-7807-Format
 ## Reports
 
 - `GET /reports/aggregate?dimension=…&granularity=total|day|week|month|year&from_at=&to_at=`
-  und `GET /reports/aggregate.csv` (gleiche Parameter). Kategoriale Filter als
+  sowie `GET /reports/aggregate.csv` und `GET /reports/aggregate.xlsx` (gleiche
+  Parameter, gleiche Spalten; im XLSX sind Seriennummern Textzellen — Excel
+  nullt in einer CSV alles jenseits der 15. Stelle). Kategoriale Filter als
   wiederholbare Query-Params: `main_location_id`, `location_id`, `owner_id`,
   `kostenstelle`, `meter_type`, `measuring_point_id` und
   `virtual_measuring_point_id` (explizite Messstellen-Auswahl, echte bzw.

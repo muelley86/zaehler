@@ -9,10 +9,15 @@ from __future__ import annotations
 
 import csv
 import io
+from datetime import datetime
 from decimal import Decimal
 from typing import Any, cast
 
+import pytest
 from fastapi.testclient import TestClient
+from openpyxl import load_workbook
+from openpyxl.cell.cell import Cell, MergedCell
+from openpyxl.worksheet.worksheet import Worksheet
 from sqlalchemy.orm import Session
 
 from meters.models import User, UserMeasuringPointAccess
@@ -511,10 +516,10 @@ def test_csv_meter_columns_empty_for_other_dimensions(admin_client: TestClient) 
 
 def test_all_dimensions_have_csv_label() -> None:
     # Wächter: jede ReportDimension braucht ein CSV-Label, sonst 500 beim Export.
-    from meters.api.v1.reports import _DIMENSION_LABELS
     from meters.models import ReportDimension
+    from meters.services.report_export import DIMENSION_LABELS
 
-    assert set(_DIMENSION_LABELS) == set(ReportDimension)
+    assert set(DIMENSION_LABELS) == set(ReportDimension)
 
 
 def test_historical_values_before_installed_at_appear(admin_client: TestClient) -> None:
@@ -599,3 +604,108 @@ def test_measuring_point_id_filters_aggregate_and_csv(admin_client: TestClient) 
     assert csv_resp.status_code == 200
     assert "Filter-B" in csv_resp.text
     assert "Filter-A" not in csv_resp.text
+
+
+_XLSX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+def _xlsx_sheet(client: TestClient, **params: Any) -> Worksheet:
+    resp = client.get("/api/v1/reports/aggregate.xlsx", params=params)
+    assert resp.status_code == 200, resp.text
+    assert resp.headers["content-type"] == _XLSX_MEDIA_TYPE
+    assert resp.headers["content-disposition"] == 'attachment; filename="auswertung.xlsx"'
+    sheet = load_workbook(io.BytesIO(resp.content)).active
+    assert sheet is not None
+    return sheet
+
+
+def _xlsx_row(sheet: Worksheet, row: int) -> dict[str, Cell | MergedCell]:
+    headers = [str(c.value) for c in sheet[1]]
+    return dict(zip(headers, sheet[row], strict=True))
+
+
+def test_xlsx_export_keeps_long_numeric_serial_as_text(admin_client: TestClient) -> None:
+    # Regression: Excel liest eine 16-stellige Seriennummer aus der CSV als Zahl
+    # und nullt die letzte Stelle (15 signifikante Stellen). Im XLSX ist sie Text.
+    serial = "1038110015568395"
+    a = _create_mp(admin_client, name="Halle Nord", serial=serial)
+    _add(admin_client, _registers(a)["water"], "42", "2024-06-15T12:00:00Z")
+
+    sheet = _xlsx_sheet(admin_client, dimension="measuring_point", granularity="total")
+
+    cell = _xlsx_row(sheet, 2)["Seriennummer"]
+    assert cell.value == serial
+    assert cell.data_type == "s"
+    assert cell.number_format == "@"
+
+
+def test_xlsx_export_has_csv_columns_with_typed_values(admin_client: TestClient) -> None:
+    # Anfangsstand am Einbautag (01.01.) und ein Stand am Periodenende: beide
+    # Grenzen liegen auf echten Staenden, nichts wird interpoliert.
+    a = _create_mp(admin_client, name="Halle Nord", serial="W-N", initial={"water": "10.5"})
+    _add(admin_client, _registers(a)["water"], "20.75", "2024-05-31T12:00:00Z")
+
+    sheet = _xlsx_sheet(
+        admin_client,
+        dimension="measuring_point",
+        granularity="total",
+        from_at="2024-01-01",
+        to_at="2024-05-31",
+    )
+
+    assert ";".join(str(c.value) for c in sheet[1]) == _CSV_HEADER
+    row = _xlsx_row(sheet, 2)
+    assert row["Dimension"].value == "Messstelle"
+    assert row["Gruppe"].value == "Halle Nord"
+    assert row["Gruppen_ID"].value == str(a["id"])
+    assert row["Zählerart"].value == "Wasser"
+    assert row["Richtung"].value == "Bezug"
+    assert row["Einheit"].value == "m³"
+    # Datum und Zahlen als echte Excel-Werte, nicht als Text.
+    assert row["Periode_von"].value == datetime(2024, 1, 1)
+    assert row["Periode_bis"].value == datetime(2024, 5, 31)
+    assert row["Periode_von"].number_format == "DD.MM.YYYY"
+    assert row["Zählerstand_Beginn"].value == 10.5
+    assert row["Zählerstand_Ende"].value == 20.75
+    assert row["Verbrauch"].value == 10.25
+    assert row["Wandlerfaktor"].value is None
+
+
+def test_xlsx_export_matches_csv_export(admin_client: TestClient) -> None:
+    a = _create_mp(admin_client, name="A", serial="SN-A", kostenstelle=10001)
+    b = _create_mp(admin_client, name="B", serial="SN-B", kostenstelle=20002)
+    _add(admin_client, _registers(a)["water"], "100", "2024-06-15T12:00:00Z")
+    _add(admin_client, _registers(b)["water"], "30", "2024-06-15T12:00:00Z")
+    params = {"dimension": "kostenstelle", "granularity": "month"}
+
+    csv_rows = _csv_rows(admin_client, **params)
+    sheet = _xlsx_sheet(admin_client, **params)
+
+    assert sheet.max_row == len(csv_rows) + 1
+    for index, csv_row in enumerate(csv_rows, start=2):
+        xlsx_row = _xlsx_row(sheet, index)
+        assert xlsx_row["Gruppe"].value == csv_row["Gruppe"]
+        assert xlsx_row["Gruppen_ID"].value == csv_row["Gruppen_ID"]
+        # Excel speichert Zahlen als Gleitkomma (15 signifikante Stellen).
+        assert xlsx_row["Verbrauch"].value == pytest.approx(float(_de(csv_row["Verbrauch"])))
+
+
+def test_xlsx_export_stores_formula_like_text_as_text(admin_client: TestClient) -> None:
+    # Ein Name wie "=1+1" darf in Excel keine Formel werden.
+    a = _create_mp(admin_client, name="=1+1", serial="=2+2")
+    _add(admin_client, _registers(a)["water"], "42", "2024-06-15T12:00:00Z")
+
+    sheet = _xlsx_sheet(admin_client, dimension="measuring_point", granularity="total")
+
+    row = _xlsx_row(sheet, 2)
+    assert row["Gruppe"].value == "=1+1"
+    assert row["Gruppe"].data_type == "s"
+    assert row["Seriennummer"].value == "=2+2"
+    assert row["Seriennummer"].data_type == "s"
+
+
+def test_xlsx_export_invalid_dimension_422(admin_client: TestClient) -> None:
+    resp = admin_client.get(
+        "/api/v1/reports/aggregate.xlsx", params={"dimension": "nonsense", "granularity": "total"}
+    )
+    assert resp.status_code == 422
