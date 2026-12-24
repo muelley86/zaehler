@@ -114,6 +114,14 @@ def assign_supplier(
                 f"({open_assignment.valid_from.isoformat()}) liegen."
             ),
         )
+    # Ohne offene Periode kann eine spaetere geschlossene Periode im Weg liegen.
+    _reject_overlap(
+        db,
+        mp_id=mp_id,
+        valid_from=valid_from,
+        valid_to=None,
+        exclude_id=open_assignment.id if open_assignment is not None else None,
+    )
     old_supplier_id = open_assignment.supplier_id if open_assignment is not None else None
     if open_assignment is not None:
         open_assignment.valid_to = valid_from
@@ -190,6 +198,19 @@ def _validate_period(
             title="Invalid period",
             detail="valid_to muss nach valid_from liegen.",
         )
+    _reject_overlap(
+        db, mp_id=mp_id, valid_from=valid_from, valid_to=valid_to, exclude_id=exclude_id
+    )
+
+
+def _reject_overlap(
+    db: Session,
+    *,
+    mp_id: int,
+    valid_from: date,
+    valid_to: date | None,
+    exclude_id: int | None,
+) -> None:
     stmt = select(SupplierAssignment).where(
         SupplierAssignment.measuring_point_id == mp_id,
         or_(SupplierAssignment.valid_to.is_(None), SupplierAssignment.valid_to > valid_from),
