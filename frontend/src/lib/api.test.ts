@@ -110,6 +110,59 @@ describe('api — Netzfehler (Offline-Erkennung)', () => {
   });
 });
 
+describe('api — Antworten eines Proxys statt des Servers', () => {
+  function stubHtml(status: number): void {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve(
+          new Response('<html>Bad Gateway</html>', {
+            status,
+            headers: { 'content-type': 'text/html' },
+          }),
+        ),
+      ),
+    );
+  }
+
+  it.each([502, 503, 504])('HTML-Fehlerseite %i → NetworkError und offline', async (status) => {
+    stubHtml(status);
+    await expect(api.get('/x')).rejects.toBeInstanceOf(NetworkError);
+    expect(getIsOnline()).toBe(false);
+  });
+
+  it('503 des Servers selbst bleibt ein ApiError mit Klartext', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve(
+          new Response(JSON.stringify({ title: 'Datenbank beschäftigt', status: 503 }), {
+            status: 503,
+            headers: { 'content-type': 'application/problem+json' },
+          }),
+        ),
+      ),
+    );
+    const err = await api.get('/x').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).message).toBe('Datenbank beschäftigt');
+    expect(getIsOnline()).toBe(true);
+  });
+
+  it('andere Fehler ohne JSON-Körper → ApiError mit lesbarem Text', async () => {
+    stubHtml(413);
+    const err = await api.get('/x').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({ status: 413, message: 'Serverfehler (HTTP 413)' });
+  });
+
+  it('200 mit HTML (Anmeldeseite eines fremden WLANs) → NetworkError', async () => {
+    stubHtml(200);
+    await expect(api.get('/x')).rejects.toBeInstanceOf(NetworkError);
+    expect(getIsOnline()).toBe(false);
+  });
+});
+
 describe('api.getWithMeta — Antwort mit Zeitstempel des Servers/Caches', () => {
   it('liefert Daten + servedAt aus dem Date-Header', async () => {
     const headers = { date: 'Sat, 11 Jul 2026 10:00:00 GMT' };

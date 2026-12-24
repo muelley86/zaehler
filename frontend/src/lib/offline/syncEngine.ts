@@ -226,6 +226,8 @@ async function runSyncLocked(userId: number): Promise<SyncResult> {
     setPhase('idle');
     return { synced, conflicts, stopped: 'done' };
   } finally {
+    // Unerwarteter Abbruch (z. B. IndexedDB nicht lesbar): nicht hängen bleiben.
+    if (currentPhase === 'syncing') setPhase('idle');
     if (synced > 0 && typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent(SYNCED_EVENT));
     }

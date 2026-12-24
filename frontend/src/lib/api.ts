@@ -49,9 +49,24 @@ function isAbortError(err: unknown): boolean {
   return err instanceof DOMException && (err.name === 'AbortError' || err.name === 'TimeoutError');
 }
 
+/** Statuscodes, mit denen ein Reverse-Proxy den Ausfall des Servers meldet. */
+const GATEWAY_STATUSES: readonly number[] = [502, 503, 504];
+
 /**
- * fetch mit Offline-Erkennung: jede erhaltene Response (auch 4xx/5xx) meldet
- * "online", jede Netz-Rejection meldet "offline" und wird zum `NetworkError`.
+ * Fehlerseite eines Proxys — der Server selbst antwortet immer mit JSON, auch
+ * bei seinem eigenen 503 (Datenbank beschäftigt).
+ */
+function isGatewayError(resp: Response): boolean {
+  return (
+    GATEWAY_STATUSES.includes(resp.status) &&
+    !(resp.headers.get('content-type') ?? '').includes('json')
+  );
+}
+
+/**
+ * fetch mit Offline-Erkennung: jede Antwort des Servers (auch 4xx/5xx) meldet
+ * "online"; Netz-Rejections und Proxy-Fehlerseiten melden "offline" und werden
+ * zum `NetworkError`.
  */
 async function fetchWithConnectivity(input: string, init: RequestInit): Promise<Response> {
   let resp: Response;
@@ -64,6 +79,10 @@ async function fetchWithConnectivity(input: string, init: RequestInit): Promise<
     reportOffline();
     throw new NetworkError(err);
   }
+  if (isGatewayError(resp)) {
+    reportOffline();
+    throw new NetworkError(new Error(`HTTP ${resp.status}`));
+  }
   reportOnline();
   return resp;
 }
@@ -74,10 +93,19 @@ interface RequestOptions {
   signal?: AbortSignal;
 }
 
+/** `undefined`, wenn der Text kein JSON ist. */
+function tryParseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Gemeinsames Response-Handling für ``request`` und ``upload``: 204 → undefined,
  * sonst JSON parsen; Fehler-Responses werden zur typisierten ``ApiError``
- * (RFC-7807, Fallback aus statusText/status). Ein 401 außerhalb der
+ * (RFC-7807, Fallback aus dem Statuscode). Ein 401 außerhalb der
  * Auth-Endpunkte meldet zusätzlich die verlorene Sitzung (`authEvents`).
  */
 async function parseJsonResponse<T>(resp: Response, path: string): Promise<T> {
@@ -85,16 +113,22 @@ async function parseJsonResponse<T>(resp: Response, path: string): Promise<T> {
     return undefined as T;
   }
   const text = await resp.text();
-  const data: unknown = text ? JSON.parse(text) : null;
+  const data: unknown = text ? tryParseJson(text) : null;
   if (!resp.ok) {
     const problem: ProblemDetails =
       data && typeof data === 'object'
         ? (data as ProblemDetails)
-        : { title: resp.statusText, status: resp.status };
+        : { title: `Serverfehler (HTTP ${resp.status})`, status: resp.status };
     if (resp.status === 401 && !path.startsWith(AUTH_PATH_PREFIX)) {
       reportUnauthorized();
     }
     throw new ApiError(problem);
+  }
+  if (data === undefined) {
+    // 200 ohne JSON kommt nicht vom Server, sondern z. B. von der
+    // Anmeldeseite eines fremden WLANs.
+    reportOffline();
+    throw new NetworkError(new Error('Antwort ist kein JSON'));
   }
   return data as T;
 }

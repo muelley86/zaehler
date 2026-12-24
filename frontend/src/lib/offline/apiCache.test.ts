@@ -38,6 +38,8 @@ describe('isCacheableApiRead — Runtime-Cache des Service Workers', () => {
   });
 
   it('kommt ohne äußere Bezüge aus (Workbox schreibt die Funktion als Text in sw.js)', () => {
+    // Bewusst aus dem Text neu erzeugt — genau das tut der Browser mit sw.js.
+    // eslint-disable-next-line @typescript-eslint/no-implied-eval, @typescript-eslint/no-unsafe-call
     const revived = new Function(
       `return (${isCacheableApiRead.toString()})`,
     )() as typeof isCacheableApiRead;

@@ -1,12 +1,13 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { http, HttpResponse } from 'msw';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { server } from '@/tests/server';
 import { resetOfflineDbForTests } from './db';
 import { enqueueGroup, getGroupPhotos, listItems } from './outbox';
-import { MAX_SERVER_ERRORS, runSync } from './syncEngine';
+import * as outbox from './outbox';
+import { MAX_SERVER_ERRORS, getSyncPhase, runSync } from './syncEngine';
 
 const READING = {
   registerId: 12,
@@ -301,5 +302,16 @@ describe('syncEngine.runSync', () => {
 
     expect(await runSync(1)).toMatchObject({ synced: 0, stopped: 'offline' });
     expect((await listItems(1))[0]).toMatchObject({ status: 'photos_pending', serverId: 500 });
+  });
+
+  it('unerwarteter Abbruch lässt die Phase nicht auf „syncing" stehen', async () => {
+    server.use(http.post('/api/v1/readings', () => HttpResponse.json({ id: 1 }, { status: 201 })));
+    await enqueueGroup({ userId: 1, readings: [READING], photos: [] });
+    const spy = vi.spyOn(outbox, 'getGroupPhotos').mockRejectedValue(new Error('IndexedDB weg'));
+
+    await expect(runSync(1)).rejects.toThrow('IndexedDB weg');
+
+    expect(getSyncPhase()).toBe('idle');
+    spy.mockRestore();
   });
 });
