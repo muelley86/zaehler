@@ -16,6 +16,7 @@ import io
 import sqlite3
 import tempfile
 import zipfile
+from contextlib import closing
 from pathlib import Path
 from typing import Any, cast
 
@@ -27,7 +28,8 @@ from meters.core.config import settings
 from meters.core.maintenance import restore_in_progress
 from meters.db import SessionLocal, engine
 from meters.models import AuditAction, AuditLog, Reading, ReadingPhoto
-from meters.services.backup import head_revision
+from meters.services import restore as restore_service
+from meters.services.backup import head_revision, snapshot_sqlite
 
 # ---------------------------------------------------------------- Helpers
 
@@ -390,3 +392,48 @@ def test_requests_blocked_with_503_during_restore(admin_client: TestClient) -> N
         assert resp.json()["title"] == "Wartung"
     finally:
         restore_in_progress.clear()
+
+
+def test_scheitern_restore_und_rollback_bleibt_die_sicherheitskopie_erhalten(
+    admin_client: TestClient, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Letzte Kopie der Daten: sie darf nicht mit dem Staging-Verzeichnis verschwinden."""
+    settings.media_dir.mkdir(parents=True, exist_ok=True)
+    _create_mp_with_reading(admin_client)
+    archiv = _zip_bytes({"meters.db": _old_revision_db_bytes()})
+    token = _upload(admin_client, archiv).json()["token"]
+
+    assert engine.url.database
+    live = Path(engine.url.database)
+    gesichert = tmp_path / "vorher.db"
+    echt = snapshot_sqlite
+    echt(live, gesichert)
+
+    def _migration_scheitert(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError("Migration kaputt")
+
+    def _snapshot(src: Path, dest: Path) -> None:
+        if src.name == "safety.db":
+            raise sqlite3.OperationalError("database or disk is full")
+        echt(src, dest)
+
+    monkeypatch.setattr("meters.services.restore.command.upgrade", _migration_scheitert)
+    monkeypatch.setattr(restore_service, "snapshot_sqlite", _snapshot)
+    kopien: list[Path] = []
+    try:
+        resp = admin_client.post(f"/api/v1/restore/{token}/commit")
+        assert resp.status_code == 500
+        kopien = list(settings.media_dir.parent.glob("meters-rettung-*.db"))
+        assert len(kopien) == 1
+        assert kopien[0].name in resp.json()["detail"]
+        assert "wurde wiederhergestellt" not in resp.json()["detail"]
+        with closing(sqlite3.connect(kopien[0])) as conn:
+            assert conn.execute("SELECT COUNT(*) FROM reading").fetchone()[0] > 0
+        restore_service._staged.clear()
+        restore_service._cleanup_expired()
+        assert kopien[0].exists()
+    finally:
+        engine.dispose()
+        echt(gesichert, live)
+        for kopie in kopien:
+            kopie.unlink()
