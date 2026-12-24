@@ -362,6 +362,50 @@ describe('MeasuringPointDetailPage Physische Zähler', () => {
     expect(postBody).toMatchObject({ new_serial_number: 'SN-2', new_transformer_factor: 80 });
   });
 
+  it('zeigt eine Endstand-Warnung und tauscht erst nach Bestätigung', async () => {
+    _mockMp(_strom);
+    const bodies: Record<string, unknown>[] = [];
+    server.use(
+      http.post('/api/v1/measuring-points/1/replace-meter', async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        bodies.push(body);
+        if (body['acknowledge_warnings'] === true) return HttpResponse.json(_strom);
+        return HttpResponse.json(
+          {
+            type: 'about:blank',
+            title: 'Endstand passt nicht zu den Erfassungen',
+            status: 400,
+            detail: 'Vorheriger Stand: 5000',
+            acknowledge_field: 'acknowledge_warnings',
+          },
+          { status: 400 },
+        );
+      }),
+    );
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    renderWithRouter(<MeasuringPointDetailPage />, {
+      initialEntries: ['/admin/messstellen/1'],
+    });
+    fireEvent.click(await screen.findByRole('button', { name: /Zähler tauschen/i }));
+    fireEvent.change(await screen.findByLabelText(/Neue Seriennummer/i), {
+      target: { value: 'SN-2' },
+    });
+    fireEvent.change(screen.getAllByLabelText('1.8.0')[0]!, { target: { value: '12' } });
+
+    const submit = () => screen.getByRole('button', { name: /Tausch durchführen/i });
+    fireEvent.click(submit());
+    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+    expect(confirm.mock.calls[0]?.[0]).toContain('Vorheriger Stand: 5000');
+    await waitFor(() => expect(submit()).toBeEnabled());
+    expect(bodies).toHaveLength(1);
+
+    confirm.mockReturnValue(true);
+    fireEvent.click(submit());
+    await waitFor(() => expect(bodies).toHaveLength(3));
+    expect(bodies[2]).toMatchObject({ acknowledge_warnings: true, new_serial_number: 'SN-2' });
+    confirm.mockRestore();
+  });
+
   it('entfernt den Wandlerfaktor eines Zählers per PATCH, wenn das Feld geleert wird', async () => {
     _mockMp({
       ..._strom,

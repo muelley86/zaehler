@@ -52,7 +52,7 @@ import { useAuth } from '@/features/auth/auth-context';
 import { MeasuringPointNotes } from '@/features/measuring-point-notes/MeasuringPointNotes';
 import { useFilterPrefs } from '@/features/prefs/filter-prefs-context';
 import { LocationSelectField } from '@/features/admin/locations/LocationSelectField';
-import { ApiError, api } from '@/lib/api';
+import { ApiError, api, isPlausibilityWarning } from '@/lib/api';
 import { formatDateTickDe, formatDateTimeDe, formatDe, parseDe } from '@/lib/format';
 import {
   DEFAULT_READING_INTERVAL_DAYS,
@@ -1069,7 +1069,15 @@ function ReplaceMeterForm({
       if (mp.type === 'electricity') {
         body['new_transformer_factor'] = parseTransformerFactor(factor);
       }
-      await api.post(`/measuring-points/${mp.id}/replace-meter`, body);
+      const url = `/measuring-points/${mp.id}/replace-meter`;
+      try {
+        await api.post(url, body);
+      } catch (err) {
+        if (!(err instanceof ApiError) || !isPlausibilityWarning(err)) throw err;
+        const detail = err.problem.detail ?? err.problem.title;
+        if (!window.confirm(`${detail}\n\nTrotzdem tauschen?`)) return;
+        await api.post(url, { ...body, acknowledge_warnings: true });
+      }
       onReplaced();
       onClose();
     } catch (err) {

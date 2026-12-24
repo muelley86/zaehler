@@ -14,11 +14,13 @@ from decimal import Decimal, InvalidOperation
 from typing import cast
 from zoneinfo import ZoneInfo
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
 from meters.core.config import settings
 from meters.core.obis import RegisterDef, registers_for
 from meters.core.problem import ProblemError
+from meters.core.timeutil import to_local
 from meters.models import (
     AuditAction,
     AuditEntityType,
@@ -29,6 +31,10 @@ from meters.models import (
     Register,
 )
 from meters.services.audit import record
+from meters.services.reading_plausibility import (
+    STATUS_PLAUSIBILITY_WARNING,
+    check_value_in_series,
+)
 
 UNVERAENDERT = (
     object()
@@ -134,6 +140,53 @@ def install_first_meter(
     return meter
 
 
+def _final_reading_at(removed_at: date) -> datetime:
+    return _local_combine(removed_at, time(23, 59, 0))
+
+
+def _check_final_readings(
+    db: DbSession, *, meter: PhysicalMeter, finals: dict[str, Decimal], removed_at: date
+) -> None:
+    """Warnt vor Endständen, die nicht zur Zeitreihe passen (bestätigbar wie beim Erfassen).
+
+    Die Auffälligkeiten aller Register werden gesammelt, weil eine Bestätigung für alle gilt.
+    """
+    final_at = _final_reading_at(removed_at)
+    warnings: list[str] = []
+    for register in meter.registers:
+        if not register.is_active:
+            continue
+        prefix = f"{register.label} ({register.obis_code}): "
+        later = db.scalar(
+            select(Reading)
+            .where(Reading.register_id == register.id, Reading.reading_at > final_at)
+            .order_by(Reading.reading_at.desc())
+            .limit(1)
+        )
+        if later is not None:
+            later_day = to_local(later.reading_at, settings.timezone).strftime("%d.%m.%Y")
+            warnings.append(
+                f"{prefix}Es gibt Erfassungen nach dem Ausbau (zuletzt am {later_day})."
+            )
+            continue
+        try:
+            check_value_in_series(
+                db, register=register, reading_at=final_at, value=finals[register.obis_code]
+            )
+        except ProblemError as exc:
+            warnings.append(f"{prefix}{exc.detail or exc.title}")
+    if warnings:
+        raise ProblemError(
+            status_code=STATUS_PLAUSIBILITY_WARNING,
+            title="Endstand passt nicht zu den Erfassungen",
+            detail="\n".join(warnings),
+            extra={
+                "warning": "final_reading_implausible",
+                "acknowledge_field": "acknowledge_warnings",
+            },
+        )
+
+
 def replace_meter(
     db: DbSession,
     *,
@@ -146,6 +199,7 @@ def replace_meter(
     user_id: int | None,
     ip_address: str | None,
     new_transformer_factor: object = UNVERAENDERT,
+    acknowledge_warnings: bool = False,
 ) -> PhysicalMeter:
     """``new_transformer_factor``: Faktor des neuen Geraets.
 
@@ -169,6 +223,16 @@ def replace_meter(
             detail="Es ist kein aktiver Zähler installiert, der getauscht werden könnte.",
         )
 
+    if removed_at < active_meter.installed_at:
+        raise ProblemError(
+            status_code=400,
+            title="Invalid replacement",
+            detail=(
+                "Das Ausbaudatum darf nicht vor dem Einbau des alten Zählers "
+                f"({active_meter.installed_at.strftime('%d.%m.%Y')}) liegen."
+            ),
+        )
+
     finals = _coerce_decimal_map(final_readings)
     expected = {r.obis_code for r in active_meter.registers if r.is_active}
     missing = expected - set(finals)
@@ -178,6 +242,8 @@ def replace_meter(
             title="Missing final readings",
             detail=f"Endstände fehlen: {sorted(missing)}",
         )
+    if not acknowledge_warnings:
+        _check_final_readings(db, meter=active_meter, finals=finals, removed_at=removed_at)
 
     for register in active_meter.registers:
         if register.obis_code in finals and register.is_active:
@@ -185,7 +251,7 @@ def replace_meter(
                 Reading(
                     register_id=register.id,
                     value=finals[register.obis_code],
-                    reading_at=_local_combine(removed_at, time(23, 59, 0)),
+                    reading_at=_final_reading_at(removed_at),
                     note="Endstand vor Tausch",
                     created_by_user_id=user_id,
                 )

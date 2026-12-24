@@ -1,0 +1,89 @@
+"""Zählertausch: Plausibilität von Endstand und Datum, Übernahme der Register."""
+
+from __future__ import annotations
+
+from typing import Any, cast
+
+from fastapi.testclient import TestClient
+from httpx import Response
+
+B = "/api/v1"
+
+
+def _strom(client: TestClient) -> dict[str, Any]:
+    resp = client.post(
+        f"{B}/measuring-points",
+        json={
+            "name": "Tausch",
+            "type": "electricity",
+            "serial_number": "ALT",
+            "installed_at": "2024-01-01",
+            "initial_values": {"1.8.0": "100"},
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    return cast(dict[str, Any], resp.json())
+
+
+def _stand(client: TestClient, mp: dict[str, Any], value: str, at: str) -> None:
+    register_id = mp["physical_meters"][0]["registers"][0]["id"]
+    resp = client.post(
+        f"{B}/readings", json={"register_id": register_id, "value": value, "reading_at": at}
+    )
+    assert resp.status_code == 201, resp.text
+
+
+def _tausch(client: TestClient, mp: dict[str, Any], **extra: Any) -> Response:
+    body = {
+        "final_readings": {"1.8.0": "900"},
+        "removed_at": "2024-03-01",
+        "new_serial_number": "NEU",
+        "installed_at": "2024-03-01",
+        "initial_readings": {"1.8.0": "0"},
+        **extra,
+    }
+    resp: Response = client.post(f"{B}/measuring-points/{mp['id']}/replace-meter", json=body)
+    return resp
+
+
+def _aktive_seriennummer(client: TestClient, mp: dict[str, Any]) -> str:
+    meters = client.get(f"{B}/measuring-points/{mp['id']}").json()["physical_meters"]
+    return cast(str, next(m for m in meters if m["removed_at"] is None)["serial_number"])
+
+
+def test_endstand_unter_letztem_stand_warnt_und_ist_bestaetigbar(admin_client: TestClient) -> None:
+    mp = _strom(admin_client)
+    _stand(admin_client, mp, "1000", "2024-02-01T12:00:00Z")
+
+    resp = _tausch(admin_client, mp)
+    assert resp.status_code == 400, resp.text
+    assert resp.json()["acknowledge_field"] == "acknowledge_warnings"
+    assert "1000" in resp.json()["detail"]
+    assert _aktive_seriennummer(admin_client, mp) == "ALT"
+
+    assert _tausch(admin_client, mp, acknowledge_warnings=True).status_code == 200
+    assert _aktive_seriennummer(admin_client, mp) == "NEU"
+
+
+def test_erfassung_nach_dem_ausbau_warnt(admin_client: TestClient) -> None:
+    mp = _strom(admin_client)
+    _stand(admin_client, mp, "1000", "2024-04-01T12:00:00Z")
+
+    resp = _tausch(admin_client, mp)
+    assert resp.status_code == 400, resp.text
+    assert resp.json()["acknowledge_field"] == "acknowledge_warnings"
+    assert "nach dem Ausbau" in resp.json()["detail"]
+
+
+def test_ausbau_vor_einbau_wird_auch_mit_bestaetigung_abgelehnt(admin_client: TestClient) -> None:
+    mp = _strom(admin_client)
+    resp = _tausch(
+        admin_client,
+        mp,
+        removed_at="2023-12-31",
+        installed_at="2024-01-05",
+        acknowledge_warnings=True,
+    )
+    assert resp.status_code == 400, resp.text
+    assert "acknowledge_field" not in resp.json()
+    assert _aktive_seriennummer(admin_client, mp) == "ALT"

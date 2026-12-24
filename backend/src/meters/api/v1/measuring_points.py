@@ -718,6 +718,7 @@ def replace_meter_endpoint(
                 if "new_transformer_factor" in payload.model_fields_set
                 else UNVERAENDERT
             ),
+            acknowledge_warnings=payload.acknowledge_warnings,
         )
         db.commit()
     except IntegrityError as exc:

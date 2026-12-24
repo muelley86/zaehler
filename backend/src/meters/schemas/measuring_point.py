@@ -201,6 +201,9 @@ class ReplaceMeterRequest(BaseModel):
     # Wandlerfaktor des neuen Geraets. Feld weglassen = Faktor des alten Geraets
     # uebernehmen; null = kein Faktor.
     new_transformer_factor: int | None = Field(default=None, gt=0, le=10000)
+    # Auffaellige Endstaende (kleiner als der letzte Stand, Erfassungen nach dem Ausbau)
+    # trotzdem uebernehmen - wie beim Erfassen eines Zaehlerstands.
+    acknowledge_warnings: bool = False
 
 
 class MeasuringPointWithStateRead(APIModel):

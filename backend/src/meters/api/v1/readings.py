@@ -12,7 +12,6 @@ ein Admin immer; ein Recorder nur eigene Erfassungen innerhalb 24 h.
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, File, Form, Query, Request, UploadFile, status
@@ -59,16 +58,11 @@ from meters.services.reading_photo import (
     save_photo,
     validate_gps,
 )
+from meters.services.reading_plausibility import check_value_in_series
 
 router = APIRouter(tags=["readings"])
 
 EDIT_WINDOW = timedelta(hours=24)
-
-# Plausibilitätswarnung: 400 mit ``extra.acknowledge_field``. Pragmatischer
-# Pattern, in dem das Frontend die Warnung dem User zeigt und mit
-# ``acknowledge_warnings=True`` erneut postet. 422 wäre semantisch
-# ebenso, aber 400 ist hier konsistent mit der Frontend-Logik.
-STATUS_PLAUSIBILITY_WARNING = 400
 
 
 def _to_read(reading: Reading) -> ReadingRead:
@@ -98,93 +92,6 @@ def _can_edit(user: User, reading: Reading) -> bool:
     if created_at.tzinfo is None:
         created_at = created_at.replace(tzinfo=UTC)
     return datetime.now(UTC) - created_at <= EDIT_WINDOW
-
-
-def _check_value_in_series(
-    db: DbDep,
-    *,
-    register: Register,
-    reading_at: datetime,
-    value: Decimal,
-    exclude_id: int | None = None,
-    acknowledge_warnings: bool = False,
-) -> None:
-    """Plausibilitätsprüfung für kumulative Register.
-
-    CLAUDE.md verlangt eine Warnung, keinen harten Block. Im ersten POST/PATCH
-    ohne ``acknowledge_warnings`` wirft die Funktion 400 mit ``previous``/``next``
-    in ``extra`` — das Frontend zeigt darauf einen Confirm-Dialog und sendet
-    die zweite Anfrage mit ``acknowledge_warnings=True``, wodurch der Block
-    übersprungen wird. Tank-Register (accepts_deliveries) sind grundsätzlich
-    ausgenommen.
-    """
-    if register.accepts_deliveries:
-        return
-    if acknowledge_warnings:
-        return
-
-    before_stmt = (
-        select(Reading)
-        .where(Reading.register_id == register.id)
-        .where(Reading.reading_at < reading_at)
-        .order_by(Reading.reading_at.desc())
-        .limit(1)
-    )
-    after_stmt = (
-        select(Reading)
-        .where(Reading.register_id == register.id)
-        .where(Reading.reading_at > reading_at)
-        .order_by(Reading.reading_at.asc())
-        .limit(1)
-    )
-    if exclude_id is not None:
-        before_stmt = before_stmt.where(Reading.id != exclude_id)
-        after_stmt = after_stmt.where(Reading.id != exclude_id)
-
-    before = db.scalar(before_stmt)
-    after = db.scalar(after_stmt)
-
-    if before is not None and value < before.value:
-        before_str = before.reading_at.strftime("%d.%m.%Y %H:%M")
-        raise ProblemError(
-            status_code=STATUS_PLAUSIBILITY_WARNING,
-            title="Wert kleiner als vorheriger Stand",
-            detail=(
-                f"Vorheriger Stand am {before_str}: "
-                f"{format(before.value, 'f')}. Bei Strom-, Gas-, Wasserzählern und "
-                "Betriebsstunden darf der Wert normalerweise nicht zurückgehen. "
-                "Wenn das beabsichtigt ist (Rollover, Korrektur), bestätige die Warnung."
-            ),
-            extra={
-                "warning": "value_below_previous",
-                "acknowledge_field": "acknowledge_warnings",
-                "previous": {
-                    "id": before.id,
-                    "reading_at": to_utc_iso(before.reading_at),
-                    "value": format(before.value, "f"),
-                },
-            },
-        )
-    if after is not None and value > after.value:
-        after_str = after.reading_at.strftime("%d.%m.%Y %H:%M")
-        raise ProblemError(
-            status_code=STATUS_PLAUSIBILITY_WARNING,
-            title="Wert größer als nachfolgender Stand",
-            detail=(
-                f"Nachfolgender Stand am {after_str}: {format(after.value, 'f')}. "
-                "Der nachgetragene Wert würde die Zeitreihe brechen. "
-                "Wenn das beabsichtigt ist, bestätige die Warnung."
-            ),
-            extra={
-                "warning": "value_above_next",
-                "acknowledge_field": "acknowledge_warnings",
-                "next": {
-                    "id": after.id,
-                    "reading_at": to_utc_iso(after.reading_at),
-                    "value": format(after.value, "f"),
-                },
-            },
-        )
 
 
 @router.get("/readings", response_model=list[ReadingRead])
@@ -236,7 +143,7 @@ def create_reading(
         db, user, register.id, not_found_title="Register not found or inactive"
     )
 
-    _check_value_in_series(
+    check_value_in_series(
         db,
         register=register,
         reading_at=payload.reading_at,
@@ -321,7 +228,7 @@ def update_reading(
     new_value = payload.value if payload.value is not None else reading.value
     new_at = payload.reading_at if payload.reading_at is not None else reading.reading_at
     if payload.value is not None or payload.reading_at is not None:
-        _check_value_in_series(
+        check_value_in_series(
             db,
             register=reading.register,
             reading_at=new_at,
