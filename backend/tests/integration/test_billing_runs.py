@@ -974,3 +974,47 @@ def test_anhang_des_entwurfs_folgt_dem_kreis(
     run = _ok(admin_client.post(f"{BASE}/{cid}/runs", json={"monat": "2026-08"}), 201)
     _ok(admin_client.patch(f"{BASE}/{cid}", json=_NEUER_KOPF))
     assert _anhang_kopf(admin_client, cid, run["id"])["rechnungsleger"] == "Neue Firma AG"
+
+
+@pytest.mark.parametrize("wert", ["1e-3000000", "0e-3000000"])
+def test_extreme_nachkommastellen_werden_abgelehnt(
+    admin_client: TestClient, admin_user: User, db: Session, wert: str
+) -> None:
+    """Ausgeschrieben haette die Antwort Millionen Zeichen."""
+    cid, _ = _setup(admin_client, db, admin_user)
+    run = _ok(admin_client.post(f"{BASE}/{cid}/runs", json={"monat": "2026-08"}), 201)
+    url = f"{BASE}/{cid}/runs/{run['id']}"
+    zeile = f"{url}/lines/{_zeile(run, 'Pumpe')['id']}"
+    body = {"manual_stand_alt": wert, "manual_note": "x"}
+    assert admin_client.patch(zeile, json=body).status_code == 422
+    assert admin_client.patch(url, json={"aufschlag_ct": wert}).status_code == 422
+    anlegen = {"monat": "2026-08", "zusatzkosten": wert}
+    assert admin_client.post(f"{BASE}/{cid}/runs", json=anlegen).status_code == 422
+
+
+def test_ueberlauf_korrektur_bei_manuellem_stand_wird_gemeldet(
+    admin_client: TestClient, admin_user: User, db: Session
+) -> None:
+    """Nach einem Tippfehler bleibt der Ueberlauf-Zuschlag stehen, wenn nur der Stand berichtigt
+    wird - der Verbrauch ist dann um den Hoechstwert zu gross."""
+    cid, mps = _setup(admin_client, db, admin_user)
+    reg = db.scalars(
+        select(Register).join(PhysicalMeter).where(PhysicalMeter.measuring_point_id == mps["Pumpe"])
+    ).one()
+    reg.max_value = Decimal("1000")
+    db.commit()
+    _stand(db, admin_user, mps["Pumpe"], "2026-09-30", "20")
+    _stand(db, admin_user, mps["Pumpe"], "2026-10-31", "50")
+    _invoice(db, cid, "2026-09")
+    run = _ok(admin_client.post(f"{BASE}/{cid}/runs", json={"monat": "2026-09"}), 201)
+    pumpe = _zeile(run, "Pumpe")
+    assert pumpe["korrektur_kwh"] == "1000"
+    assert "ueberlauf_manuell" not in [code for _, code, _ in _codes(run)]
+
+    url = f"{BASE}/{cid}/runs/{run['id']}/lines/{pumpe['id']}"
+    body = {"manual_stand_neu": "220", "manual_note": "Tippfehler"}
+    falsch = _ok(admin_client.patch(url, json=body))
+    assert ("Pumpe", "ueberlauf_manuell", False) in _codes(falsch)
+    richtig = _ok(admin_client.patch(url, json={"manual_korrektur_kwh": "0"}))
+    assert _zeile(richtig, "Pumpe")["kwh"] == "20"
+    assert "ueberlauf_manuell" not in [code for _, code, _ in _codes(richtig)]

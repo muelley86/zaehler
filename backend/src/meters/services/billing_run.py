@@ -54,7 +54,7 @@ from meters.models import (
 )
 from meters.schemas.billing_run import BillingRunTotals
 from meters.services.billing_circle import check_circle
-from meters.services.billing_readings import monatsgrenzen, readings_for_month
+from meters.services.billing_readings import UEBERLAUF_NOTIZ, monatsgrenzen, readings_for_month
 
 OHNE_EMPFAENGER = "(ohne Empfaenger)"
 # Blockierende Befunde des Pruefberichts; die uebrigen sind Hinweise.
@@ -522,6 +522,15 @@ def _manuell(z: BillingRunLine) -> bool:
     )
 
 
+def _ueberlauf_trotz_manuellem_stand(z: BillingRunLine) -> bool:
+    """Automatischer Ueberlauf-Zuschlag, obwohl die Staende von Hand gesetzt sind."""
+    return (
+        (z.manual_stand_alt is not None or z.manual_stand_neu is not None)
+        and z.manual_korrektur_kwh is None
+        and UEBERLAUF_NOTIZ in (z.korrektur_note or "")
+    )
+
+
 def berechne_lauf(db: Session, run: BillingRun) -> None:
     """Rechnet den Lauf neu: Zeilenergebnisse, ``result`` und ``befunde``."""
     invoice = db.get(BillingInvoice, run.invoice_id)
@@ -534,6 +543,17 @@ def berechne_lauf(db: Session, run: BillingRun) -> None:
             befunde.append(
                 befund(
                     z.position_id, z.label, "manuell", f"Manuell: {z.manual_note}", blocking=False
+                )
+            )
+        if _ueberlauf_trotz_manuellem_stand(z):
+            befunde.append(
+                befund(
+                    z.position_id,
+                    z.label,
+                    "ueberlauf_manuell",
+                    f"Die automatische Korrektur ({z.korrektur_note}) gilt trotz manuellem Stand "
+                    "weiter - falls kein Ueberlauf vorliegt, die Korrektur auf 0 setzen.",
+                    blocking=False,
                 )
             )
     kreis, daten = kreis_und_daten(run.lines, invoice, run)

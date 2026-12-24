@@ -172,3 +172,15 @@ def test_nur_im_entwurf(admin_client: TestClient, admin_user: User, db: Session)
     _ok(admin_client.post(f"{BASE}/{cid}/runs/{rid}/finalize"))
     assert _import(admin_client, cid, rid, _bytes(datei)).status_code == 409
     assert _import(admin_client, cid + 1, rid, _bytes(datei)).status_code == 404
+
+
+def test_extreme_nachkommastellen_werden_abgelehnt(
+    admin_client: TestClient, admin_user: User, db: Session
+) -> None:
+    cid, rid, datei = _entwurf(admin_client, db, admin_user)
+    datei["verbraucher"]["Pumpe"]["stand_neu"] = Decimal("210.30000000000000004")
+    _ok(_import(admin_client, cid, rid, _bytes(datei)))  # Gleitkomma-Reste aus Excel sind normal
+    datei["verbraucher"]["Pumpe"]["stand_neu"] = Decimal("1e-3000000")
+    antwort = _import(admin_client, cid, rid, _bytes(datei))
+    assert antwort.status_code == 422
+    assert "Pumpe Stand neu" in antwort.json()["detail"]

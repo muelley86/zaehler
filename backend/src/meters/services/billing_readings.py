@@ -50,6 +50,7 @@ Art = Literal["abgelesen", "interpoliert", "nur_davor", "nur_danach"]
 _RANG: dict[str, int] = {"abgelesen": 0, "interpoliert": 1, "nur_davor": 2, "nur_danach": 2}
 _STELLEN = Decimal("0.001")
 SERIAL_SEPARATOR = " / "
+UEBERLAUF_NOTIZ = "Ueberlauf: "
 
 
 @dataclass(frozen=True)
@@ -236,7 +237,7 @@ def monatswerte(
     roh, ueberlauf = _differenz(letzter, alt[1], neu[1])
     if ueberlauf:
         korrektur += ueberlauf * _faktor(letzter)
-        erg.korrektur_notizen.append(f"Ueberlauf: + {ueberlauf} x {_faktor(letzter)} kWh")
+        erg.korrektur_notizen.append(f"{UEBERLAUF_NOTIZ}+ {ueberlauf} x {_faktor(letzter)} kWh")
         erg.befunde.append(("ueberlauf", "Zaehlerueberlauf im Monat; als Korrektur enthalten."))
     _pruefe_stand(erg, "stand_alt", erg.stand_alt, max_abstand)
     _pruefe_stand(erg, "stand_neu", erg.stand_neu, max_abstand)

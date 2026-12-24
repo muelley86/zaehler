@@ -29,6 +29,7 @@ from meters.schemas.billing_excel import (
     ExcelImportParameter,
     ParameterFeld,
 )
+from meters.schemas.billing_run import MAX_NACHKOMMASTELLEN, zu_viele_nachkommastellen
 from meters.services.billing_transfer import MONATE
 
 MAX_JSON_BYTES = 1024 * 1024
@@ -75,6 +76,8 @@ def _zahl(wert: Any, wo: str, minimum: Decimal, maximum: Decimal) -> Decimal | N
     zahl = Decimal(wert)
     if not minimum <= zahl <= maximum:
         raise _fehler(f"{wo}: {zahl} liegt ausserhalb von {minimum} bis {maximum}.")
+    if zu_viele_nachkommastellen(zahl):
+        raise _fehler(f"{wo}: hoechstens {MAX_NACHKOMMASTELLEN} Nachkommastellen.")
     return zahl
 
 
