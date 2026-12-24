@@ -1,6 +1,8 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 
 import { cx } from './cx';
+
+const APP_NAME = 'Zählerstand';
 
 export function LargeTitle({
   title,
@@ -19,6 +21,15 @@ export function LargeTitle({
    */
   sticky?: boolean;
 }) {
+  // Browser-Tab und Verlauf nennen die Seite statt überall nur den App-Namen.
+  useEffect(() => {
+    if (typeof title !== 'string') return;
+    document.title = `${title} – ${APP_NAME}`;
+    return () => {
+      document.title = APP_NAME;
+    };
+  }, [title]);
+
   return (
     <div
       data-testid="page-title"

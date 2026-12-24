@@ -29,4 +29,14 @@ describe('LargeTitle', () => {
     render(<LargeTitle title="Dashboard" className="extra" />);
     expect(screen.getByTestId('page-title')).toHaveClass('extra');
   });
+
+  it('setzt den Titel des Browser-Tabs und räumt ihn wieder auf', () => {
+    document.title = 'Zählerstand';
+    const { rerender, unmount } = render(<LargeTitle title="Messstellen" />);
+    expect(document.title).toBe('Messstellen – Zählerstand');
+    rerender(<LargeTitle title="Benutzer" />);
+    expect(document.title).toBe('Benutzer – Zählerstand');
+    unmount();
+    expect(document.title).toBe('Zählerstand');
+  });
 });
