@@ -112,7 +112,7 @@ export function UsersAdminPage() {
       ) : (
         <Card padded={false}>
           {/* Desktop-Tabelle */}
-          <div className="hidden md:block">
+          <div className="hidden xl:block">
             <div className="grid grid-cols-[40px_1.4fr_1.6fr_1fr_1fr_1.1fr_120px] items-center gap-3 border-b-hairline border-separator px-5 py-3 text-micro text-tertiary uppercase">
               <div />
               <div>Benutzer</div>
@@ -130,7 +130,7 @@ export function UsersAdminPage() {
           </div>
 
           {/* Mobile-Liste */}
-          <ul className="divide-y divide-separator md:hidden">
+          <ul className="divide-y divide-separator xl:hidden">
             {visible.map((u) => (
               <UserListItem key={u.id} user={u} me={me} onChanged={refresh} />
             ))}
@@ -143,10 +143,7 @@ export function UsersAdminPage() {
 
 function UserAvatar({ user, size = 32 }: { user: UserRead; size?: number }) {
   const initial = user.username[0]?.toUpperCase() ?? '?';
-  const gradient =
-    user.role === 'admin'
-      ? 'bg-gradient-primary'
-      : 'bg-[linear-gradient(135deg,var(--electricity),var(--gas))]';
+  const gradient = user.role === 'admin' ? 'bg-gradient-primary' : 'bg-tertiary';
   return (
     <div
       className={cx(

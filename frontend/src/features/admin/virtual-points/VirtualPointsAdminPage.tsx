@@ -355,7 +355,10 @@ function VmpForm({
           </div>
         ) : null}
         {components.map((c, idx) => (
-          <div key={idx} className="flex items-end gap-2">
+          <div
+            key={idx}
+            className="flex flex-wrap items-end gap-2 rounded-card border-hairline border-border p-3"
+          >
             <button
               type="button"
               onClick={() => setComponent(idx, { sign: c.sign === 1 ? -1 : 1 })}
@@ -366,7 +369,7 @@ function VmpForm({
             >
               {c.sign < 0 ? '−' : '+'}
             </button>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 basis-full sm:flex-1 sm:basis-0">
               <Select
                 label={`Messstelle ${idx + 1}`}
                 value={c.measuring_point_id}
@@ -386,7 +389,7 @@ function VmpForm({
               </Select>
             </div>
             {type === 'electricity' ? (
-              <div className="w-36 shrink-0">
+              <div className="min-w-0 flex-1 sm:w-36 sm:flex-none">
                 <Select
                   label="Richtung"
                   value={c.direction}
@@ -404,7 +407,7 @@ function VmpForm({
               onClick={() => setComponents((prev) => prev.filter((_, i) => i !== idx))}
               disabled={components.length === 1}
               aria-label="Komponente entfernen"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-pill text-danger transition-colors hover:bg-danger/10 disabled:opacity-40"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-pill text-danger transition-colors hover:bg-danger/10 disabled:opacity-40 max-sm:ml-auto"
             >
               <Trash2 size={15} />
             </button>

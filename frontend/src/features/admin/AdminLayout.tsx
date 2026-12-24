@@ -30,7 +30,7 @@ const subNavLink = ({ isActive }: { isActive: boolean }) =>
 
 const chipLink = ({ isActive }: { isActive: boolean }) =>
   cx(
-    'shrink-0 rounded-pill px-3 py-1.5 text-caption font-semibold tracking-tight transition-colors',
+    'flex min-h-10 shrink-0 items-center rounded-pill px-3 text-caption font-semibold tracking-tight transition-colors',
     isActive ? 'bg-surface-solid text-label shadow-glass' : 'text-tertiary hover:text-secondary',
   );
 

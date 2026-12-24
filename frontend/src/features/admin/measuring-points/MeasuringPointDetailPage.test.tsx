@@ -789,3 +789,14 @@ describe('MeasuringPointDetailPage Ableseintervall', () => {
     expect(patchBody!['reading_interval_days']).toBe(60);
   });
 });
+
+it('nennt die Seite auch, wenn die Messstelle fehlt', async () => {
+  server.use(
+    http.get('/api/v1/measuring-points/:id', () =>
+      HttpResponse.json({ title: 'Measuring point not found', status: 404 }, { status: 404 }),
+    ),
+  );
+  renderWithRouter(<MeasuringPointDetailPage />);
+  expect(await screen.findByText('Messstelle nicht gefunden.')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 1, name: 'Messstelle' })).toBeInTheDocument();
+});

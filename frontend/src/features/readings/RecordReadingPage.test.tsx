@@ -199,6 +199,9 @@ describe('RecordReadingPage', () => {
     // MP 2 ist vorgewählt: Picker-Trigger zeigt Wasser, MP-1-Register "Bezug" fehlt.
     expect(await screen.findByRole('button', { name: 'Wasser' })).toBeInTheDocument();
     expect(screen.queryByText('Bezug')).not.toBeInTheDocument();
+    // Internes Kürzel ohne OBIS-Kennzahl bleibt verborgen, die Einheit behält ihre Schreibweise.
+    expect(screen.queryByText('water')).not.toBeInTheDocument();
+    expect(await screen.findByText('m³')).toHaveClass('normal-case');
   });
 
   it('zeigt Hinweis, wenn ?mp= auf eine unbekannte ID zeigt', async () => {

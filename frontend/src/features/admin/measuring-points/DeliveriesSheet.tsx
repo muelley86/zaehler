@@ -131,7 +131,9 @@ export function DeliveriesSheet({
                     </div>
                   </div>
                   <div className="text-right">
-                    <div className="num text-headline text-primary-deep">+ {formatDe(d.amount)}</div>
+                    <div className="num text-headline text-primary-deep">
+                      + {formatDe(d.amount)}
+                    </div>
                     <div className="text-caption text-tertiary">{register.unit}</div>
                   </div>
                   <button

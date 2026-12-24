@@ -266,7 +266,7 @@ function ToggleButton({
       aria-label={ariaLabel}
       aria-pressed={active}
       className={cx(
-        'flex h-7 min-w-7 items-center justify-center rounded-pill px-2 text-caption font-semibold transition-colors',
+        'flex h-10 min-w-10 items-center justify-center rounded-pill px-2 text-caption font-semibold transition-colors',
         active ? 'bg-surface-solid text-label shadow-glass' : 'text-tertiary hover:text-secondary',
       )}
     >

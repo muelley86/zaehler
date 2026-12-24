@@ -206,6 +206,7 @@ export function MeasuringPointDetailPage() {
     return (
       <>
         <BackLink />
+        <LargeTitle title="Messstelle" />
         <div className="rounded-card border-hairline border-danger/40 bg-danger/10 p-3 text-danger">
           {error}
         </div>
@@ -252,7 +253,7 @@ export function MeasuringPointDetailPage() {
 
       <RegisterTable mp={mp} states={states} onChanged={refresh} />
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-4 xl:grid-cols-2">
         <QrCodeCard mp={mp} />
         <MpAccessCard mpId={mp.id} />
       </div>
@@ -1466,7 +1467,7 @@ function RegisterTable({
             );
             const gridClass = cx(
               'grid grid-cols-1 gap-2 px-5 py-4',
-              'md:grid-cols-[110px_1.4fr_1fr_1fr_auto] md:items-center md:gap-4',
+              'xl:grid-cols-[110px_1.4fr_1fr_1fr_auto] xl:items-center xl:gap-4',
             );
             // Lieferungs-Register (Tank/Vorrat): „Befüllungen"-Knopf, Zeile
             // selbst nicht verlinkt (keine geschachtelten Interaktiven).
@@ -1496,7 +1497,7 @@ function RegisterTable({
                   className={cx(gridClass, 'transition-colors hover:bg-fill/40')}
                 >
                   {cells}
-                  <ChevronRight size={16} className="hidden text-tertiary md:block" />
+                  <ChevronRight size={16} className="hidden text-tertiary xl:block" />
                 </Link>
               </li>
             );

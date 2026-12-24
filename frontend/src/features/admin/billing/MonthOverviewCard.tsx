@@ -130,7 +130,10 @@ export function MonthOverviewCard({ tick = 0 }: { tick?: number }) {
                 {data.kreise.map((k) => (
                   <tr key={k.circle_id} className="border-t border-separator even:bg-fill">
                     <th scope="row" className="py-1 pr-3 text-left font-normal">
-                      <Link to={`/admin/abrechnungskreise/${k.circle_id}`} className="text-primary-deep">
+                      <Link
+                        to={`/admin/abrechnungskreise/${k.circle_id}`}
+                        className="text-primary-deep"
+                      >
                         {k.code}
                       </Link>
                     </th>

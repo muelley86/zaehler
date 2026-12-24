@@ -101,7 +101,11 @@ function FilterDropdowns({
 
 function ResetButton({ onReset }: { onReset: () => void }) {
   return (
-    <button type="button" onClick={onReset} className="text-caption font-semibold text-primary-deep">
+    <button
+      type="button"
+      onClick={onReset}
+      className="text-caption font-semibold text-primary-deep"
+    >
       {RESET_LABEL}
     </button>
   );

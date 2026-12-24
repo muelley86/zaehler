@@ -28,7 +28,7 @@ import { loadMasterDataSnapshot } from '@/lib/offline/masterData';
 import { enqueueGroup, latestPendingByRegister, subscribeOutbox } from '@/lib/offline/outbox';
 import type { PendingRegisterValue } from '@/lib/offline/outbox';
 import { SYNCED_EVENT } from '@/lib/offline/syncEngine';
-import { describeMeterType } from '@/lib/meterLabels';
+import { describeMeterType, isObisCode } from '@/lib/meterLabels';
 import { useObjectUrl } from '@/lib/useObjectUrl';
 import type {
   DeliveryRead,
@@ -1080,9 +1080,11 @@ const RegisterRow = memo(function RegisterRow({
     <div className="space-y-1.5">
       <div className="flex flex-wrap items-baseline gap-2">
         <span className="text-body font-semibold text-label">{register.label}</span>
-        <code className="num rounded-badge bg-fill px-1.5 py-0.5 text-caption text-tertiary">
-          {register.obis_code}
-        </code>
+        {isObisCode(register.obis_code) ? (
+          <code className="num rounded-badge bg-fill px-1.5 py-0.5 text-caption text-tertiary">
+            {register.obis_code}
+          </code>
+        ) : null}
         <span className="text-caption text-tertiary">
           letzter Stand:{' '}
           {state?.last_reading_value
@@ -1094,7 +1096,7 @@ const RegisterRow = memo(function RegisterRow({
       </div>
       <div className="flex items-stretch gap-2">
         <TextField
-          label={register.unit}
+          label={<span className="normal-case">{register.unit}</span>}
           type="text"
           inputMode="decimal"
           pattern="[0-9.,]+"
