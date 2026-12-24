@@ -244,3 +244,26 @@ def test_zu_grosse_datei(admin_client: TestClient) -> None:
     gross["circles"][0]["name"] = "x" * 1_100_000
     resp = admin_client.post(URL, json=gross)
     assert resp.status_code == 413, resp.text
+
+
+def test_import_erlaubt_je_hauptzaehler_einen_unterzaehler(admin_client: TestClient) -> None:
+    _owner(admin_client, GRUPPE_A)
+    for i in (1, 2, 3):
+        _mp(admin_client, f"NORD - {i}", f"TEST-{i}")
+
+    def datei(parent_u1: str | None, parent_u2: str | None) -> dict[str, Any]:
+        return _payload(
+            _pos("Haupt", "TEST-1"),
+            _pos("U1", "TEST-2", parent_label=parent_u1),
+            _pos("U2", "TEST-3", parent_label=parent_u2),
+        )
+
+    doppelt = _run(admin_client, datei("Haupt", "Haupt"), apply=False)
+    assert [m.split(":")[0] for m in _levels(doppelt, "fehler")] == ["U2"]
+
+    # Wechsel des Unterzaehlers in einem Import: der alte wird zuerst geloest.
+    assert _run(admin_client, datei(None, "Haupt"), apply=True)["counts"]["fehler"] == 0
+    wechsel = _run(admin_client, datei("Haupt", None), apply=True)
+    assert wechsel["counts"]["fehler"] == 0, wechsel
+    eltern = {p["label"]: p["parent_position_id"] is not None for p in _positions(admin_client)}
+    assert eltern == {"Haupt": False, "U1": True, "U2": False}

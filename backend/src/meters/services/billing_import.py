@@ -150,7 +150,8 @@ class _Importer:
             ergebnis = self._position(circle, position, vorhanden.get(position.label))
             if ergebnis is not None:
                 verarbeitet[position.label] = ergebnis
-        for position in data.positions:
+        # Erst loesen, dann zuordnen: ein Hauptzaehler traegt nur einen Unterzaehler.
+        for position in sorted(data.positions, key=lambda p: p.parent_label is not None):
             if position.label in verarbeitet:
                 self._parent(circle, position, verarbeitet, vorhanden)
         importiert = {p.label for p in data.positions}
@@ -416,6 +417,7 @@ class _Importer:
             {"parent_position_id": {"from": position.parent_position_id, "to": ziel_id}},
         )
         position.parent_position_id = ziel_id
+        self.db.flush()  # naechste Pruefung muss die Zuordnung sehen
         text = f"Unterzähler von „{haupt.label}“" if haupt else "Hauptzähler entfernt"
         self._add("aktion", circle.code, p.label, text)
 

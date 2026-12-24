@@ -7,7 +7,8 @@ Invarianten einer Position (je Gueltigkeitszeitraum, halboffen ``[valid_from, va
 - ``rest``: ohne Messstelle, Empfaenger und Kostenstelle Pflicht, hoechstens eine je Kreis,
   kein Unterzaehler.
 - Bezeichnung eindeutig im Kreis; eine Messstelle nur in einer Position (kreisuebergreifend).
-- Unterzaehler: Hauptzaehler im selben Kreis, Art ``meter``, keine Ketten.
+- Unterzaehler: Hauptzaehler im selben Kreis, Art ``meter``, keine Ketten, je Hauptzaehler
+  hoechstens einer gleichzeitig.
 """
 
 from __future__ import annotations
@@ -169,6 +170,15 @@ def validate_position(
             )
         if hat_unterzaehler:
             raise _fehler("Unterzaehler duerfen nicht verkettet werden.")
+        # Der Rechenkern zieht je Hauptzaehler genau einen Unterzaehler ab (``validiere``).
+        weiterer = db.scalars(
+            andere.where(BillingPosition.parent_position_id == data.parent_position_id)
+        ).first()
+        if weiterer is not None:
+            raise _fehler(
+                f"Der Hauptzaehler {haupt.label!r} hat im selben Zeitraum bereits den Unterzaehler "
+                f"{weiterer.label!r}; abrechenbar ist nur einer."
+            )
 
 
 def positions_at(db: Session, circle_id: int, stichtag: date | None) -> list[BillingPosition]:
