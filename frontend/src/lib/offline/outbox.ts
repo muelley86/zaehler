@@ -261,11 +261,22 @@ export async function discardItem(id: string): Promise<void> {
   await completeItem(id);
 }
 
-/** Logout-Purge: Outbox, Fotos und Stammdaten-Snapshots restlos löschen. */
-export async function clearAll(): Promise<void> {
+/**
+ * Logout-Purge: Outbox, Fotos und Stammdaten-Snapshot DIESES Benutzers löschen.
+ * Offene Einträge anderer Benutzer am selben Gerät bleiben liegen, bis diese
+ * sich wieder anmelden — die Rückfrage beim Abmelden kennt nur die eigenen.
+ */
+export async function clearUserData(userId: number): Promise<void> {
   const db = await getOfflineDb();
-  await db.clear('outbox-readings');
-  await db.clear('outbox-photos');
-  await db.clear('master-data');
+  const tx = db.transaction(['outbox-readings', 'outbox-photos', 'master-data'], 'readwrite');
+  const items = await tx.objectStore('outbox-readings').index('by-userId').getAll(userId);
+  for (const item of items) await tx.objectStore('outbox-readings').delete(item.id);
+  const photoStore = tx.objectStore('outbox-photos');
+  for (const groupId of new Set(items.map((item) => item.groupId))) {
+    const photoIds = await photoStore.index('by-groupId').getAllKeys(groupId);
+    for (const id of photoIds) await photoStore.delete(id);
+  }
+  await tx.objectStore('master-data').delete(userId);
+  await tx.done;
   notifyChanged();
 }

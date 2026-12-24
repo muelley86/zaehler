@@ -15,7 +15,7 @@ import { ApiError, NetworkError, api } from '@/lib/api';
 import { subscribeUnauthorized } from '@/lib/authEvents';
 import { clearDashboardCache } from '@/features/dashboard/useDashboardData';
 import { purgeApiCaches } from '@/lib/offline/apiCache';
-import { clearAll as clearOfflineData } from '@/lib/offline/outbox';
+import { clearUserData } from '@/lib/offline/outbox';
 import type { LoginResponse, Me } from '@/lib/types';
 import { AuthContext } from './auth-context';
 import type { AuthState, LoginResult } from './auth-context';
@@ -118,6 +118,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return data;
   }, []);
 
+  const userId = me?.id ?? null;
   const logout = useCallback(async () => {
     try {
       await api.post('/auth/logout');
@@ -133,15 +134,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Offline-Snapshot mit entfernen — nach explizitem Logout darf kein
     // Offline-Kaltstart mehr in den Account des vorherigen Users führen.
     clearMeSnapshot();
-    // Offline-Queue + Stammdaten-Snapshot ebenfalls purgen (die UI hat
+    // Eigene Offline-Queue + Stammdaten-Snapshot ebenfalls purgen (die UI hat
     // bei offenen Einträgen vorher einen Confirm gezeigt).
     try {
-      await clearOfflineData();
+      if (userId !== null) await clearUserData(userId);
     } catch {
       /* IndexedDB fehlt (Test/alte Umgebung) — egal. */
     }
     await purgeUserCaches();
-  }, []);
+  }, [userId]);
 
   const value = useMemo<AuthState>(
     () => ({ me, loading, login, verifyTotp, logout, refresh }),

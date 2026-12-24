@@ -2,10 +2,10 @@ import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { beforeEach, describe, expect, it } from 'vitest';
 
-import { resetOfflineDbForTests } from './db';
+import { getOfflineDb, resetOfflineDbForTests } from './db';
 import {
   acknowledgeConflict,
-  clearAll,
+  clearUserData,
   completeItem,
   countOpen,
   enqueueGroup,
@@ -170,14 +170,35 @@ describe('outbox', () => {
     expect(map.get(13)).toEqual({ value: '7', readingAt: '2026-07-10T18:00:00Z' });
   });
 
-  it('clearAll leert Outbox und Fotos (Logout-Purge)', async () => {
+  it('clearUserData leert Outbox und Fotos des Benutzers (Logout-Purge)', async () => {
     await enqueueGroup({
       userId: 1,
       readings: [READING],
       photos: [{ blob: new Blob(['x'], { type: 'image/jpeg' }), gpsLat: null, gpsLon: null }],
     });
-    await clearAll();
+    await clearUserData(1);
     expect(await listItems(1)).toHaveLength(0);
     expect(await countOpen(1)).toBe(0);
+  });
+
+  it('clearUserData lässt Einträge, Fotos und Stammdaten anderer Benutzer stehen', async () => {
+    const photo = { blob: new Blob(['x']), gpsLat: null, gpsLon: null };
+    await enqueueGroup({ userId: 1, readings: [READING], photos: [photo] });
+    await enqueueGroup({ userId: 2, readings: [READING], photos: [photo] });
+    const db = await getOfflineDb();
+    for (const userId of [1, 2]) {
+      await db.put('master-data', { userId, fetchedAt: 'x', points: [], statesByMpId: {} });
+    }
+    const ownGroup = (await listItems(2))[0]?.groupId ?? '';
+
+    await clearUserData(2);
+
+    expect(await listItems(2)).toHaveLength(0);
+    expect(await getGroupPhotos(ownGroup)).toHaveLength(0);
+    expect(await db.get('master-data', 2)).toBeUndefined();
+    const other = await listItems(1);
+    expect(other).toHaveLength(1);
+    expect(await getGroupPhotos(other[0]?.groupId ?? '')).toHaveLength(1);
+    expect(await db.get('master-data', 1)).toBeDefined();
   });
 });
