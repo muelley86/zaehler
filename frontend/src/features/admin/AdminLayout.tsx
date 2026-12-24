@@ -40,10 +40,13 @@ export function AdminLayout() {
   const { pathname } = useLocation();
   const stripRef = useRef<HTMLDivElement>(null);
 
-  // Die mobile Leiste ist breiter als der Bildschirm: aktiven Eintrag ins Bild holen.
+  // Die mobile Leiste ist breiter als der Bildschirm: aktiven Eintrag mittig ins Bild holen.
+  // Bewusst kein scrollIntoView: das verschiebt auch den Seiten-Container (overflow-hidden).
   useEffect(() => {
-    const aktiv = stripRef.current?.querySelector('a[aria-current="page"]');
-    aktiv?.scrollIntoView({ inline: 'center', block: 'nearest' });
+    const strip = stripRef.current;
+    const aktiv = strip?.querySelector<HTMLElement>('a[aria-current="page"]');
+    if (!strip || !aktiv) return;
+    strip.scrollLeft = aktiv.offsetLeft - (strip.clientWidth - aktiv.offsetWidth) / 2;
   }, [pathname]);
 
   return (
@@ -53,10 +56,11 @@ export function AdminLayout() {
         {/* Desktop: Sub-Sidebar links */}
         <aside
           data-testid="admin-sub-sidebar"
+          aria-label="Verwaltungsmenü"
           className="hidden md:sticky md:top-0 md:block md:h-dvh md:w-52 md:shrink-0 md:self-start md:overflow-y-auto md:border-r-hairline md:border-border md:p-4"
         >
           <div className="px-2 pb-2 text-caption-bold text-tertiary uppercase">Verwaltung</div>
-          <nav className="flex flex-col gap-0.5">
+          <nav aria-label="Verwaltung" className="flex flex-col gap-0.5">
             <NavLink to="/admin" end className={subNavLink}>
               <LayoutGrid size={18} className="shrink-0 opacity-70" />
               Übersicht
@@ -76,7 +80,7 @@ export function AdminLayout() {
           data-testid="admin-tab-strip"
           className="sticky top-0 z-10 mb-1 overflow-x-auto border-b-hairline border-border bg-surface/80 backdrop-blur-sm md:hidden"
         >
-          <nav className="flex gap-1 px-4 py-2">
+          <nav aria-label="Verwaltung" className="flex gap-1 px-4 py-2">
             <NavLink to="/admin" end className={chipLink}>
               Übersicht
             </NavLink>

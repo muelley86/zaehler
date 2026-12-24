@@ -113,7 +113,7 @@ export function UsersAdminPage() {
         <Card padded={false}>
           {/* Desktop-Tabelle */}
           <div className="hidden xl:block">
-            <div className="grid grid-cols-[40px_1.4fr_1.6fr_1fr_1fr_1.1fr_120px] items-center gap-3 border-b-hairline border-separator px-5 py-3 text-micro text-tertiary uppercase">
+            <div className="grid grid-cols-[40px_minmax(0,1.4fr)_minmax(0,1.3fr)_100px_108px_minmax(0,1.1fr)_120px] items-center gap-3 border-b-hairline border-separator px-5 py-3 text-micro text-tertiary uppercase">
               <div />
               <div>Benutzer</div>
               <div>E-Mail</div>
@@ -161,7 +161,7 @@ function StatusDot({ active }: { active: boolean }) {
   return (
     <span
       aria-hidden
-      className={cx('inline-block h-2 w-2 rounded-full', active ? 'bg-success' : 'bg-quaternary')}
+      className={cx('inline-block h-2 w-2 shrink-0 rounded-full', active ? 'bg-success' : 'bg-quaternary')}
     />
   );
 }
@@ -234,7 +234,7 @@ function UserRow({
     <>
       <li
         className={cx(
-          'grid grid-cols-[40px_1.4fr_1.6fr_1fr_1fr_1.1fr_120px] items-center gap-3 px-5 py-3.5',
+          'grid grid-cols-[40px_minmax(0,1.4fr)_minmax(0,1.3fr)_100px_108px_minmax(0,1.1fr)_120px] items-center gap-3 px-5 py-3.5',
           !user.is_active && 'opacity-60',
         )}
       >

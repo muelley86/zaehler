@@ -76,7 +76,7 @@ function LogoLockup({ size = 'md', versionTestId }: { size?: 'sm' | 'md'; versio
     <div className="flex items-center gap-2.5" data-testid="logo-lockup">
       <div
         className={cx(
-          'flex shrink-0 items-center justify-center rounded-[9px] text-white shadow-glow-primary bg-gradient-primary',
+          'flex shrink-0 items-center justify-center rounded-[9px] text-white shadow-glow-primary bg-gradient-brand',
           square,
         )}
       >
@@ -154,6 +154,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* ============ Sidebar (Desktop) ============ */}
       <aside
         data-testid="app-sidebar"
+        aria-label="Seitenmenü"
         className={cx(
           'hidden md:flex md:w-60 md:shrink-0 md:flex-col',
           // Am Viewport fixiert: bleibt stehen, während die Seite scrollt.

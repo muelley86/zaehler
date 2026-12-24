@@ -62,20 +62,19 @@ describe('AdminLayout', () => {
     expect(screen.getByTestId('stub-messstellen')).toBeInTheDocument();
   });
 
-  it('holt den aktiven Eintrag der mobilen Leiste ins Bild', () => {
-    const scrollIntoView = vi.fn<(this: Element, arg?: boolean | ScrollIntoViewOptions) => void>();
-    const vorher = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView')!;
-    Object.defineProperty(Element.prototype, 'scrollIntoView', {
-      ...vorher,
-      value: scrollIntoView,
-    });
+  it('holt den aktiven Eintrag ins Bild und scrollt dabei nur die Leiste', () => {
+    const offsetLeft = vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockReturnValue(600);
+    const offsetWidth = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(80);
+    const clientWidth = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(390);
     try {
       renderWithRouter(harness(), { initialEntries: ['/admin/benutzer'] });
       const strip = screen.getByTestId('admin-tab-strip');
-      const aktiv = strip.querySelector('a[aria-current="page"]');
-      expect(scrollIntoView.mock.contexts).toContain(aktiv);
+      expect(strip.scrollLeft).toBe(445); // 600 − (390 − 80) / 2
+      expect(strip.parentElement?.parentElement?.scrollLeft).toBe(0);
     } finally {
-      Object.defineProperty(Element.prototype, 'scrollIntoView', vorher);
+      offsetLeft.mockRestore();
+      offsetWidth.mockRestore();
+      clientWidth.mockRestore();
     }
   });
 });

@@ -85,7 +85,7 @@ export function LoginPage() {
       <PageGlows accent="electricity" />
       <Card className="relative z-10 w-full max-w-sm" padded={false}>
         <div className="flex flex-col items-center gap-3 px-6 pt-8 pb-2 text-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-card text-white shadow-glow-primary bg-gradient-primary">
+          <div className="flex h-14 w-14 items-center justify-center rounded-card text-white shadow-glow-primary bg-gradient-brand">
             {step === 'credentials' ? (
               <Gauge size={28} strokeWidth={2.5} />
             ) : (

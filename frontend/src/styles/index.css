@@ -372,6 +372,10 @@
 @utility bg-gradient-primary {
   background: linear-gradient(135deg, var(--primary-fill), var(--primary-fill-end));
 }
+/* Markenfarbe für Logo und Schmucksymbole; nie unter Text (Kontrast zu gering). */
+@utility bg-gradient-brand {
+  background: linear-gradient(135deg, var(--primary), oklch(0.62 0.17 50));
+}
 
 /* Type-Glows: warmer Drop-Shadow + Inset-Highlight */
 @utility shadow-glow-primary {
