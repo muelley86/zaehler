@@ -30,20 +30,27 @@ export function formatDeInt(value: string | number): string {
   return integerFmt.format(num);
 }
 
+/** Ganze Zahl oder Komma-Zahl; Punkte nur als vollständige Tausendergruppen. */
+const PLAIN_DE = /^-?\d+(,\d+)?$/;
+const GROUPED_DE = /^-?[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/;
+
 /**
- * Akzeptiert deutsche Eingaben ("1.234,56", "12,3", "12.3", "12") und liefert
+ * Akzeptiert deutsche Eingaben ("1.234,56", "12,3", "1.234", "12") und liefert
  * eine Backend-taugliche Decimal-String-Darstellung mit `.` als Trenner.
+ * "1234.5" wird abgelehnt: früher fiel der Punkt weg und es wurde 12345.
  * Wirft RangeError bei ungültiger Eingabe.
  */
 export function parseDe(input: string): string {
   const trimmed = input.trim();
   if (trimmed === '') throw new RangeError('Leere Eingabe');
-  // Tausender-Punkte entfernen, Komma → Punkt.
-  const normalized = trimmed.replace(/\./g, '').replace(',', '.');
-  if (!/^-?\d+(\.\d+)?$/.test(normalized)) {
-    throw new RangeError(`Keine gültige Zahl: ${input}`);
+  if (!PLAIN_DE.test(trimmed) && !GROUPED_DE.test(trimmed)) {
+    throw new RangeError(
+      trimmed.includes('.')
+        ? `Keine gültige Zahl: ${input} — Nachkommastellen bitte mit Komma eingeben.`
+        : `Keine gültige Zahl: ${input}`,
+    );
   }
-  return normalized;
+  return trimmed.replace(/\./g, '').replace(',', '.');
 }
 
 // Explizite Optionen statt `dateStyle: 'short'`: letzteres liefert in `de-DE`

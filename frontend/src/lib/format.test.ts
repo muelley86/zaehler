@@ -28,9 +28,12 @@ describe('parseDe', () => {
     expect(parseDe('1.234.567,89')).toBe('1234567.89');
   });
 
-  it('akzeptiert Punkt als Dezimaltrenner ohne Komma', () => {
-    expect(parseDe('12.3')).toBe('123');
-  });
+  it.each(['12.3', '1234.5', '1234.56', '0.123', '12.3456', '1.2345,6'])(
+    'lehnt „%s" ab statt den Punkt stillschweigend zu entfernen',
+    (input) => {
+      expect(() => parseDe(input)).toThrow(/Komma/);
+    },
+  );
 
   it('akzeptiert führende und nachgestellte Whitespace', () => {
     expect(parseDe('  42,5  ')).toBe('42.5');
@@ -52,13 +55,8 @@ describe('parseDe', () => {
     expect(() => parseDe('1,2,3')).toThrow(RangeError);
   });
 
-  it('toleriert mehrfache Punkte als Tausender-Separator-Variante', () => {
-    // Aktuelles Verhalten: alle Punkte werden als Tausender-Trenner
-    // entfernt. Das ist absichtlich tolerant gegenüber „verrutschten"
-    // Eingaben — der Plausibilitätscheck fängt Unsinn auf der nächsten
-    // Ebene ab. Test pinnt das Verhalten fest, damit eine spätere
-    // Verschärfung absichtlich erfolgen muss.
-    expect(parseDe('1..2')).toBe('12');
+  it('wirft bei verrutschten Tausender-Punkten', () => {
+    expect(() => parseDe('1..2')).toThrow(RangeError);
   });
 });
 
