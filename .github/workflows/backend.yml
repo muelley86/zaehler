@@ -5,10 +5,12 @@ on:
     branches: [main]
     paths:
       - 'backend/**'
+      - 'deploy/**'
       - '.github/workflows/backend.yml'
   pull_request:
     paths:
       - 'backend/**'
+      - 'deploy/**'
       - '.github/workflows/backend.yml'
 
 # Least Privilege: dieser Workflow checkt nur aus + testet, braucht keinen
