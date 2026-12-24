@@ -172,3 +172,22 @@
   - Der frühere Endpoint `GET /api/v1/measuring-points/{id}/qr` ist
     entfernt (Direkt-URL-Druck wird nicht mehr unterstützt).
 
+## Designregeln
+
+Verbindlich für alle Ansichten. Farbwerte stehen nur in `frontend/src/styles/index.css`.
+
+- **Kontrast**: Text mindestens 4,5:1, hell und dunkel. Farbiger Text nutzt `text-primary-deep`,
+  `text-success`, `text-warning`, `text-danger`; der leiseste Grauton für Text ist `text-tertiary`.
+- **Weiße Schrift** steht nur auf `bg-*-fill` oder `bg-gradient-primary`. Das leuchtende
+  `bg-primary` und `bg-gradient-brand` (Logo) sind reine Schmuckflächen ohne Text.
+- **Keine festen Farben** in Komponenten (`orange-500`, Hex): jeder Wert braucht ein dunkles
+  Gegenstück als Token. Ausnahme: Kamera- und Fotoansicht, immer auf Schwarz.
+- **Tabellen in der Verwaltung** erst ab `xl`; darunter Karten. Neben Haupt- und Untermenü bleiben
+  bei 768 px nur rund 320 px Inhalt.
+- **Bedienflächen** auf dem Handy mindestens 40 px hoch.
+- **Meldungen** stehen dort, wo die Aktion ausgelöst wurde, nicht am Seitenanfang.
+- **Texte** deutsch und mit Umlauten, keine internen Kürzel. Englische Fehlertitel des Backends
+  übersetzt `lib/problemTitles.ts`, Rollen `lib/roleLabels.ts`, das Audit-Log `auditLabels.ts`.
+- **Einheiten** nie in Großbuchstaben setzen (`normal-case`): kWh, m³.
+- **Seitentitel** immer über `LargeTitle` (setzt h1 und Browser-Tab).
+- Keine Platzhalter für noch nicht gebaute Funktionen anzeigen.

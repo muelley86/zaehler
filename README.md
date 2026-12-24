@@ -248,7 +248,7 @@ editieren, am besten geführt anpassen:
 
 | Variable                        | Default | Bedeutung                                                                                           |
 | ------------------------------- | ------- | --------------------------------------------------------------------------------------------------- |
-| `METERS_SESSION_LIFETIME_DAYS`  | `30`    | Cookie-Lebensdauer (Sliding)                                                                        |
+| `METERS_SESSION_LIFETIME_DAYS`  | `30`    | Cookie-Lebensdauer ab Anmeldung                                                                     |
 | `METERS_BCRYPT_ROUNDS`          | `12`    | Bcrypt-Cost-Faktor                                                                                  |
 | `METERS_LOGIN_MAX_ATTEMPTS`     | `5`     | Login-Fehlversuche pro IP im Zeitfenster                                                            |
 | `METERS_LOGIN_WINDOW_SECONDS`   | `60`    | Zeitfenster für die Fehlversuch-Zählung                                                             |

@@ -118,6 +118,10 @@ Pflichtfelder:
 - initial_readings: Startstände des neuen Zählers pro OBIS-Code
 - new_transformer_factor (optional): Feld weglassen = Faktor des alten Geräts übernehmen,
   `null` = kein Wandler
+- acknowledge_warnings (optional): Endstand trotz Plausibilitätswarnung übernehmen
+
+Übernommen werden nur aktive Register, bei Heizung samt Maximalwert (Tank/Vorrat).
+Für die Endstände gelten dieselben Plausibilitätsregeln wie beim Erfassen.
 
 Atomar in einer Transaktion:
 

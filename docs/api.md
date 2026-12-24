@@ -46,8 +46,11 @@ Alle Endpoints unter `/api/v1`. Fehler im RFC-7807-Format
   beide Felder ebenso; `reading_interval_days` ist in POST/PATCH setzbar (1–3650).
 - `POST /measuring-points`
 - `PATCH /measuring-points/{id}`
-- `DELETE /measuring-points/{id}`
-- `POST /measuring-points/{id}/replace-meter`
+- `DELETE /measuring-points/{id}` — 409, solange Erfassungen, Lieferungen oder eine
+  Abrechnungsposition daran hängen
+- `POST /measuring-points/{id}/replace-meter` — prüft die Endstände gegen die
+  letzten Erfassungen. Unplausibel → 400 mit Klartext; mit
+  `acknowledge_warnings: true` wird trotzdem getauscht.
 - `GET /measuring-points/{id}/state` — letzter Stand je aktivem Register
 - `GET /measuring-points/{id}/consumption` — Verbrauchsreihe
 - `GET /measuring-points/{id}/users` (Admin) — zugeordnete Erfasser
@@ -171,7 +174,7 @@ Foto-Upload/-Löschung, `POST /registers/{id}/deliveries`,
 
 ## Export
 
-- `GET /export/readings.csv`
+- `GET /export/readings.csv` — Zeitpunkte in Ortszeit
 - `GET /export/dump.json` (Admin)
 - `GET /export/backup.zip` (Admin) — Voll-Backup aus Datenbank, Fotos und Manifest
 
@@ -194,6 +197,7 @@ fachliche Ablauf steht in `docs/features.md`.
 
 - `GET|POST /billing-circles`, `GET|PATCH|DELETE /billing-circles/{id}`
 - `POST /billing-circles/import` (Admin) — Stammdaten
+- `GET /billing-circles/recipients` — mögliche Empfänger (nur `id`, `name`)
 - `GET /billing-circles/overview`, `GET /billing-circles/unassigned-meters`
 - `GET /billing-circles/{id}/verlauf`, `…/check`, `…/readings`
 - `GET|POST /billing-circles/{id}/positions`, `PUT …/positions/order`,
