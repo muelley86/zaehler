@@ -25,7 +25,7 @@ export type OutboxStatus =
   | 'conflict_warning' // HTTP 400 Plausibilität — Nutzer bestätigt/verwirft
   | 'conflict_duplicate' // HTTP 409 mit abweichendem Wert — nur Verwerfen
   | 'photo_error' // Foto-Upload mit ApiError — erneut versuchen / ohne Foto
-  | 'error'; // sonstiger ApiError (z. B. 422) — nur Verwerfen
+  | 'error'; // sonstiger ApiError (z. B. 422) — erneut versuchen / verwerfen
 
 export interface OutboxReading {
   id: string; // crypto.randomUUID()
@@ -46,6 +46,8 @@ export interface OutboxReading {
   serverId: number | null; // nach erfolgreichem POST
   uploadedPhotoIds: string[]; // Crash-sicherer Foto-Dedupe beim Retry
   attempts: number;
+  /** Serverfehler (5xx/429) in Folge; fehlt bei Einträgen älterer Versionen. */
+  serverErrors?: number;
   lastError: string | null;
   createdAt: string; // ISO-8601
 }

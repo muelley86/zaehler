@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { server } from '@/tests/server';
 import { resetOfflineDbForTests } from './db';
 import { enqueueGroup, getGroupPhotos, listItems } from './outbox';
-import { runSync } from './syncEngine';
+import { MAX_SERVER_ERRORS, runSync } from './syncEngine';
 
 const READING = {
   registerId: 12,
@@ -240,5 +240,66 @@ describe('syncEngine.runSync', () => {
     const stops = [first.stopped, second.stopped].sort();
     expect(stops).toContain('locked');
     expect(stops).toContain('done');
+  });
+
+  it.each([500, 503, 429])(
+    'vorübergehender Serverfehler %i → Item bleibt pending und wird später gesendet',
+    async (status) => {
+      server.use(
+        http.post('/api/v1/readings', () =>
+          HttpResponse.json({ title: 'Serverfehler', status }, { status }),
+        ),
+      );
+      await enqueueGroup({ userId: 1, readings: [READING], photos: [] });
+
+      expect(await runSync(1)).toMatchObject({ synced: 0, conflicts: 0, stopped: 'offline' });
+      expect((await listItems(1))[0]?.status).toBe('pending');
+
+      server.use(
+        http.post('/api/v1/readings', () => HttpResponse.json({ id: 1 }, { status: 201 })),
+      );
+      expect(await runSync(1)).toMatchObject({ synced: 1, stopped: 'done' });
+      expect(await listItems(1)).toHaveLength(0);
+    },
+  );
+
+  it('dauerhafter Serverfehler blockiert die Warteschlange nicht endlos', async () => {
+    server.use(
+      http.post('/api/v1/readings', async ({ request }) => {
+        const body = (await request.json()) as PostedBody;
+        return body.register_id === READING.registerId
+          ? HttpResponse.json({ title: 'Serverfehler', status: 500 }, { status: 500 })
+          : HttpResponse.json({ id: 2 }, { status: 201 });
+      }),
+    );
+    await enqueueGroup({
+      userId: 1,
+      readings: [READING, { ...READING, registerId: 99, readingAt: '2026-07-11T18:00:00Z' }],
+      photos: [],
+    });
+
+    for (let run = 0; run < MAX_SERVER_ERRORS; run += 1) await runSync(1);
+
+    const items = await listItems(1);
+    expect(items.map((item) => [item.registerId, item.status])).toEqual([
+      [READING.registerId, 'error'],
+    ]);
+  });
+
+  it('vorübergehender Serverfehler beim Foto → Foto bleibt eingeplant', async () => {
+    server.use(
+      http.post('/api/v1/readings', () => HttpResponse.json({ id: 500 }, { status: 201 })),
+      http.post('/api/v1/readings/:id/photos', () =>
+        HttpResponse.json({ title: 'Serverfehler', status: 503 }, { status: 503 }),
+      ),
+    );
+    await enqueueGroup({
+      userId: 1,
+      readings: [READING],
+      photos: [{ blob: new Blob(['a'], { type: 'image/jpeg' }), gpsLat: null, gpsLon: null }],
+    });
+
+    expect(await runSync(1)).toMatchObject({ synced: 0, stopped: 'offline' });
+    expect((await listItems(1))[0]).toMatchObject({ status: 'photos_pending', serverId: 500 });
   });
 });

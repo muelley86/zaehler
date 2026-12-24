@@ -18,6 +18,7 @@ import {
   completeWithoutPhotos,
   discardItem,
   listItems,
+  retryItem,
   retryPhotos,
   subscribeOutbox,
 } from '@/lib/offline/outbox';
@@ -94,6 +95,12 @@ export function PendingSyncPage() {
     if (!window.confirm('Diesen Eintrag endgültig verwerfen?')) return;
     await discardItem(item.id);
     closeDetail();
+  }
+
+  async function handleRetry(item: OutboxReading) {
+    await retryItem(item.id);
+    closeDetail();
+    runSyncNow();
   }
 
   async function handleRetryPhotos(item: OutboxReading) {
@@ -232,6 +239,11 @@ export function PendingSyncPage() {
               {detail.status === 'conflict_warning' ? (
                 <Button variant="filled" onClick={() => void handleAcknowledge(detail)}>
                   Trotzdem speichern
+                </Button>
+              ) : null}
+              {detail.status === 'error' ? (
+                <Button variant="filled" onClick={() => void handleRetry(detail)}>
+                  Erneut versuchen
                 </Button>
               ) : null}
               {detail.status === 'photo_error' ? (

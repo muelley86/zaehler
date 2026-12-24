@@ -15,6 +15,9 @@
  * - 409 mit wertgleichem Bestand wird als Erfolg gewertet (eigener POST kam
  *   durch, Response ging im Funkloch verloren) — Fotos laden auf die
  *   existierende Server-ID nach.
+ * - Vorübergehende Serverfehler (5xx, 429) brechen den Lauf ab wie ein
+ *   Netzfehler; erst nach MAX_SERVER_ERRORS in Folge wird das Item zum
+ *   Fehler, damit es die übrigen nicht dauerhaft aufhält.
  * - Foto-Uploads sind einzeln crash-sicher (uploadedPhotoIds wird nach
  *   jedem Foto persistiert → kein Doppel-Upload).
  * - Doppel-Sync-Schutz: Web Locks (Multi-Tab) + Modul-Flag (StrictMode).
@@ -57,10 +60,27 @@ export function subscribeSyncState(listener: SyncPhaseListener): () => void {
   };
 }
 
+/** So viele Serverfehler in Folge gelten bei einem Item als vorübergehend. */
+export const MAX_SERVER_ERRORS = 5;
+
+function isServerError(err: ApiError): boolean {
+  return err.status >= 500 || err.status === 429;
+}
+
 interface StepOutcome {
   stop?: 'offline' | 'auth';
   synced: boolean;
   conflict: boolean;
+}
+
+/**
+ * Zählt einen Serverfehler am Item. `true` heißt: noch als vorübergehend
+ * werten (Lauf abbrechen, später erneut); `false`: Nutzer muss entscheiden.
+ */
+async function noteServerError(item: OutboxReading, err: ApiError): Promise<boolean> {
+  const serverErrors = (item.serverErrors ?? 0) + 1;
+  await updateItem(item.id, { serverErrors, lastError: err.message });
+  return serverErrors < MAX_SERVER_ERRORS;
 }
 
 /** Ein pending-Item POSTen; Ergebnis bestimmt Status/Abbruch. */
@@ -100,6 +120,9 @@ async function postReading(item: OutboxReading): Promise<StepOutcome & { serverI
         await updateItem(item.id, { status: 'conflict_duplicate', problem: err.problem });
         return { synced: false, conflict: true };
       }
+      if (isServerError(err) && (await noteServerError(item, err))) {
+        return { stop: 'offline', synced: false, conflict: false };
+      }
       await updateItem(item.id, {
         status: 'error',
         problem: err.problem,
@@ -132,6 +155,9 @@ async function uploadPhotos(item: OutboxReading, serverId: number): Promise<Step
       if (err instanceof ApiError) {
         if (err.status === 401) {
           return { stop: 'auth', synced: false, conflict: false };
+        }
+        if (isServerError(err) && (await noteServerError(item, err))) {
+          return { stop: 'offline', synced: false, conflict: false };
         }
         // 413/415/409 etc. — Blob bleibt erhalten, Nutzer entscheidet.
         await updateItem(item.id, { status: 'photo_error', lastError: err.message });
@@ -176,7 +202,12 @@ async function runSyncLocked(userId: number): Promise<SyncResult> {
         }
         serverId = outcome.serverId ?? null;
         if (serverId === null) continue;
-        await updateItem(item.id, { status: 'photos_pending', serverId, problem: null });
+        await updateItem(item.id, {
+          status: 'photos_pending',
+          serverId,
+          problem: null,
+          lastError: null,
+        });
       }
       if (serverId === null) continue;
 

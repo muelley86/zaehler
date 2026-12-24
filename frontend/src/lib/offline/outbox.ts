@@ -241,9 +241,14 @@ export async function acknowledgeConflict(id: string): Promise<void> {
   });
 }
 
+/** Abgelehnter Eintrag: noch einmal senden (z. B. nach behobenem Serverfehler). */
+export async function retryItem(id: string): Promise<void> {
+  await updateItem(id, { status: 'pending', problem: null, lastError: null, serverErrors: 0 });
+}
+
 /** Foto-Fehler: Upload erneut versuchen. */
 export async function retryPhotos(id: string): Promise<void> {
-  await updateItem(id, { status: 'photos_pending', lastError: null });
+  await updateItem(id, { status: 'photos_pending', lastError: null, serverErrors: 0 });
 }
 
 /** Foto-Fehler: ohne (restliche) Fotos abschließen. */
