@@ -301,11 +301,12 @@
 }
 
 /* ===========================================================
-   .glass — Standard-Glas-Effekt für Karten/Sheets/Sidebars
+   glass — Standard-Glas-Effekt für Karten/Sheets/Sidebars
    =========================================================== */
-.glass {
+@utility glass {
+  /* Ohne eigene -webkit--Zeile: Der Build ergänzt sie selbst und würde sonst die
+     Standard-Eigenschaft streichen. @utility statt .glass, damit md:glass greift. */
   backdrop-filter: blur(40px) saturate(180%);
-  -webkit-backdrop-filter: blur(40px) saturate(180%);
 }
 
 /* ===========================================================
