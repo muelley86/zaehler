@@ -6,21 +6,17 @@ Zwei Eigenschaften machen die Zahlen im Dashboard vergleichbar:
 * **Taggenau** — ein Ablese-Intervall, das nur teilweise im Zeitraum liegt,
   zaehlt anteilig (dieselbe lineare Interpolation wie die Buckets, siehe
   ``consumption.clip_consumption_to_range`` / ``split_across_buckets``).
-* **Granularitaetsunabhaengig** — die Totals aendern sich nicht, wenn der Nutzer
-  die Chart-Granularitaet umschaltet; nur der Rechenweg unterscheidet sich.
+* **Gleich lang** — ist der Zeitraum erst bis zu einem Tag abgelesen (laufender
+  Monat), endet auch die Vorperiode am entsprechenden Tag, siehe
+  :func:`shorten_previous`. Sonst staenden zehn Tage gegen einen ganzen Monat.
 
-Rechenwege (siehe :func:`use_monthly_totals`):
-
-* Monats-Cache: liegt die Quelle ohnehin als Monats-Bucket vor (``month``/``year``)
-  UND deckt der Bereich ganze Monate ab, werden die bereits geladenen Buckets
-  einfach aufsummiert — **ohne** ``clip_consumption_to_range``. Dessen
-  ``(period_start, period_end]``-Konvention (Start exklusiv) wuerde bei den
-  inklusiven Monats-Buckets ``[1., letzter]`` je Monat einen Tag verlieren.
-* Sonst: taggenauer Clip auf den Roh-Intervallen.
+Mit Zeitraum wird immer aus den Roh-Intervallen gerechnet: nur sie kennen den
+letzten abgelesenen Tag. Ohne Zeitraum genuegt die Quelle der Granularitaet.
 """
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
@@ -35,15 +31,8 @@ from meters.services.consumption import (
     clip_consumption_to_range,
     direction_of,
 )
-from meters.services.consumption_source import (
-    SourceCache,
-    points_for_measuring_point,
-    source_for,
-)
-from meters.services.virtual_measuring_point import (
-    VIRTUAL_OBIS_CODE,
-    consumption_for_virtual_mp,
-)
+from meters.services.consumption_source import SourceCache, points_for_measuring_point
+from meters.services.virtual_measuring_point import VIRTUAL_OBIS_CODE
 
 
 @dataclass(frozen=True, slots=True)
@@ -62,13 +51,16 @@ class PeriodTotal:
     """Eine Ergebniszeile: Verbrauch im Zeitraum und in der Vorperiode.
 
     ``None`` heisst "kein Intervall deckt diese Periode" — bewusst
-    unterschieden von ``0`` (gemessen, aber kein Verbrauch)."""
+    unterschieden von ``0`` (gemessen, aber kein Verbrauch).
+    ``previous_shortened``: die Vorperiode umfasst nur den Abschnitt, der dem
+    schon abgelesenen Teil des Zeitraums entspricht."""
 
     obis_code: str
     unit: str
     direction: FlowDirectionStr
     current: Decimal | None
     previous: Decimal | None
+    previous_shortened: bool = False
 
 
 def _last_day_of_month(d: date) -> date:
@@ -111,36 +103,32 @@ def previous_range(rng: DateRange) -> DateRange:
     return DateRange(start=end - timedelta(days=length - 1), end=end)
 
 
-def use_monthly_totals(granularity: Granularity | None, rng: DateRange | None) -> bool:
-    """Duerfen die Totals aus den (bereits geladenen) Monats-Buckets summiert
-    werden? Nur wenn die Quelle ohnehin monatlich ist UND der Bereich ganze
-    Monate abdeckt — sonst braeuchte es einen Teil-Monat, den der Cache nicht
-    aufloesen kann."""
-    return source_for(granularity) == "monthly" and (rng is None or is_month_aligned(rng))
-
-
-def range_total(
-    points: list[ConsumptionPoint], rng: DateRange | None, *, monthly: bool
-) -> dict[TotalsKey, Decimal]:
-    """Summe je ``(obis_code, unit)`` fuer ``rng`` (``None`` = alles).
-
-    ``monthly=True`` erwartet Monats-Buckets und nimmt nur die, die
-    VOLLSTAENDIG im Bereich liegen (kein Clipping, s. Modul-Docstring).
-    ``monthly=False`` schneidet die Roh-Intervalle taggenau zu. Keys ohne
-    Beitrag fehlen im Ergebnis — der Aufrufer macht daraus ``None``.
-    """
-    if monthly:
-        selected = [
-            p
-            for p in points
-            if rng is None or (rng.start <= p.period_start and p.period_end <= rng.end)
-        ]
+def shorten_previous(rng: DateRange, prev: DateRange, covered_until: date) -> DateRange:
+    """Kuerzt ``prev`` auf den Abschnitt, der ``rng.start`` bis ``covered_until``
+    entspricht: bei ganzen Monaten bis zum selben Kalendertag (Monatsletzter
+    bleibt Monatsletzter), sonst gleich viele Tage ab Beginn."""
+    if covered_until >= rng.end:
+        return prev
+    if is_month_aligned(rng):
+        months = _month_index(rng.start) - _month_index(prev.start)
+        month_end = _last_day_of_month(_shift_months(covered_until, months))
+        if covered_until == _last_day_of_month(covered_until):
+            end = month_end
+        else:
+            end = month_end.replace(day=min(covered_until.day, month_end.day))
     else:
-        selected = clip_consumption_to_range(
-            points,
-            from_date=rng.start if rng is not None else None,
-            to_date=rng.end if rng is not None else None,
-        )
+        end = prev.start + (covered_until - rng.start)
+    return DateRange(start=prev.start, end=end)
+
+
+def range_total(points: list[ConsumptionPoint], rng: DateRange | None) -> dict[TotalsKey, Decimal]:
+    """Taggenaue Summe je ``(obis_code, unit)`` fuer ``rng`` (``None`` = alles).
+    Keys ohne Beitrag fehlen im Ergebnis — der Aufrufer macht daraus ``None``."""
+    selected = clip_consumption_to_range(
+        points,
+        from_date=rng.start if rng is not None else None,
+        to_date=rng.end if rng is not None else None,
+    )
     out: dict[TotalsKey, Decimal] = {}
     for p in selected:
         key = (p.obis_code, p.unit)
@@ -149,7 +137,9 @@ def range_total(
 
 
 def merge_totals(
-    current: dict[TotalsKey, Decimal], previous: dict[TotalsKey, Decimal] | None
+    current: dict[TotalsKey, Decimal],
+    previous: dict[TotalsKey, Decimal] | None,
+    shortened: Collection[TotalsKey] = (),
 ) -> list[PeriodTotal]:
     """Fuehrt beide Perioden zu einer Zeile je Key zusammen (Union, sortiert).
 
@@ -164,9 +154,52 @@ def merge_totals(
             direction=direction_of(obis_code),
             current=current.get((obis_code, unit)),
             previous=None if previous is None else previous.get((obis_code, unit)),
+            previous_shortened=(obis_code, unit) in shortened,
         )
         for obis_code, unit in sorted(keys)
     ]
+
+
+def period_totals(
+    points: list[ConsumptionPoint], rng: DateRange | None, prev: DateRange | None
+) -> list[PeriodTotal]:
+    """Totals beider Perioden aus den Roh-Intervallen. Die Vorperiode wird je
+    ``(obis_code, unit)`` auf den aktuell abgelesenen Abschnitt gekuerzt."""
+    current = range_total(points, rng)
+    if rng is None or prev is None:
+        return merge_totals(current, None)
+    covered_until: dict[TotalsKey, date] = {}
+    for p in clip_consumption_to_range(points, from_date=rng.start, to_date=rng.end):
+        key = (p.obis_code, p.unit)
+        covered_until[key] = max(covered_until.get(key, p.period_end), p.period_end)
+    previous = range_total(points, prev)
+    shortened: set[TotalsKey] = set()
+    for key, last_day in covered_until.items():
+        comparable = shorten_previous(rng, prev, last_day)
+        if comparable == prev or key not in previous:
+            continue
+        shortened.add(key)
+        own = [p for p in points if (p.obis_code, p.unit) == key]
+        total = range_total(own, comparable).get(key)
+        if total is None:
+            del previous[key]
+        else:
+            previous[key] = total
+    return merge_totals(current, previous, shortened)
+
+
+def _points(
+    db: DbSession,
+    measuring_point_id: int,
+    *,
+    granularity: Granularity | None,
+    rng: DateRange | None,
+    cache: SourceCache,
+) -> list[ConsumptionPoint]:
+    """Vom Aufrufer vorgewaermte Punkte — mit Zeitraum immer die Roh-Intervalle."""
+    return points_for_measuring_point(
+        db, measuring_point_id, granularity=granularity if rng is None else None, cache=cache
+    )
 
 
 def totals_for_measuring_point(
@@ -176,50 +209,11 @@ def totals_for_measuring_point(
     granularity: Granularity | None,
     rng: DateRange | None,
     prev: DateRange | None,
-    series_points: list[ConsumptionPoint],
     cache: SourceCache,
 ) -> list[PeriodTotal]:
-    """Totals einer realen Messstelle.
-
-    ``series_points`` sind die (unaggregierten) Punkte, die der Aufrufer schon
-    fuer die Chart-Reihe geladen hat — im Monats-Pfad sind das genau die
-    Monats-Buckets. Im Roh-Pfad wird ``cache.raw`` gelesen (vom Aufrufer
-    vorgewaermt), es entsteht also kein zweiter Load.
-    """
-    monthly = use_monthly_totals(granularity, rng)
-    points = (
-        series_points
-        if monthly
-        else points_for_measuring_point(db, measuring_point_id, granularity=None, cache=cache)
-    )
-    current = range_total(points, rng, monthly=monthly)
-    previous = range_total(points, prev, monthly=monthly) if prev is not None else None
-    return merge_totals(current, previous)
-
-
-def _virtual_period_total(
-    db: DbSession,
-    vmp: VirtualMeasuringPoint,
-    *,
-    granularity: Granularity | None,
-    rng: DateRange | None,
-    cache: SourceCache,
-) -> dict[TotalsKey, Decimal]:
-    """Netto-Summe der virtuellen MP je Einheit — Vorzeichen sind schon
-    verrechnet, der Wert darf also negativ sein."""
-    points = consumption_for_virtual_mp(
-        db,
-        vmp,
-        granularity=granularity,
-        from_date=rng.start if rng is not None else None,
-        to_date=rng.end if rng is not None else None,
-        cache=cache,
-    )
-    out: dict[TotalsKey, Decimal] = {}
-    for p in points:
-        key = (VIRTUAL_OBIS_CODE, p.unit)
-        out[key] = out.get(key, Decimal("0")) + p.consumption
-    return out
+    """Totals einer realen Messstelle."""
+    points = _points(db, measuring_point_id, granularity=granularity, rng=rng, cache=cache)
+    return period_totals(points, rng, prev)
 
 
 def totals_for_virtual_mp(
@@ -231,14 +225,30 @@ def totals_for_virtual_mp(
     prev: DateRange | None,
     cache: SourceCache,
 ) -> list[PeriodTotal]:
-    """Totals einer virtuellen (verrechneten) Messstelle — je Periode einmal
-    verrechnet und je Einheit summiert. Es gibt kein Quell-Register, der Key
-    ist deshalb ``("virtual", unit)``."""
-    inner: Granularity | None = "month" if use_monthly_totals(granularity, rng) else None
-    current = _virtual_period_total(db, vmp, granularity=inner, rng=rng, cache=cache)
-    previous = (
-        _virtual_period_total(db, vmp, granularity=inner, rng=prev, cache=cache)
-        if prev is not None
-        else None
-    )
-    return merge_totals(current, previous)
+    """Netto-Totals einer virtuellen (verrechneten) Messstelle je Einheit — duerfen
+    negativ sein. Es gibt kein Quell-Register, der Key ist ``("virtual", unit)``.
+
+    Jede Komponente bringt ihre eigene, passend gekuerzte Vorperiode mit. Eine
+    Komponente ohne aktuellen Wert fehlt im Netto-Wert und zaehlt deshalb auch
+    in der Vorperiode nicht."""
+    current: dict[TotalsKey, Decimal] = {}
+    previous: dict[TotalsKey, Decimal] = {}
+    shortened: set[TotalsKey] = set()
+    for comp in vmp.components:
+        points = [
+            p
+            for p in _points(
+                db, comp.measuring_point_id, granularity=granularity, rng=rng, cache=cache
+            )
+            if direction_of(p.obis_code) == comp.direction.value
+        ]
+        for row in period_totals(points, rng, prev):
+            if row.current is None:
+                continue
+            key = (VIRTUAL_OBIS_CODE, row.unit)
+            current[key] = current.get(key, Decimal("0")) + comp.sign * row.current
+            if row.previous_shortened:
+                shortened.add(key)
+            if row.previous is not None:
+                previous[key] = previous.get(key, Decimal("0")) + comp.sign * row.previous
+    return merge_totals(current, previous if prev is not None else None, shortened)

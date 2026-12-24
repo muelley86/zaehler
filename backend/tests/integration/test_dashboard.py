@@ -356,5 +356,67 @@ def test_virtual_items_have_totals(admin_client: TestClient) -> None:
             "direction": "bezug",
             "current": "150",
             "previous": "200",
+            "previous_shortened": False,
         }
     ]
+
+
+# ---------------------------------------------------------------------------
+# Vergleich bei noch nicht vollstaendig abgelesenem Zeitraum
+# ---------------------------------------------------------------------------
+
+
+def test_running_month_compares_equally_long_sections(admin_client: TestClient) -> None:
+    mp_id = _base_mp(admin_client)
+    register_id = int(
+        admin_client.get(f"/api/v1/measuring-points/{mp_id}").json()["physical_meters"][0][
+            "registers"
+        ][0]["id"]
+    )
+    # April bis zum 10. abgelesen: 20 in 10 Tagen. Maerz: 2 je Tag.
+    _add(admin_client, register_id, "233", "2025-04-10T12:00:00")
+
+    for granularity in ("month", "day"):
+        body = _dashboard(
+            admin_client, granularity=granularity, from_at="2025-04-01", to_at="2025-04-30"
+        )
+        total = _totals(_item(body, mp_id))
+        assert Decimal(total["current"]) == Decimal("20")
+        assert Decimal(total["previous"]) == Decimal("20")
+        assert body["previous_from_date"] == "2025-03-01"
+        assert body["previous_to_date"] == "2025-03-31"
+        assert total["previous_shortened"] is True
+
+
+def test_complete_month_is_not_shortened(admin_client: TestClient) -> None:
+    mp_id = _base_mp(admin_client)
+    body = _dashboard(admin_client, granularity="month", from_at="2025-03-01", to_at="2025-03-31")
+    assert _totals(_item(body, mp_id))["previous_shortened"] is False
+
+
+def test_virtual_comparison_shortens_each_component(admin_client: TestClient) -> None:
+    plus = _create_electricity_mp(admin_client, "Strom-Plus", "SN-VP")
+    minus = _create_electricity_mp(admin_client, "Strom-Minus", "SN-VM")
+    # Januar je Tag: plus 10, minus 1. Februar: plus bis 14., minus bis 7. abgelesen.
+    for mp, jan, feb, day in ((plus, "310", "450", "14"), (minus, "31", "38", "07")):
+        register_id = _register_id(mp)
+        _add(admin_client, register_id, jan, "2025-01-31T12:00:00")
+        _add(admin_client, register_id, feb, f"2025-02-{day}T12:00:00")
+    resp = admin_client.post(
+        "/api/v1/virtual-measuring-points",
+        json={
+            "name": "Netto",
+            "type": "electricity",
+            "components": [
+                {"measuring_point_id": plus["id"], "direction": "bezug", "sign": 1},
+                {"measuring_point_id": minus["id"], "direction": "bezug", "sign": -1},
+            ],
+        },
+    )
+    assert resp.status_code == 201, resp.text
+
+    body = _dashboard(admin_client, granularity="month", from_at="2025-02-01", to_at="2025-02-28")
+
+    (total,) = body["virtual_items"][0]["totals"]
+    assert Decimal(total["current"]) == Decimal("133")
+    assert Decimal(total["previous"]) == Decimal("133")

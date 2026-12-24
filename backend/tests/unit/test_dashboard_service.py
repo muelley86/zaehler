@@ -20,7 +20,7 @@ from meters.services.dashboard import (
     merge_totals,
     previous_range,
     range_total,
-    use_monthly_totals,
+    shorten_previous,
 )
 
 
@@ -65,22 +65,6 @@ def test_is_month_aligned(start: str, end: str, expected: bool) -> None:
     assert is_month_aligned(_rng(start, end)) is expected
 
 
-@pytest.mark.parametrize(
-    ("granularity", "rng", "expected"),
-    [
-        ("month", None, True),
-        ("year", None, True),
-        ("month", _rng("2025-03-01", "2025-03-31"), True),
-        ("month", _rng("2025-02-15", "2025-03-14"), False),
-        ("day", None, False),
-        ("week", _rng("2025-03-01", "2025-03-31"), False),
-        (None, None, False),
-    ],
-)
-def test_use_monthly_totals(granularity: str | None, rng: DateRange | None, expected: bool) -> None:
-    assert use_monthly_totals(granularity, rng) is expected  # type: ignore[arg-type]
-
-
 # ---------------------------------------------------------------------------
 # range_total
 # ---------------------------------------------------------------------------
@@ -103,13 +87,13 @@ def _raw_points() -> list[ConsumptionPoint]:
     return [_point("2024-01-15", "2024-02-15", "10"), _point("2024-02-15", "2024-04-10", "30")]
 
 
-def test_range_total_monthly_matches_raw_on_aligned_range() -> None:
+def test_range_total_matches_month_bucket_on_aligned_range() -> None:
     raw = _raw_points()
     monthly = aggregate_consumption(raw, granularity="month", from_date=None, to_date=None)
     february = _rng("2024-02-01", "2024-02-29")
 
-    from_monthly = range_total(monthly, february, monthly=True)
-    from_raw = range_total(raw, february, monthly=False)
+    from_monthly = range_total(monthly, february)
+    from_raw = range_total(raw, february)
 
     assert from_monthly == from_raw
     # Nicht versehentlich leer: Februar bekommt Anteile aus BEIDEN Intervallen.
@@ -117,16 +101,7 @@ def test_range_total_monthly_matches_raw_on_aligned_range() -> None:
 
 
 def test_range_total_without_range_sums_everything() -> None:
-    assert range_total(_raw_points(), None, monthly=False) == {("water", "m³"): Decimal("40")}
-
-
-def test_range_total_monthly_ignores_partially_covered_buckets() -> None:
-    monthly = aggregate_consumption(
-        _raw_points(), granularity="month", from_date=None, to_date=None
-    )
-    # Bereich deckt nur den halben Maerz -> kein Monats-Bucket liegt vollstaendig
-    # darin, es gibt also keinen Key (kein "0").
-    assert range_total(monthly, _rng("2024-03-01", "2024-03-15"), monthly=True) == {}
+    assert range_total(_raw_points(), None) == {("water", "m³"): Decimal("40")}
 
 
 # ---------------------------------------------------------------------------
@@ -164,3 +139,30 @@ def test_merge_totals_without_previous_period_yields_none() -> None:
     assert [t.obis_code for t in out] == ["1.8.0", "2.8.0"]
     assert all(t.previous is None for t in out)
     assert [t.current for t in out] == [Decimal("5"), Decimal("2")]
+
+
+# ---------------------------------------------------------------------------
+# shorten_previous
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("rng", "covered_until", "prev", "expected"),
+    [
+        # Monatsaligned: derselbe Kalendertag, um ganze Monate verschoben.
+        (("2025-04-01", "2025-04-30"), "2025-04-10", ("2025-03-01", "2025-03-31"), "2025-03-10"),
+        (("2025-01-01", "2025-12-31"), "2025-06-15", ("2024-01-01", "2024-12-31"), "2024-06-15"),
+        # Monatsletzter bleibt Monatsletzter, laengere Monate enden am letzten Tag.
+        (("2025-01-01", "2025-12-31"), "2025-02-28", ("2024-01-01", "2024-12-31"), "2024-02-29"),
+        (("2025-03-01", "2025-03-31"), "2025-03-30", ("2025-02-01", "2025-02-28"), "2025-02-28"),
+        # Nicht aligned: gleiche Anzahl Tage ab Beginn.
+        (("2025-02-15", "2025-03-14"), "2025-02-20", ("2025-01-18", "2025-02-14"), "2025-01-23"),
+        # Vollstaendig abgelesen: unveraendert.
+        (("2025-04-01", "2025-04-30"), "2025-04-30", ("2025-03-01", "2025-03-31"), "2025-03-31"),
+    ],
+)
+def test_shorten_previous(
+    rng: tuple[str, str], covered_until: str, prev: tuple[str, str], expected: str
+) -> None:
+    out = shorten_previous(_rng(*rng), _rng(*prev), date.fromisoformat(covered_until))
+    assert out == _rng(prev[0], expected)
