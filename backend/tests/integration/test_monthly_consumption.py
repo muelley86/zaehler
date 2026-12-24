@@ -7,15 +7,16 @@ Logik), und ist idempotent.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 
 from fastapi.testclient import TestClient
-from sqlalchemy import delete, select
+from sqlalchemy import delete, event, select
 from sqlalchemy.orm import Session
 
 from meters.cli import _refresh_monthly_cache
-from meters.models import MonthlyConsumption
+from meters.db import engine
+from meters.models import MonthlyConsumption, Reading, User
 from meters.services.consumption import aggregate_consumption, consumption_for_measuring_point
 from meters.services.monthly_consumption import (
     recompute_all,
@@ -220,3 +221,38 @@ def test_recompute_registers_rebuilds_cache(admin_client: TestClient, db: Sessio
 
     recompute_registers([reg])
     assert _table(db, reg) == expected
+
+
+def test_recompute_sieht_stand_der_waehrenddessen_gespeichert_wird(
+    admin_client: TestClient, db: Session
+) -> None:
+    """Ein Stand, der bis zum Sperren der Monatswerte dazukommt, darf nicht fehlen."""
+    _mp_id, register_id = _setup(admin_client)
+    user_id = db.scalar(select(User.id))
+    eingefuegt = False
+
+    def _paralleler_stand(_conn: object, _cur: object, statement: str, *_rest: object) -> None:
+        nonlocal eingefuegt
+        if eingefuegt or not statement.startswith("DELETE FROM monthly_consumption"):
+            return
+        eingefuegt = True
+        with engine.begin() as conn:
+            conn.execute(
+                Reading.__table__.insert().values(  # type: ignore[attr-defined]
+                    register_id=register_id,
+                    value=Decimal("100000"),
+                    reading_at=datetime(2030, 1, 31, 12),
+                    created_by_user_id=user_id,
+                )
+            )
+
+    vorher = sum(_table(db, register_id).values(), start=Decimal("0"))
+    event.listen(engine, "before_cursor_execute", _paralleler_stand)
+    try:
+        recompute_register(db, register_id)
+        db.commit()
+    finally:
+        event.remove(engine, "before_cursor_execute", _paralleler_stand)
+    assert eingefuegt
+    db.expire_all()
+    assert sum(_table(db, register_id).values(), start=Decimal("0")) > vorher + 1000

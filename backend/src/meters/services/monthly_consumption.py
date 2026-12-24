@@ -33,6 +33,9 @@ def recompute_register(db: Session, register_id: int) -> None:
     """Verwirft die Monats-Zeilen des Registers und schreibt sie neu aus den
     aktuellen Readings. Existiert das Register nicht (mehr), werden nur die
     verwaisten Zeilen entfernt."""
+    # Erst loeschen, dann lesen: das DELETE nimmt die Schreibsperre. Umgekehrt koennte ein
+    # gleichzeitig gespeicherter Stand zwischen Lesen und Schreiben verloren gehen.
+    db.execute(delete(MonthlyConsumption).where(MonthlyConsumption.register_id == register_id))
     register = db.scalar(
         select(Register)
         .where(Register.id == register_id)
@@ -42,7 +45,6 @@ def recompute_register(db: Session, register_id: int) -> None:
             selectinload(Register.physical_meter),
         )
     )
-    db.execute(delete(MonthlyConsumption).where(MonthlyConsumption.register_id == register_id))
     if register is None:
         return
 
