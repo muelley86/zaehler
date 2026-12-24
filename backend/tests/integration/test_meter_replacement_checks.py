@@ -149,3 +149,13 @@ def test_negativer_endstand_wird_abgelehnt(admin_client: TestClient) -> None:
     resp = _tausch(admin_client, mp, final_readings={"1.8.0": "-1"}, acknowledge_warnings=True)
     assert resp.status_code == 400, resp.text
     assert "negativ" in resp.json()["detail"]
+
+
+def test_stand_vom_ausbautag_gilt_nicht_als_spaetere_erfassung(admin_client: TestClient) -> None:
+    """Monatswerte liegen auf 23:59:59, der Endstand auf 23:59:00 desselben Tages."""
+    mp = _strom(admin_client)
+    _stand(admin_client, mp, "800", "2024-03-01T22:59:59Z")
+    resp = _tausch(admin_client, mp)
+    assert resp.status_code == 400, resp.text
+    assert "nach dem Ausbau" not in resp.json()["detail"]
+    assert "800" in resp.json()["detail"]

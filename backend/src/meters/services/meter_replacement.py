@@ -9,7 +9,7 @@ Anfangsständen anlegen — alles in einer Transaktion.
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import cast
 from zoneinfo import ZoneInfo
@@ -164,6 +164,8 @@ def _check_final_readings(
     Die Auffälligkeiten aller Register werden gesammelt, weil eine Bestätigung für alle gilt.
     """
     final_at = _final_reading_at(removed_at)
+    # Monatswerte liegen auf 23:59:59: erst der Folgetag zählt als „nach dem Ausbau“.
+    next_day = _local_combine(removed_at + timedelta(days=1), time(0))
     warnings: list[str] = []
     for register in meter.registers:
         if not register.is_active:
@@ -171,7 +173,7 @@ def _check_final_readings(
         prefix = f"{register.label} ({register.obis_code}): "
         later = db.scalar(
             select(Reading)
-            .where(Reading.register_id == register.id, Reading.reading_at > final_at)
+            .where(Reading.register_id == register.id, Reading.reading_at >= next_day)
             .order_by(Reading.reading_at.desc())
             .limit(1)
         )

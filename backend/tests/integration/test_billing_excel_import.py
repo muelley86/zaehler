@@ -180,6 +180,8 @@ def test_extreme_nachkommastellen_werden_abgelehnt(
     cid, rid, datei = _entwurf(admin_client, db, admin_user)
     datei["verbraucher"]["Pumpe"]["stand_neu"] = Decimal("210.30000000000000004")
     _ok(_import(admin_client, cid, rid, _bytes(datei)))  # Gleitkomma-Reste aus Excel sind normal
+    datei["verbraucher"]["Pumpe"]["korrektur"] = Decimal("1.4210854715202004E-14")
+    _ok(_import(admin_client, cid, rid, _bytes(datei)))  # Rest einer Excel-Rechnung, die 0 ergibt
     datei["verbraucher"]["Pumpe"]["stand_neu"] = Decimal("1e-3000000")
     antwort = _import(admin_client, cid, rid, _bytes(datei))
     assert antwort.status_code == 422

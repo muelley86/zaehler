@@ -22,7 +22,7 @@ def zu_viele_nachkommastellen(wert: Decimal) -> bool:
 
 def _begrenzt(wert: Decimal) -> Decimal:
     if zu_viele_nachkommastellen(wert):
-        raise ValueError(f"hoechstens {MAX_NACHKOMMASTELLEN} Nachkommastellen")
+        raise ValueError(f"höchstens {MAX_NACHKOMMASTELLEN} Nachkommastellen")
     return wert
 
 

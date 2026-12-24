@@ -244,3 +244,12 @@ def test_excel_zahl_mit_drei_nachkommastellen_ist_eindeutig(admin_client: TestCl
     content = _xlsx(["Messstelle", date(2024, 1, 31)], [["Zähler A", 12.345]])
     cells = _upload(admin_client, "s.xlsx", content).json()["rows"][0]["cells"]
     assert cells[0]["value"] == "12.345"
+
+
+def test_wahrheitswert_ist_nur_ein_zellenfehler(admin_client: TestClient) -> None:
+    content = _xlsx(["MP", date(2025, 1, 31), date(2025, 2, 28)], [["X", True, 5]])
+    resp = _upload(admin_client, "s.xlsx", content)
+    assert resp.status_code == 200, resp.text
+    cells = resp.json()["rows"][0]["cells"]
+    assert cells[0]["error"] is not None
+    assert cells[1]["error"] is None

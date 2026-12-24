@@ -233,7 +233,7 @@ def build_preview(db: Session, *, filename: str, content: bytes) -> ImportPrevie
                 continue  # leere Zelle -> kein Wert, kein Fehler
             try:
                 # Echte Excel-Zahlen sind eindeutig, nur Text muss gedeutet werden.
-                is_number = isinstance(raw_value, int | float)
+                is_number = isinstance(raw_value, int | float) and not isinstance(raw_value, bool)
                 value = Decimal(raw_text) if is_number else _parse_decimal(raw_text)
                 if value < 0:
                     raise ValueError(f"negativer Stand: {raw_text!r}")

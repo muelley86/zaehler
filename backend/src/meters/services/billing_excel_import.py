@@ -50,6 +50,11 @@ def _fehler(detail: str) -> ProblemError:
     return ProblemError(status_code=422, title="Monthly file not usable", detail=detail)
 
 
+# Kleiner als jede Gleitkommazahl aus Excel (rund 5e-324): kein Rechenrest, sondern Unfug.
+_KLEINSTER_EXPONENT = -330
+_GERUNDETE_STELLEN = 12
+
+
 def _keine_konstante(name: str) -> Any:
     raise ValueError(f"{name} ist keine Zahl")
 
@@ -77,7 +82,10 @@ def _zahl(wert: Any, wo: str, minimum: Decimal, maximum: Decimal) -> Decimal | N
     if not minimum <= zahl <= maximum:
         raise _fehler(f"{wo}: {zahl} liegt außerhalb von {minimum} bis {maximum}.")
     if zu_viele_nachkommastellen(zahl):
-        raise _fehler(f"{wo}: hoechstens {MAX_NACHKOMMASTELLEN} Nachkommastellen.")
+        if zahl and zahl.adjusted() < _KLEINSTER_EXPONENT:
+            raise _fehler(f"{wo}: höchstens {MAX_NACHKOMMASTELLEN} Nachkommastellen.")
+        # Gleitkomma-Rest einer Excel-Rechnung (1.42e-14 statt 0): runden statt ablehnen.
+        zahl = round(zahl, _GERUNDETE_STELLEN)
     return zahl
 
 
