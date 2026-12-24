@@ -169,6 +169,14 @@ def test_backup_behaelt_db_und_fotos_getrennt_begrenzt(box: Box) -> None:
 # --- restore -----------------------------------------------------------------
 
 
+def test_restore_ergaenzt_den_datenbankpfad_einer_alten_env(box: Box, tmp_path: Path) -> None:
+    env_file = box.app / "data" / "meters.env"
+    env_file.write_text("METERS_DEBUG=false\n", encoding="utf-8")
+    result = box.run("zaehler.sh", "restore", str(_archive(tmp_path)))
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert f"METERS_DATABASE_URL=sqlite:///{box.db}" in env_file.read_text(encoding="utf-8")
+
+
 def test_restore_spielt_ein_und_zieht_das_schema_nach(box: Box, tmp_path: Path) -> None:
     result = box.run("zaehler.sh", "restore", str(_archive(tmp_path)))
     assert result.returncode == 0, result.stdout + result.stderr

@@ -920,6 +920,8 @@ cmd_restore() {
         die "Kein brauchbares Datenbank-Backup: $archive — es wurde nichts verändert, die App läuft weiter."
     fi
     ok "Archiv ist vollständig und lesbar"
+    # Sonst träfen die Migrationen bei einer alten meters.env die falsche Datenbank.
+    ensure_env_file
 
     step "Service stoppen"
     systemctl stop "$SERVICE_NAME"
