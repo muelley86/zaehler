@@ -138,6 +138,8 @@ export function BillingRunDetailPage() {
   const navigate = useNavigate();
   const base = `/billing-circles/${circleId}/runs/${Number(runId)}`;
   const [run, setRun] = useState<BillingRunRead | null>(null);
+  /** Zählt die Änderungen am Lauf; als `key` laden Übertragung und Vergleich danach neu. */
+  const [stand, setStand] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [zeile, setZeile] = useState<BillingRunLineRead | null>(null);
@@ -157,12 +159,17 @@ export function BillingRunDetailPage() {
     };
   }, [base]);
 
+  function uebernehmen(neu: BillingRunRead) {
+    setRun(neu);
+    setStand((n) => n + 1);
+  }
+
   async function aktion(fn: () => Promise<BillingRunRead | null>, fehler: string) {
     setBusy(true);
     setError(null);
     try {
       const neu = await fn();
-      if (neu) setRun(neu);
+      if (neu) uebernehmen(neu);
     } catch (err) {
       setError(errorText(err, fehler));
     } finally {
@@ -280,7 +287,7 @@ export function BillingRunDetailPage() {
         run={run}
         base={base}
         disabled={!entwurf || busy}
-        onSaved={setRun}
+        onSaved={uebernehmen}
       />
 
       <Section header="Ergebnis">
@@ -478,9 +485,16 @@ export function BillingRunDetailPage() {
         />
       ) : null}
 
-      {run.version > 1 ? <RunDiffSection circleId={circleId} runId={run.id} /> : null}
+      {run.version > 1 ? (
+        <RunDiffSection key={`vergleich-${stand}`} circleId={circleId} runId={run.id} />
+      ) : null}
 
-      <TransferSection circleId={circleId} runId={run.id} status={run.status} />
+      <TransferSection
+        key={`uebertragung-${stand}`}
+        circleId={circleId}
+        runId={run.id}
+        status={run.status}
+      />
 
       <Sheet open={zeile !== null} onClose={() => setZeile(null)} title="Manuelle Werte">
         {zeile ? (
@@ -488,7 +502,7 @@ export function BillingRunDetailPage() {
             line={zeile}
             url={`${base}/lines/${zeile.id}`}
             onSaved={(neu) => {
-              setRun(neu);
+              uebernehmen(neu);
               setZeile(null);
             }}
             onCancel={() => setZeile(null)}
