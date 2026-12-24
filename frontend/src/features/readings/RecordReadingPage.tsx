@@ -1245,7 +1245,7 @@ function StickySave({
   return (
     <div
       data-testid="save-bar"
-      className="glass fixed right-0 bottom-[calc(env(safe-area-inset-bottom)+72px)] left-0 z-30 space-y-2 border-t-hairline border-border bg-surface-high px-4 py-3 md:static md:bottom-auto md:border-0 md:bg-transparent md:p-0 md:pt-2"
+      className="fixed right-0 bottom-[calc(env(safe-area-inset-bottom)+72px)] left-0 z-30 space-y-2 border-t-hairline border-border bg-surface-high px-4 py-3 glass md:static md:bottom-auto md:border-0 md:bg-transparent md:p-0 md:pt-2"
     >
       {error ? (
         <div
