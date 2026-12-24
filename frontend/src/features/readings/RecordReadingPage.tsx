@@ -858,33 +858,13 @@ function ReadingsForm({
         </div>
       </Section>
 
-      {error ? (
-        <div
-          data-testid="record-error"
-          className="rounded-card border-hairline border-danger/40 bg-danger/10 p-3 text-caption text-danger"
-        >
-          {error}
-        </div>
-      ) : null}
-      {photoWarning ? (
-        <div
-          data-testid="record-photo-warning"
-          className="rounded-card border-hairline border-warning/40 bg-warning/10 p-3 text-caption text-secondary"
-          style={{ borderColor: 'var(--gas)' }}
-        >
-          {photoWarning}
-        </div>
-      ) : null}
-      {success ? (
-        <div
-          data-testid="record-success"
-          className="rounded-card border-hairline border-success/40 bg-success/10 p-3 text-caption text-success"
-        >
-          {success}
-        </div>
-      ) : null}
-
-      <StickySave busy={busy} disabled={registers.length === 0} />
+      <StickySave
+        busy={busy}
+        disabled={registers.length === 0}
+        error={error}
+        warning={photoWarning}
+        success={success}
+      />
     </form>
   );
 }
@@ -1194,31 +1174,62 @@ function DeliveryForm({
         </div>
       </Section>
 
+      <StickySave busy={busy} disabled={registerId === null} error={error} success={success} />
+    </form>
+  );
+}
+
+/**
+ * Speichern-Leiste samt Rückmeldung. Die Meldungen stehen bewusst hier und
+ * nicht am Formularende: auf dem Smartphone klebt die Leiste im Sichtbereich,
+ * das Formularende liegt weit darunter.
+ */
+function StickySave({
+  busy,
+  disabled,
+  error,
+  warning = null,
+  success,
+}: {
+  busy: boolean;
+  disabled: boolean;
+  error: string | null;
+  warning?: string | null;
+  success: string | null;
+}) {
+  return (
+    <div
+      data-testid="save-bar"
+      className="glass fixed right-0 bottom-[calc(env(safe-area-inset-bottom)+72px)] left-0 z-30 space-y-2 border-t-hairline border-border bg-surface-high px-4 py-3 md:static md:bottom-auto md:border-0 md:bg-transparent md:p-0 md:pt-2"
+    >
       {error ? (
         <div
+          role="alert"
           data-testid="record-error"
           className="rounded-card border-hairline border-danger/40 bg-danger/10 p-3 text-caption text-danger"
         >
           {error}
         </div>
       ) : null}
+      {warning ? (
+        <div
+          role="status"
+          data-testid="record-photo-warning"
+          className="rounded-card border-hairline border-warning/40 bg-warning/10 p-3 text-caption text-secondary"
+          style={{ borderColor: 'var(--gas)' }}
+        >
+          {warning}
+        </div>
+      ) : null}
       {success ? (
         <div
+          role="status"
           data-testid="record-success"
           className="rounded-card border-hairline border-success/40 bg-success/10 p-3 text-caption text-success"
         >
           {success}
         </div>
       ) : null}
-
-      <StickySave busy={busy} disabled={registerId === null} />
-    </form>
-  );
-}
-
-function StickySave({ busy, disabled }: { busy: boolean; disabled: boolean }) {
-  return (
-    <div className="glass fixed right-0 bottom-[calc(env(safe-area-inset-bottom)+72px)] left-0 z-30 border-t-hairline border-border bg-surface-high px-4 py-3 md:static md:bottom-auto md:border-0 md:bg-transparent md:p-0 md:pt-2">
       <Button
         type="submit"
         variant="filled"

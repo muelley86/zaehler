@@ -163,6 +163,18 @@ describe('RecordReadingPage', () => {
     );
   });
 
+  it('meldet Fehler in der Speichern-Leiste, damit sie auf dem Smartphone sichtbar sind', async () => {
+    _mockListEndpoints([_mp()]);
+    renderWithRouter(<RecordReadingPage />);
+    const button = await screen.findByRole('button', { name: /Speichern/ });
+    fireEvent.click(button);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/mindestens einen Wert/i);
+    expect(screen.getByTestId('save-bar')).toContainElement(alert);
+    expect(screen.getByTestId('save-bar')).toContainElement(button);
+  });
+
   it('wählt MP aus URL-Param ?mp= vor (QR-Scan-Deeplink)', async () => {
     _mockListEndpoints([
       _mp({ id: 1, name: 'Strom' }),
