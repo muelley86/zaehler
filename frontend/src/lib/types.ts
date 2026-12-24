@@ -872,6 +872,8 @@ export interface EntryRead {
 export interface EntriesPage {
   items: EntryRead[];
   total: number;
+  /** Fortsetzungspunkt für die nächste Seite; `null` = Ende erreicht. */
+  next_cursor: string | null;
 }
 
 export interface ConsumptionPoint {

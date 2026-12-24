@@ -172,6 +172,8 @@ export function ReadingsListPage() {
   // Serverseitig paginierte, gefilterte Einträge (Readings + Lieferungen gemischt).
   const [entries, setEntries] = useState<EntryRead[]>([]);
   const [total, setTotal] = useState(0);
+  // Fortsetzungspunkt des Servers; `null` = alle Treffer geladen.
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [pointsError, setPointsError] = useState<string | null>(null);
   const [entriesError, setEntriesError] = useState<string | null>(null);
   // Zeitpunkt der (ggf. aus dem SW-Cache stammenden) Listen-Antwort —
@@ -290,9 +292,9 @@ export function ReadingsListPage() {
   }, [pointsTick]);
 
   // Baut die /entries-Query aus allen Filtern. Ändert sich die Referenz (= ein
-  // Filter hat sich geändert), lädt der Effekt unten Seite 0 neu.
+  // Filter hat sich geändert), lädt der Effekt unten die erste Seite neu.
   const buildEntriesQuery = useCallback(
-    (offset: number, limit: number) => {
+    (cursor: string | null, limit: number) => {
       const p = new URLSearchParams();
       mpFilter.forEach((id) => p.append('measuring_point_id', String(id)));
       locationFilter.forEach((id) => {
@@ -308,7 +310,7 @@ export function ReadingsListPage() {
       const needle = debouncedSearch.trim();
       if (needle) p.set('search', needle);
       p.set('limit', String(limit));
-      p.set('offset', String(offset));
+      if (cursor !== null) p.set('cursor', cursor);
       return p.toString();
     },
     [mpFilter, locationFilter, typeFilter, obisFilter, kindFilter, from, to, debouncedSearch],
@@ -328,11 +330,12 @@ export function ReadingsListPage() {
     const gen = genRef.current;
     const controller = new AbortController();
     api
-      .getWithMeta<EntriesPage>(`/entries?${buildEntriesQuery(0, PAGE_SIZE)}`, controller.signal)
+      .getWithMeta<EntriesPage>(`/entries?${buildEntriesQuery(null, PAGE_SIZE)}`, controller.signal)
       .then(({ data: page, servedAt: responseServedAt }) => {
         if (gen !== genRef.current) return;
         setEntries(page.items);
         setTotal(page.total);
+        setNextCursor(page.next_cursor);
         setServedAt(responseServedAt);
         setEntriesError(null);
       })
@@ -459,27 +462,30 @@ export function ReadingsListPage() {
   /** Alle Treffer der aktuellen Filter, in Blöcken bis zur Obergrenze des Servers. */
   async function fetchAllEntries(): Promise<EntriesPage> {
     const all: EntryRead[] = [];
+    let cursor: string | null = null;
     for (;;) {
-      const page = await api.get<EntriesPage>(
-        `/entries?${buildEntriesQuery(all.length, MAX_LIMIT)}`,
+      const page: EntriesPage = await api.get<EntriesPage>(
+        `/entries?${buildEntriesQuery(cursor, MAX_LIMIT)}`,
       );
       all.push(...page.items);
-      if (page.items.length < MAX_LIMIT) return { items: all, total: page.total };
+      cursor = page.next_cursor;
+      if (!cursor) return { items: all, total: page.total, next_cursor: null };
     }
   }
 
   // Nächste Seite serverseitig nachladen bzw. alle Treffer laden.
   async function loadMore(): Promise<void> {
-    if (loadingMore) return;
+    if (loadingMore || !nextCursor) return;
     setLoadingMore(true);
     const gen = genRef.current;
     try {
       const page = await api.get<EntriesPage>(
-        `/entries?${buildEntriesQuery(entries.length, PAGE_SIZE)}`,
+        `/entries?${buildEntriesQuery(nextCursor, PAGE_SIZE)}`,
       );
       if (gen !== genRef.current) return;
       setEntries((prev) => [...prev, ...page.items]);
       setTotal(page.total);
+      setNextCursor(page.next_cursor);
     } catch (err) {
       window.alert(errorMessage(err, 'Weitere Einträge konnten nicht geladen werden.'));
     } finally {
@@ -504,6 +510,7 @@ export function ReadingsListPage() {
       if (gen !== genRef.current) return;
       setEntries(page.items);
       setTotal(page.total);
+      setNextCursor(page.next_cursor);
     } catch (err) {
       window.alert(errorMessage(err, 'Weitere Einträge konnten nicht geladen werden.'));
     } finally {
@@ -827,7 +834,7 @@ export function ReadingsListPage() {
         </div>
       )}
 
-      {!entriesError && entries.length < total ? (
+      {!entriesError && nextCursor ? (
         <div className="flex flex-col items-center gap-2 pt-1">
           <div className="text-caption text-tertiary">
             {entries.length} von {total} angezeigt

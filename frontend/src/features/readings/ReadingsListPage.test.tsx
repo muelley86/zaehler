@@ -8,7 +8,7 @@
  * 3. Vor dem Löschen wird window.confirm gefragt; bei Ablehnung kein Request.
  *
  * Die Liste lädt serverseitig paginiert/gefiltert über GET /entries (Readings +
- * Lieferungen gemischt). Der Mock unten ist query-aware (limit/offset/meter_type).
+ * Lieferungen gemischt). Der Mock unten ist query-aware (limit/cursor/meter_type).
  *
  * Hinweis zur AbortSignal-Umgehung: Die Liste lädt mit einem AbortSignal (Cancel
  * bei Filterwechsel). Unter jsdom akzeptiert Nodes undici-`fetch` (von MSW
@@ -109,13 +109,14 @@ function _mockEndpoints(initial: ReturnType<typeof _reading>[]) {
       const url = new URL(request.url);
       const types = url.searchParams.getAll('meter_type');
       const limit = Number(url.searchParams.get('limit') ?? '50');
-      const offset = Number(url.searchParams.get('offset') ?? '0');
+      const start = Number(url.searchParams.get('cursor') ?? '0');
       // Alle Test-Readings hängen an _MP (electricity).
       const matched = types.length > 0 && !types.includes('electricity') ? [] : current;
       const items = matched
-        .slice(offset, offset + limit)
+        .slice(start, start + limit)
         .map((r) => ({ kind: 'reading', reading: r, delivery: null, previous_value: null }));
-      return HttpResponse.json({ items, total: matched.length });
+      const next_cursor = start + limit < matched.length ? String(start + limit) : null;
+      return HttpResponse.json({ items, total: matched.length, next_cursor });
     }),
     http.post('/api/v1/readings/bulk-delete', async ({ request }) => {
       const body = (await request.json()) as { ids: number[] };
@@ -310,11 +311,12 @@ describe('ReadingsListPage — Nachladen, Filter und Bearbeiten', () => {
         const limit = Number(q.get('limit'));
         if (limit > 5000)
           return HttpResponse.json({ title: 'limit', status: 422 }, { status: 422 });
-        const offset = Number(q.get('offset'));
+        const start = Number(q.get('cursor') ?? '0');
         const items = readings
-          .slice(offset, offset + limit)
+          .slice(start, start + limit)
           .map((r) => ({ kind: 'reading', reading: r, delivery: null, previous_value: null }));
-        return HttpResponse.json({ items, total: readings.length });
+        const next_cursor = start + limit < readings.length ? String(start + limit) : null;
+        return HttpResponse.json({ items, total: readings.length, next_cursor });
       }),
     );
   }
@@ -337,7 +339,7 @@ describe('ReadingsListPage — Nachladen, Filter und Bearbeiten', () => {
     fireEvent.click(more);
 
     expect(await screen.findByText(/100 von 160 angezeigt/)).toBeInTheDocument();
-    expect(queries.map((q) => q.get('offset'))).toEqual(['0', '50']);
+    expect(queries.map((q) => q.get('cursor'))).toEqual([null, '50']);
   });
 
   it('CSV-Export holt mehr als 5000 Einträge in mehreren Abfragen', async () => {
@@ -348,8 +350,8 @@ describe('ReadingsListPage — Nachladen, Filter und Bearbeiten', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'CSV (5001)' }));
 
     await waitFor(() => expect(click).toHaveBeenCalled());
-    expect(queries.slice(1).map((q) => [q.get('offset'), q.get('limit')])).toEqual([
-      ['0', '5000'],
+    expect(queries.slice(1).map((q) => [q.get('cursor'), q.get('limit')])).toEqual([
+      [null, '5000'],
       ['5000', '5000'],
     ]);
   });
