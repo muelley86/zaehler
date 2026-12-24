@@ -246,6 +246,12 @@ is_interactive() { [ -t 0 ] && [ -t 1 ] && have_whiptail; }
 
 # Validatoren — geben 0 zurück wenn ok, sonst eine kurze Fehlermeldung auf stdout.
 valid_port() { [[ "$1" =~ ^[0-9]+$ ]] && [ "$1" -ge 1 ] && [ "$1" -le 65535 ]; }
+# Eine oder mehrere IP-Adressen, mit Komma getrennt. Netze (10.0.0.0/24) nimmt
+# die App nicht an — sie vergleicht einzelne Adressen.
+valid_proxy_ips() {
+    "$PYTHON_BIN" -c 'import ipaddress, sys
+[ipaddress.ip_address(ip.strip()) for ip in sys.argv[1].split(",")]' "$1" 2>/dev/null
+}
 valid_time() { [[ "$1" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]]; }
 valid_user() { [[ "$1" =~ ^[a-zA-Z][a-zA-Z0-9_-]{1,31}$ ]]; }
 # Positive Ganzzahl >= $2.
@@ -1129,9 +1135,13 @@ cmd_configure_network() {
             proxy_domain=$(wt_input "Proxy-Domain" \
                 "Öffentliche HTTPS-Domain, unter der die App über den Reverse-Proxy erreichbar ist (z. B. zaehler.example.com):" \
                 "zaehler.example.com") || die "Abgebrochen."
-            proxy_ip=$(wt_input "Proxy-Host-IP" \
-                "IP-Adresse des Reverse-Proxy-Hosts. NUR dieser IP wird X-Forwarded-For geglaubt — schützt vor Header-Spoofing über den offenen App-Port." \
-                "") || die "Abgebrochen."
+            while :; do
+                proxy_ip=$(wt_input "Proxy-Host-IP" \
+                    "IP-Adresse des Reverse-Proxy-Hosts. NUR dieser IP wird X-Forwarded-For geglaubt — schützt vor Header-Spoofing über den offenen App-Port." \
+                    "") || die "Abgebrochen."
+                valid_proxy_ips "$proxy_ip" && break
+                wt_msgbox "Ungültig" "Bitte eine IP-Adresse eingeben, z. B. 192.168.1.5 (mehrere mit Komma trennen)."
+            done
             bind_host="0.0.0.0"
             cookie_secure="True"
             trust_proxy="True"
@@ -1277,7 +1287,7 @@ _cfg_port() {
 _cfg_secret() {
     local file="$1" newkey
     wt_yesno "Secret-Key neu generieren?" \
-        "Erzeugt einen neuen zufälligen METERS_SECRET_KEY.\n\nFOLGE: ALLE aktiven Sessions werden ungültig — jeder muss sich neu anmelden. 2FA/Backup-Codes bleiben gültig.\n\nFortfahren?" || return 1
+        "Erzeugt einen neuen zufälligen METERS_SECRET_KEY.\n\nFOLGE: ALLE aktiven Sessions werden ungültig — jeder muss sich neu anmelden. 2FA per Authenticator-App bleibt gültig, die ausgedruckten Backup-Codes NICHT — danach unter Mehr → Zwei-Faktor-Authentisierung neue erzeugen.\n\nFortfahren?" || return 1
     newkey=$("$PYTHON_BIN" -c 'import secrets; print(secrets.token_urlsafe(48))') \
         || { wt_msgbox "Fehler" "Konnte keinen Schlüssel erzeugen ($PYTHON_BIN fehlt?)."; return 1; }
     _set_env_key "$file" METERS_SECRET_KEY "$newkey"

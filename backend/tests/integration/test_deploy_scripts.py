@@ -246,3 +246,29 @@ def test_ohne_backup_geht_es_nur_mit_schalter_weiter(
 
     box.run("zaehler.sh", *args, "--skip-backup")
     assert danach in box.calls
+
+
+# --- Proxy-IP ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("value", "valid"),
+    [
+        ("192.168.1.5", True),
+        ("fd00::5", True),
+        ("10.0.0.1,10.0.0.2", True),
+        ("", False),
+        ("proxy.lan", False),
+        ("10.0.0.0/24", False),
+    ],
+)
+def test_proxy_ip_wird_geprueft(value: str, valid: bool) -> None:
+    text = (REPO / "deploy" / "lxc" / "zaehler.sh").read_text(encoding="utf-8")
+    start = text.index("valid_proxy_ips() {")
+    function = text[start : text.index("\n}", start) + 2]
+    result = subprocess.run(
+        ["bash", "-c", f'PYTHON_BIN=python3\n{function}\nvalid_proxy_ips "$1"', "_", value],
+        capture_output=True,
+        check=False,
+    )
+    assert (result.returncode == 0) is valid
