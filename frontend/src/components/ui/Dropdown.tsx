@@ -188,7 +188,7 @@ export function Dropdown({
                 width: pos.width,
                 maxHeight: pos.maxHeight,
               }}
-              className="glass z-50 max-w-[calc(100vw-1rem)] overflow-hidden rounded-card border-hairline border-border bg-surface-high shadow-glass dark:shadow-glass-dark"
+              className="z-50 max-w-[calc(100vw-1rem)] overflow-hidden rounded-card border-hairline border-border bg-surface-high shadow-glass glass dark:shadow-glass-dark"
             >
               {content}
             </div>,

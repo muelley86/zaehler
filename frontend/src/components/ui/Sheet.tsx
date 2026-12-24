@@ -123,7 +123,7 @@ export function Sheet({
         aria-labelledby={titleId}
         onKeyDown={handlePanelKeyDown}
         className={cx(
-          'glass relative z-10 w-full max-w-lg border-hairline border-border bg-surface-high',
+          'relative z-10 w-full max-w-lg border-hairline border-border bg-surface-high glass',
           'shadow-glass dark:shadow-glass-dark',
           'rounded-t-sheet md:rounded-card',
           'md:max-h-[80vh]',
@@ -131,7 +131,7 @@ export function Sheet({
         )}
       >
         {/* Handle-Bar nur auf Mobile sichtbar */}
-        <div className="glass sticky top-0 z-10 bg-surface-high/95">
+        <div className="sticky top-0 z-10 bg-surface-high/95 glass">
           <div className="flex justify-center pt-2 md:hidden">
             <div className="h-1 w-9 rounded-full bg-fill-strong" />
           </div>
