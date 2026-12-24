@@ -109,8 +109,12 @@ Verrechnete Messstellen (Summe/Differenz echter Messstellen).
   `granularity`, `partial` (`true` für Recorder: nur zugeordnete
   Messstellen enthalten). Vorperiode = gleich viele ganze Monate zurück, wenn
   der Bereich monatsaligned ist, sonst gleiche Tageslänge endend am Tag vor
-  `from_at`. `granularity=month|year` liest die materialisierte Tabelle
-  `monthly_consumption`, `day|week` rechnet aus den Roh-Ablesungen.
+  `from_at`. Ist der Zeitraum erst teilweise abgelesen (laufender Monat),
+  umfasst `totals[].previous` nur ebenso viele Tage; `previous_shortened` ist
+  dann `true`, `previous_to_date` nennt weiter das Ende der ganzen Vorperiode.
+  Die Reihe liest bei `granularity=month|year` und ganzen Monaten die Tabelle
+  `monthly_consumption`, sonst die Roh-Ablesungen; `totals[]` rechnen mit
+  Zeitraum immer aus den Roh-Ablesungen.
   `from_at > to_at` → 422. Die Dashboard-UI sendet seit v2.72 fest
   `granularity=month` (sie zeigt keine Verbrauchsreihe mehr; `totals[]` sind
   granularitätsunabhängig) — die anderen Werte bleiben für API-Clients gültig.
@@ -161,7 +165,10 @@ Verrechnete Messstellen (Summe/Differenz echter Messstellen).
 
 - `GET /entries` — Ablesungen und Lieferungen gemeinsam, neueste zuerst; Filter
   `measuring_point_id`, `location_id`, `location_none`, `meter_type`, `obis`,
-  `kind`, `from_at`, `to_at`, `search`; `limit` (max. 5000) und `offset`
+  `kind`, `from_at`, `to_at`, `search`; `limit` (max. 5000).
+  Weiterblättern: `next_cursor` der Antwort unverändert als `cursor` mitgeben
+  (`null` = Ende); anders als mit `offset` geht dabei nichts verloren, wenn
+  zwischendurch Einträge dazukommen oder wegfallen
 - `GET /deliveries`, `GET|POST /registers/{id}/deliveries`
 - `PATCH|DELETE /deliveries/{id}`, `POST /deliveries/bulk-delete` (Admin)
 

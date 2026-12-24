@@ -100,10 +100,14 @@ aktuell gültigen PhysicalMeter abgefragt.
 - Quellenwahl zentral in `services/consumption_source.py::points_for_measuring_point`:
   Granularität `month`/`year` liest die materialisierte `monthly_consumption`-Tabelle
   (Jahres-Rollup ist exakt — ein Monats-Bucket überspannt nie eine Jahresgrenze),
-  `day`/`week`/Gesamt (kein Bucket) rechnet on-the-fly aus den Roh-Readings.
+  `day`/`week`/Gesamt (kein Bucket) rechnet on-the-fly aus den Roh-Readings —
+  ebenso `month`/`year`, sobald der Zeitraum einen Monat nur teilweise umfasst.
   `SourceCache` memoisiert beide Quellen für die Dauer eines Requests.
-  `clip_consumption_to_range` schneidet ausschließlich Roh-Intervalle taggenau zu —
-  nie Bucket-Punkte (deren Grenzen bleiben inklusiv, kein Clipping).
+- Freier Zeitraum: `aggregate_consumption` schneidet erst taggenau zu und bildet dann
+  die Buckets. Angebrochene Buckets am Rand tragen den Zeitraum als Grenze
+  (10.–20.02. statt 01.–29.02.); die Summe der Buckets entspricht dem Gesamtwert.
+  Monats-Buckets haben inklusive Grenzen und dürfen nur mit ganzen Monaten
+  zugeschnitten werden — die Quellenwahl stellt das sicher.
 
 ## Zählerwechsel-Workflow
 

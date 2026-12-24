@@ -12,7 +12,8 @@
   pro Zeitraum/Granularität deckt die ganze Seite (kein `/measuring-points`,
   kein `/locations`), Client-Cache (SWR, 12 Einträge, `useDashboardData.ts`,
   auf Logout/401 geleert). Vier Kacheln: „Verbrauch im Zeitraum" (KPI mit Δ
-  zur Vorperiode), „Fällige Messstellen" (laut individuellem Ableseintervall,
+  zur Vorperiode; bei erst teilweise abgelesenem Zeitraum nur gegen ebenso viele
+  Tage, die Fußzeile sagt das dazu), „Fällige Messstellen" (laut individuellem Ableseintervall,
   Kopf zeigt die Anzahl), „Weitere Hinweise" (Abweichung > ±30 % ggü.
   Vorperiode) und „Top-Verbraucher" (Top 5, nur Bezug, reale Messstellen).
   Jede Kachel ist auf-/zuklappbar und per Drag & Drop (@dnd-kit, Griff links)
@@ -23,8 +24,8 @@
   bleibt. Filterleiste und Erfasser-Hinweis sind fest oben. Filter inline
   (Desktop) bzw. Bottom-Sheet mit Chips (Mobile, `DashboardFilters.tsx`).
   **Keine Diagramme** (seit v2.72 entfernt — Verläufe gibt es in den
-  Auswertungen): das Frontend sendet fest `granularity=month` (günstigster
-  Backend-Pfad über `monthly_consumption`; die `totals[]` für KPI/Hinweise/
+  Auswertungen): das Frontend sendet fest `granularity=month` (kleinste
+  Reihe; die `totals[]` für KPI/Hinweise/
   Top-Verbraucher sind granularitätsunabhängig, `consumption[]` wird nicht
   ausgewertet). Cache-Hit mit Hintergrund-Refetch zeigt „Aktualisiere…". Kein
   CSV-Export auf dieser Seite (dafür der Export-Bereich).
