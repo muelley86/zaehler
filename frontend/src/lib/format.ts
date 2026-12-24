@@ -7,11 +7,6 @@
  * Decimal-Strings normalisiert, bevor sie ans Backend gehen.
  */
 
-const integerFmt = new Intl.NumberFormat('de-DE', {
-  minimumFractionDigits: 0,
-  maximumFractionDigits: 0,
-});
-
 const decimalFmt = new Intl.NumberFormat('de-DE', {
   minimumFractionDigits: 0,
   maximumFractionDigits: 3,
@@ -22,12 +17,6 @@ export function formatDe(value: string | number, options?: Intl.NumberFormatOpti
   if (!Number.isFinite(num)) return String(value);
   if (options) return new Intl.NumberFormat('de-DE', options).format(num);
   return decimalFmt.format(num);
-}
-
-export function formatDeInt(value: string | number): string {
-  const num = typeof value === 'string' ? Number(value) : value;
-  if (!Number.isFinite(num)) return String(value);
-  return integerFmt.format(num);
 }
 
 /** Ganze Zahl oder Komma-Zahl; Punkte nur als vollständige Tausendergruppen. */
@@ -121,6 +110,12 @@ export function formatDateTickDe(value: string | number | Date): string {
   }
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? String(value) : dateFmt.format(d);
+}
+
+/** Heutiges Datum in Ortszeit als `YYYY-MM-DD` — `toISOString()` liefert kurz
+ * nach Mitternacht noch den Vortag. */
+export function todayIso(): string {
+  return nowForInput().slice(0, 10);
 }
 
 /** Aktueller Zeitpunkt für `<input type="datetime-local">`-Default. */

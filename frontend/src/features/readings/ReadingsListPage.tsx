@@ -39,6 +39,7 @@ import {
   localInputToIso,
   parseDe,
   toInputDateTime,
+  todayIso,
 } from '@/lib/format';
 import { tryGetDeviceLocation } from '@/lib/geo';
 import type {
@@ -603,7 +604,7 @@ export function ReadingsListPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `erfassungen_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `erfassungen_${todayIso()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }

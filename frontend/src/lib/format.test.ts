@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   formatDateDe,
@@ -6,8 +6,8 @@ import {
   formatDateTimeDe,
   formatDateTimeSecDe,
   formatDe,
-  formatDeInt,
   parseDe,
+  todayIso,
   toInputDateTime,
 } from './format';
 
@@ -82,16 +82,6 @@ describe('formatDe', () => {
   });
 });
 
-describe('formatDeInt', () => {
-  it('rundet auf 0 Nachkommastellen', () => {
-    expect(formatDeInt(1234.7)).toBe('1.235');
-  });
-
-  it('Fallback auf String bei NaN', () => {
-    expect(formatDeInt('foo')).toBe('foo');
-  });
-});
-
 describe('formatDateDe', () => {
   it('liefert DD.MM.YYYY mit 4-stelligem Jahr', () => {
     expect(formatDateDe('2026-05-06')).toBe('06.05.2026');
@@ -148,5 +138,14 @@ describe('toInputDateTime', () => {
     // Datum aus ISO konstruieren, gleiches Datum zurück erwarten (Time-Zone-frei)
     const result = toInputDateTime('2026-05-04T08:30:00');
     expect(result).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
+  });
+});
+
+describe('todayIso', () => {
+  it('liefert kurz nach Mitternacht den neuen Tag, nicht den UTC-Vortag', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 5, 15, 0, 30));
+    expect(todayIso()).toBe('2026-06-15');
+    vi.useRealTimers();
   });
 });

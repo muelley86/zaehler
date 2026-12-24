@@ -65,6 +65,7 @@ afterEach(() => server.resetHandlers());
 // Antwort träfe sonst auf ein schon abgebautes jsdom („window is not defined").
 const SETTLE_MS = 20;
 afterAll(async () => {
+  vi.useRealTimers();
   await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
   server.close();
 });

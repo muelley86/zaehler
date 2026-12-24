@@ -53,7 +53,7 @@ import { MeasuringPointNotes } from '@/features/measuring-point-notes/MeasuringP
 import { useFilterPrefs } from '@/features/prefs/filter-prefs-context';
 import { LocationSelectField } from '@/features/admin/locations/LocationSelectField';
 import { ApiError, api, errorMessage, isPlausibilityWarning } from '@/lib/api';
-import { formatDateTickDe, formatDateTimeDe, formatDe, parseDe } from '@/lib/format';
+import { formatDateTickDe, formatDateTimeDe, formatDe, parseDe, todayIso } from '@/lib/format';
 import {
   DEFAULT_READING_INTERVAL_DAYS,
   daysSince,
@@ -1030,7 +1030,7 @@ function ReplaceMeterForm({
 }) {
   const active = mp.physical_meters.find((m) => m.removed_at === null);
   const obis = active?.registers.filter((r) => r.is_active).map((r) => r.obis_code) ?? [];
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayIso();
 
   const [removedAt, setRemovedAt] = useState(today);
   const [installedAt, setInstalledAt] = useState(today);

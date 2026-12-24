@@ -27,7 +27,8 @@ import {
 } from '@/components/ui';
 import { PageGlows } from '@/components/PageGlows';
 import { api, errorMessage } from '@/lib/api';
-import { csvField } from '@/lib/csv';
+import { csvLine } from '@/lib/csv';
+import type { CsvCell } from '@/lib/csv';
 import { TYPE_LABELS } from '@/lib/meterLabels';
 import { useIsDesktop } from '@/lib/useMediaQuery';
 import { useFilterPrefs } from '@/features/prefs/filter-prefs-context';
@@ -140,9 +141,9 @@ function downloadFromServer(href: string): void {
   a.click();
 }
 
-function downloadCsv(filename: string, rows: string[][]): void {
+function downloadCsv(filename: string, rows: CsvCell[][]): void {
   // Semikolon-Delimiter + UTF-8-BOM für deutsches Excel (sonst Umlaut-Müll).
-  const body = rows.map((r) => r.map(csvField).join(';')).join('\n');
+  const body = rows.map(csvLine).join('\n');
   const blob = new Blob(['﻿' + body], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');

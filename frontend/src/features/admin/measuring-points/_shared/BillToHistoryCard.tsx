@@ -12,7 +12,7 @@ import { Pencil, Trash2 } from 'lucide-react';
 
 import { Button, Section, Select, Sheet, TextField } from '@/components/ui';
 import { ApiError, api } from '@/lib/api';
-import { formatDateDe } from '@/lib/format';
+import { formatDateDe, todayIso } from '@/lib/format';
 import type { BillTo, BillToAssignmentRead, MeasuringPointRead } from '@/lib/types';
 
 const BILL_TO_LABEL: Record<BillTo, string> = {
@@ -130,7 +130,7 @@ function ChangeForm({
   onCancel: () => void;
 }) {
   const [billTo, setBillTo] = useState<BillTo>(current === 'owner' ? 'mieter' : 'owner');
-  const [validFrom, setValidFrom] = useState(new Date().toISOString().slice(0, 10));
+  const [validFrom, setValidFrom] = useState(todayIso);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

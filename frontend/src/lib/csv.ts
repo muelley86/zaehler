@@ -23,3 +23,20 @@ export function csvField(value: string): string {
   }
   return safe;
 }
+
+export type CsvCell = string | number;
+
+/** Komma-Dezimal für deutsches Excel, ohne Reste der Gleitkomma-Rechnung. */
+function csvNumber(value: number): string {
+  return String(Number(value.toFixed(6))).replace('.', ',');
+}
+
+/**
+ * Eine CSV-Zeile. Zahlen gehen unverändert hinaus — der Formel-Schutz von
+ * `csvField` machte aus „-10,4" sonst einen Text, mit dem Excel nicht rechnet.
+ */
+export function csvLine(cells: readonly CsvCell[]): string {
+  return cells
+    .map((cell) => (typeof cell === 'number' ? csvNumber(cell) : csvField(cell)))
+    .join(';');
+}
