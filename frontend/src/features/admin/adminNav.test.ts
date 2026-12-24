@@ -20,4 +20,13 @@ describe('sectionsFor', () => {
     expect(sectionsFor({ role: 'recorder', can_billing: false })).toEqual([]);
     expect(sectionsFor(null)).toEqual([]);
   });
+
+  it('beschreibt die Bereiche mit echten Umlauten', () => {
+    const texte = ADMIN_SECTIONS.map((s) => s.description).join(' ');
+    expect(texte).not.toMatch(/ueber|Zaehler|Eigentuemer/);
+  });
+
+  it('führt keine Seite, die nur aus Platzhaltern besteht', () => {
+    expect(ADMIN_SECTIONS.map((s) => s.to)).not.toContain('/admin/sessions');
+  });
 });

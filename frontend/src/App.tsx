@@ -153,11 +153,6 @@ const SystemAdminPage = lazy(() =>
     default: m.SystemAdminPage,
   })),
 );
-const SessionsAdminPage = lazy(() =>
-  import('@/features/admin/sessions/SessionsAdminPage').then((m) => ({
-    default: m.SessionsAdminPage,
-  })),
-);
 const PendingSyncPage = lazy(() =>
   import('@/features/offline/PendingSyncPage').then((m) => ({ default: m.PendingSyncPage })),
 );
@@ -328,7 +323,8 @@ export function App() {
             <Route path="import" element={<ImportReadingsPage />} />
             <Route path="audit" element={<AuditLogPage />} />
             <Route path="system" element={<SystemAdminPage />} />
-            <Route path="sessions" element={<SessionsAdminPage />} />
+            {/* Frühere Platzhalter-Seite; alte Lesezeichen landen auf der Übersicht. */}
+            <Route path="sessions" element={<Navigate to="/admin" replace />} />
           </Route>
 
           {/* Legacy-Redirects: alte Top-Level-Admin-URLs leben als

@@ -19,6 +19,7 @@ import { useOnlineStatus } from '@/features/offline/offline-context';
 import { useFilterPrefs } from '@/features/prefs/filter-prefs-context';
 import { countOpen } from '@/lib/offline/outbox';
 import { pendingAgeLevel, pendingBadgeClass } from '@/lib/offline/pendingAge';
+import { ROLE_LABELS } from '@/lib/roleLabels';
 import { Card, LargeTitle, Row, RowGroup, Section, Switch } from '@/components/ui';
 import { PageGlows } from '@/components/PageGlows';
 import { cx } from '@/components/ui/cx';
@@ -111,7 +112,7 @@ export function MorePage() {
               <div className="truncate text-headline tracking-tight text-label">
                 {me?.username ?? '—'}
               </div>
-              <div className="text-caption text-tertiary">{me?.role ?? ''}</div>
+              <div className="text-caption text-tertiary">{me ? ROLE_LABELS[me.role] : ''}</div>
               {me?.email ? (
                 <div className="truncate text-caption text-tertiary">{me.email}</div>
               ) : null}
@@ -179,7 +180,7 @@ export function MorePage() {
         </Section>
 
         {/* Verwaltung — nur Admin. Bündelt Benutzer, Messstellen, Standorte,
-            QR-Codes, Audit sowie System / Sessions hinter der zentralen
+            QR-Codes, Audit sowie System hinter der zentralen
             Hub-Seite (/admin). */}
         {isAdmin ? (
           <Section header="Verwaltung">

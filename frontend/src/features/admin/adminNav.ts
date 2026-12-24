@@ -23,7 +23,6 @@ import {
   QrCode,
   Receipt,
   ScrollText,
-  Shield,
   Sigma,
   Upload,
   User,
@@ -71,7 +70,7 @@ export const ADMIN_SECTIONS: AdminNavItem[] = [
     label: 'Hauptstandorte',
     short: 'Haupt.',
     icon: createElement(Building2, { size: 18 }),
-    description: 'Logische Klammer ueber Zaehlerstandorten',
+    description: 'Fassen mehrere Zählerstandorte zusammen',
     color: 'water',
   },
   {
@@ -79,7 +78,7 @@ export const ADMIN_SECTIONS: AdminNavItem[] = [
     label: 'Eigentümer',
     short: 'Eigt.',
     icon: createElement(User, { size: 18 }),
-    description: 'Eigentuemer-Stammdaten und MP-Zuordnung',
+    description: 'Stammdaten und zugeordnete Messstellen',
     color: 'primary',
   },
   {
@@ -87,7 +86,7 @@ export const ADMIN_SECTIONS: AdminNavItem[] = [
     label: 'Lieferanten',
     short: 'Lief.',
     icon: createElement(Handshake, { size: 18 }),
-    description: 'Lieferanten-Stammdaten und MP-Zuordnung',
+    description: 'Stammdaten und zugeordnete Messstellen',
     color: 'primary',
   },
   {
@@ -95,7 +94,7 @@ export const ADMIN_SECTIONS: AdminNavItem[] = [
     label: 'Mieter',
     short: 'Miet.',
     icon: createElement(KeyRound, { size: 18 }),
-    description: 'Mieter-Stammdaten und optionale MP-Zuordnung',
+    description: 'Stammdaten und zugeordnete Messstellen',
     color: 'primary',
   },
   {
@@ -147,15 +146,8 @@ export const ADMIN_SECTIONS: AdminNavItem[] = [
     to: '/admin/system',
     label: 'System',
     icon: createElement(Database, { size: 18 }),
-    description: 'Backup, Version, Wartung',
+    description: 'Backup und Wiederherstellung',
     color: 'heating',
-  },
-  {
-    to: '/admin/sessions',
-    label: 'Sessions',
-    icon: createElement(Shield, { size: 18 }),
-    description: 'Aktive Logins, 2FA',
-    color: 'water',
   },
 ];
 

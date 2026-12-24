@@ -10,13 +10,11 @@
  */
 
 import { useState } from 'react';
-import type { ChangeEvent } from 'react';
+import type { ChangeEvent, ReactNode } from 'react';
 
 import { Button, Card, LargeTitle, Section } from '@/components/ui';
 import { ApiError, api } from '@/lib/api';
 import type { RestoreCommitResponse, RestorePreviewResponse } from '@/lib/types';
-
-import { BackendPlaceholder, PlaceholderRow } from '../_placeholders';
 
 function errorMessage(err: unknown): string {
   if (err instanceof ApiError) {
@@ -229,16 +227,34 @@ function RestoreSection() {
   );
 }
 
+interface ActionRowProps {
+  title: string;
+  description: string;
+  action: ReactNode;
+}
+
+function ActionRow({ title, description, action }: ActionRowProps) {
+  return (
+    <div className="flex items-center gap-3 px-5 py-4">
+      <div className="min-w-0 flex-1">
+        <div className="text-body font-semibold text-label">{title}</div>
+        <div className="mt-0.5 text-caption text-tertiary">{description}</div>
+      </div>
+      <div className="shrink-0">{action}</div>
+    </div>
+  );
+}
+
 export function SystemAdminPage() {
   return (
     <>
-      <LargeTitle title="System & Backup" subtitle="Backup, Version, Wartung" />
+      <LargeTitle title="System & Backup" subtitle="Sichern und Wiederherstellen" />
 
       <Section header="Backup">
         <Card padded={false}>
-          <PlaceholderRow
+          <ActionRow
             title="Voll-Backup (ZIP)"
-            description="Lädt ein vollständiges Backup als ZIP (admin-only): Datenbank-Snapshot (verlustfrei — User, Eigentümer, Standorte, Lieferungen, Audit, Monats-Cache) plus alle Ablese-Fotos und ein Manifest. Wiederherstellen direkt hier unter „Wiederherstellung“."
+            description="Lädt ein vollständiges Backup als ZIP: Datenbank-Snapshot (verlustfrei — User, Eigentümer, Standorte, Lieferungen, Audit, Monats-Cache) plus alle Ablese-Fotos und ein Manifest. Wiederherstellen direkt hier unter „Wiederherstellung“."
             action={
               <Button
                 variant="filled"
@@ -249,9 +265,9 @@ export function SystemAdminPage() {
               </Button>
             }
           />
-          <PlaceholderRow
+          <ActionRow
             title="Daten-Export (JSON)"
-            description="Menschenlesbarer Teil-Export der Messstellen, Zähler und Ablesungen (admin-only) — kein vollständiges Backup."
+            description="Menschenlesbarer Teil-Export der Messstellen, Zähler und Ablesungen — kein vollständiges Backup."
             action={
               <Button
                 variant="tinted"
@@ -267,32 +283,6 @@ export function SystemAdminPage() {
 
       <Section header="Wiederherstellung">
         <RestoreSection />
-      </Section>
-
-      <Section header="Status">
-        <Card padded={false}>
-          <BackendPlaceholder
-            label="Backup-Status"
-            note="Endpoint folgt: GET /api/v1/system/backup-status (zeigt letzten Export-Zeitpunkt)."
-          />
-          <BackendPlaceholder
-            label="App-Version"
-            note="Endpoint folgt: GET /api/v1/system/version (Version + Git-SHA des Containers)."
-          />
-          <BackendPlaceholder
-            label="Service-Worker-Status"
-            note="Im Browser über navigator.serviceWorker.controller ermitteln (Update-Channel anzeigen)."
-          />
-        </Card>
-      </Section>
-
-      <Section header="Wartung">
-        <Card padded={false}>
-          <BackendPlaceholder
-            label="Wartungsmodus"
-            note="Endpoint folgt: PUT /api/v1/system/maintenance (sperrt schreibende API-Routen)."
-          />
-        </Card>
       </Section>
     </>
   );
