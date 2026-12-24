@@ -40,6 +40,7 @@ from meters.models import (
     UserRole,
 )
 from meters.schemas.measuring_point import ALLOWED_HEATING_UNITS
+from meters.services.auth import revoke_all_for_user
 from meters.services.backup import snapshot_sqlite
 from meters.services.legacy_timestamp_repair import repair_legacy_timestamps
 from meters.services.midnight_repair import repair_midnight_readings
@@ -122,11 +123,14 @@ def _cmd_reset_password(args: argparse.Namespace) -> int:
         user.is_active = True
         if args.force_change:
             user.force_password_change = True
+        revoked = revoke_all_for_user(db, user_id=user.id, ip_address=None)
         db.commit()
         print(
             f"Passwort für '{user.username}' (id={user.id}) zurückgesetzt"
             + (" — Änderung beim nächsten Login erzwungen." if args.force_change else ".")
         )
+        if revoked:
+            print(f"{revoked} bestehende Anmeldung(en) beendet.")
     return 0
 
 
