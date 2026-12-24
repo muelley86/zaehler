@@ -104,11 +104,11 @@ def _apply_common_filters(
         needle = f"%{filters.search.strip().lower()}%"
         sel = sel.where(
             or_(
-                func.lower(func.coalesce(note_col, "")).like(needle),
-                func.lower(MeasuringPoint.name).like(needle),
-                func.lower(func.coalesce(Location.name, "")).like(needle),
-                func.lower(PhysicalMeter.serial_number).like(needle),
-                func.lower(Register.obis_code).like(needle),
+                func.unicode_lower(func.coalesce(note_col, "")).like(needle),
+                func.unicode_lower(MeasuringPoint.name).like(needle),
+                func.unicode_lower(func.coalesce(Location.name, "")).like(needle),
+                func.unicode_lower(PhysicalMeter.serial_number).like(needle),
+                func.unicode_lower(Register.obis_code).like(needle),
             )
         )
     return sel

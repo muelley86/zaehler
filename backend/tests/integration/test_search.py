@@ -284,3 +284,12 @@ def test_recorder_only_sees_own_mps(
     ids = {h["measuring_point_id"] for h in hits}
     assert mp_a in ids
     assert mp_b not in ids
+
+
+def test_suche_findet_umlaute_unabhaengig_von_gross_und_klein(admin_client: TestClient) -> None:
+    _create_mp(admin_client, "Öltank Süd", "S-1")
+    for suche in ("Öltank", "öltank", "ÖLTANK SÜD"):
+        treffer = admin_client.get("/api/v1/search", params={"q": suche}).json()
+        assert [t["measuring_point_name"] for t in treffer] == ["Öltank Süd"], suche
+        entries = admin_client.get("/api/v1/entries", params={"search": suche}).json()
+        assert entries["total"] == 1, suche

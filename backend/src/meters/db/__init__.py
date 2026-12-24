@@ -103,6 +103,17 @@ def _set_sqlite_pragmas(dbapi_connection: Any, _: Any) -> None:
         cursor.close()
 
 
+def _unicode_lower(value: object) -> object:
+    return value.lower() if isinstance(value, str) else value
+
+
+@event.listens_for(Engine, "connect")
+def _register_sql_functions(dbapi_connection: Any, _: Any) -> None:
+    """``unicode_lower`` fuer Suchen: SQLites ``lower()`` kennt nur ASCII, keine Umlaute."""
+    if settings.database_url.startswith("sqlite"):
+        dbapi_connection.create_function("unicode_lower", 1, _unicode_lower, deterministic=True)
+
+
 @event.listens_for(Engine, "before_cursor_execute")
 def _record_query_start(
     _conn: Any,
