@@ -113,7 +113,9 @@ def update_owner(
         "internal_allocation",
     ):
         new_value = getattr(payload, field_name)
-        if new_value is not None and new_value != getattr(obj, field_name):
+        # null leert die Notiz; bei den uebrigen Feldern heisst es "unveraendert".
+        clears_note = field_name == "note" and "note" in payload.model_fields_set
+        if (new_value is not None or clears_note) and new_value != getattr(obj, field_name):
             diff[field_name] = {"from": getattr(obj, field_name), "to": new_value}
             setattr(obj, field_name, new_value)
     if diff:

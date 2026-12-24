@@ -247,7 +247,7 @@ def update_reading(
             "to": to_utc_iso(payload.reading_at),
         }
         reading.reading_at = payload.reading_at
-    if payload.note is not None and payload.note != reading.note:
+    if "note" in payload.model_fields_set and payload.note != reading.note:
         diff["note"] = {"from": reading.note, "to": payload.note}
         reading.note = payload.note
 

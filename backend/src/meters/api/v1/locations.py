@@ -150,7 +150,7 @@ def update_location(
     if payload.name is not None and payload.name != location.name:
         diff["name"] = {"from": location.name, "to": payload.name}
         location.name = payload.name
-    if payload.note is not None and payload.note != location.note:
+    if "note" in payload.model_fields_set and payload.note != location.note:
         diff["note"] = {"from": location.note, "to": payload.note}
         location.note = payload.note
     if payload.clear_coordinates:

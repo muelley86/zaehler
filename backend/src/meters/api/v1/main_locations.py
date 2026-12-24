@@ -125,7 +125,7 @@ def update_main_location(
     if payload.name is not None and payload.name != obj.name:
         diff["name"] = {"from": obj.name, "to": payload.name}
         obj.name = payload.name
-    if payload.note is not None and payload.note != obj.note:
+    if "note" in payload.model_fields_set and payload.note != obj.note:
         diff["note"] = {"from": obj.note, "to": payload.note}
         obj.note = payload.note
     if diff:

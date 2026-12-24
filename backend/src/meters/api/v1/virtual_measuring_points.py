@@ -245,7 +245,7 @@ def update_virtual_mp(
     if payload.name is not None and payload.name != vmp.name:
         diff["name"] = {"from": vmp.name, "to": payload.name}
         vmp.name = payload.name
-    if payload.note is not None and payload.note != vmp.note:
+    if "note" in payload.model_fields_set and payload.note != vmp.note:
         diff["note"] = {"from": vmp.note, "to": payload.note}
         vmp.note = payload.note
     if payload.type is not None and payload.type is not vmp.type:

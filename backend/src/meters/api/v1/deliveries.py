@@ -187,7 +187,7 @@ def update_delivery(
             "to": format(payload.amount, "f"),
         }
         delivery.amount = payload.amount
-    if payload.note is not None and payload.note != delivery.note:
+    if "note" in payload.model_fields_set and payload.note != delivery.note:
         diff["note"] = {"from": delivery.note, "to": payload.note}
         delivery.note = payload.note
     if diff:
