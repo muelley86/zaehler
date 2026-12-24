@@ -35,7 +35,7 @@ from meters.schemas.billing_attachment import (
     BillingAttachmentSection,
     BillingAttachmentSummary,
 )
-from meters.services.billing_run import OHNE_EMPFAENGER
+from meters.services.billing_run import OHNE_EMPFAENGER, kopfdaten
 from meters.services.billing_transfer import UMSATZSTEUER, monatsname
 
 _ABSCHNITT_VON = {p.name: p.abschnitt for p in STANDARD_POSITIONEN}
@@ -123,11 +123,7 @@ def attachment(
         for gruppe in result["gruppen"]
     ]
     kopf = BillingAttachmentHead(
-        circle_code=circle.code,
-        circle_name=circle.name,
-        rechnungsleger=circle.rechnungsleger,
-        abnahmestelle=circle.abnahmestelle,
-        marktlokation=circle.marktlokation,
+        **result.get("kopf", kopfdaten(circle)),  # ab dem Festschreiben eingefroren
         monat=run.monat,
         monatsname=monatsname(run.monat),
         version=run.version,

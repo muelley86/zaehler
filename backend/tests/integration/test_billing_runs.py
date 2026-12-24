@@ -31,7 +31,7 @@ from meters.models import (
     Register,
     User,
 )
-from meters.services.billing_run import finalize_run
+from meters.services.billing_run import assert_entwurf, finalize_run
 
 BASE = "/api/v1/billing-circles"
 
@@ -905,7 +905,7 @@ def test_gleichzeitig_festgeschriebener_lauf_bleibt_unveraendert(
     run = _ok(admin_client.post(f"{BASE}/{cid}/runs", json={"monat": "2026-08"}), 201)
     url = f"{BASE}/{cid}/runs/{run['id']}"
     aktiv = True
-    original = billing_runs.assert_entwurf
+    original = assert_entwurf
 
     def dazwischen(geladen: BillingRun) -> None:
         nonlocal aktiv
@@ -924,3 +924,53 @@ def test_gleichzeitig_festgeschriebener_lauf_bleibt_unveraendert(
     assert danach["status"] == "festgeschrieben"
     assert (danach["result"]["preis_eur"], danach["aufschlag_ct"]) == ("0.25", "0")
     assert _zeile(danach, "Pumpe")["kwh"] == "200"
+
+
+_NEUER_KOPF = {
+    "code": "NORD2",
+    "name": "Umbenannt",
+    "rechnungsleger": "Neue Firma AG",
+    "abnahmestelle": "AID-999",
+    "marktlokation": "99999999999",
+}
+
+
+def _anhang_kopf(client: TestClient, cid: int, run_id: int) -> dict[str, Any]:
+    kopf = _ok(client.get(f"{BASE}/{cid}/runs/{run_id}/anhang"))["head"]
+    return cast(dict[str, Any], kopf)
+
+
+def test_anhang_eines_festgeschriebenen_laufs_behaelt_die_kopfdaten(
+    admin_client: TestClient, admin_user: User, db: Session
+) -> None:
+    cid, _ = _setup(admin_client, db, admin_user)
+    run = _ok(admin_client.post(f"{BASE}/{cid}/runs", json={"monat": "2026-08"}), 201)
+    _ok(admin_client.post(f"{BASE}/{cid}/runs/{run['id']}/finalize"))
+    vorher = _anhang_kopf(admin_client, cid, run["id"])
+    _ok(admin_client.patch(f"{BASE}/{cid}", json=_NEUER_KOPF))
+    assert _anhang_kopf(admin_client, cid, run["id"]) == vorher
+
+
+def test_anhang_vor_dieser_regel_festgeschriebener_laeufe_friert_beim_umbenennen_ein(
+    admin_client: TestClient, admin_user: User, db: Session
+) -> None:
+    """Laeufe ohne gespeicherte Kopfdaten bekommen sie, bevor sich der Kreis aendert."""
+    cid, _ = _setup(admin_client, db, admin_user)
+    run = _ok(admin_client.post(f"{BASE}/{cid}/runs", json={"monat": "2026-08"}), 201)
+    _ok(admin_client.post(f"{BASE}/{cid}/runs/{run['id']}/finalize"))
+    alt = db.get_one(BillingRun, run["id"])
+    alt.result = {k: v for k, v in (alt.result or {}).items() if k != "kopf"}
+    db.commit()
+    vorher = _anhang_kopf(admin_client, cid, run["id"])
+    assert vorher["rechnungsleger"] == "Musterhof GmbH"
+    _ok(admin_client.patch(f"{BASE}/{cid}", json=_NEUER_KOPF))
+    assert _anhang_kopf(admin_client, cid, run["id"]) == vorher
+
+
+def test_anhang_des_entwurfs_folgt_dem_kreis(
+    admin_client: TestClient, admin_user: User, db: Session
+) -> None:
+    cid, _ = _setup(admin_client, db, admin_user)
+    run = _ok(admin_client.post(f"{BASE}/{cid}/runs", json={"monat": "2026-08"}), 201)
+    _ok(admin_client.patch(f"{BASE}/{cid}", json=_NEUER_KOPF))
+    assert _anhang_kopf(admin_client, cid, run["id"])["rechnungsleger"] == "Neue Firma AG"

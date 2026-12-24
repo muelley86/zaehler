@@ -39,6 +39,7 @@ from meters.schemas.billing_import import (
 )
 from meters.services.audit import record
 from meters.services.billing_circle import PositionData, positions_at, validate_position
+from meters.services.billing_run import festgeschriebene_koepfe_einfrieren
 from meters.services.kostenstelle_assignment import create_assignment as create_kst_assignment
 from meters.services.kostenstelle_assignment import kostenstellen_am
 from meters.services.owner_assignment import create_assignment as create_owner_assignment
@@ -125,6 +126,7 @@ class _Importer:
                         f"{text} App „{app}“, Datei „{datei}“ - nicht geändert",
                     )
             if circle.marktlokation is None and data.marktlokation is not None:
+                festgeschriebene_koepfe_einfrieren(self.db, circle)
                 circle.marktlokation = data.marktlokation
                 self._audit(
                     AuditAction.UPDATE,

@@ -653,6 +653,34 @@ def refresh_run(db: Session, circle: BillingCircle, run: BillingRun) -> None:
     berechne_lauf(db, run)
 
 
+def kopfdaten(circle: BillingCircle) -> dict[str, str | None]:
+    """Angaben des Kreises im Kopf des Rechnungsanhangs."""
+    return {
+        "circle_code": circle.code,
+        "circle_name": circle.name,
+        "rechnungsleger": circle.rechnungsleger,
+        "abnahmestelle": circle.abnahmestelle,
+        "marktlokation": circle.marktlokation,
+    }
+
+
+def kopfdaten_einfrieren(run: BillingRun, circle: BillingCircle) -> None:
+    """Haelt den Kopf im Ergebnis fest, damit der Anhang spaeteren Aenderungen am Kreis nicht
+    folgt. Bereits festgehaltene Kopfdaten bleiben unveraendert."""
+    if run.result is not None and "kopf" not in run.result:
+        run.result = {**run.result, "kopf": kopfdaten(circle)}
+
+
+def festgeschriebene_koepfe_einfrieren(db: Session, circle: BillingCircle) -> None:
+    """Vor einer Aenderung am Kreis: aeltere Laeufe ohne eigene Kopfdaten nachziehen."""
+    for run in db.scalars(
+        select(BillingRun).where(
+            BillingRun.circle_id == circle.id, BillingRun.status != BillingRunStatus.ENTWURF
+        )
+    ):
+        kopfdaten_einfrieren(run, circle)
+
+
 def blocking(run: BillingRun) -> list[Befund]:
     return [b for b in run.befunde if b.get("blocking")]
 
@@ -668,6 +696,7 @@ def finalize_run(db: Session, run: BillingRun, user_id: int) -> BillingRun | Non
             title="Billing run has blocking findings",
             detail=f"{len(offen)} blockierende Befunde - Festschreiben nicht moeglich.",
         )
+    kopfdaten_einfrieren(run, db.get_one(BillingCircle, run.circle_id))
     run.status = BillingRunStatus.FESTGESCHRIEBEN
     run.finalized_at = datetime.now(UTC)
     run.finalized_by = user_id

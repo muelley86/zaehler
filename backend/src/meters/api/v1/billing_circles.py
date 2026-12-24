@@ -53,6 +53,7 @@ from meters.services.billing_history import history
 from meters.services.billing_import import run_import
 from meters.services.billing_overview import overview
 from meters.services.billing_readings import readings_for_month
+from meters.services.billing_run import festgeschriebene_koepfe_einfrieren
 
 router = APIRouter(prefix="/billing-circles", tags=["billing"])
 
@@ -254,6 +255,7 @@ def update_circle(
     user: BillingUser,
 ) -> BillingCircleRead:
     circle = _circle(db, circle_id)
+    festgeschriebene_koepfe_einfrieren(db, circle)
     diff: dict[str, object] = {}
     for name in sorted(payload.model_fields_set):
         neu = getattr(payload, name)
