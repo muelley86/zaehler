@@ -80,7 +80,12 @@ def _component_points(
     Komponente — ohne Vorzeichen. ``granularity is None`` = Gesamt-Modus
     (taggenau geclippt)."""
     points = points_for_measuring_point(
-        db, comp.measuring_point_id, granularity=granularity, cache=cache
+        db,
+        comp.measuring_point_id,
+        granularity=granularity,
+        from_date=from_date,
+        to_date=to_date,
+        cache=cache,
     )
     points = [p for p in points if direction_of(p.obis_code) == comp.direction.value]
     if granularity is None:

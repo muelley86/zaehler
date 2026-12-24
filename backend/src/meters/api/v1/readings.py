@@ -515,7 +515,9 @@ def consumption(
 ) -> list[ConsumptionPoint]:
     assert_can_access_mp(db, user, mp_id)
     # Quellenwahl (Monatstabelle vs. on-the-fly) zentral in consumption_source.
-    points = points_for_measuring_point(db, mp_id, granularity=granularity)
+    points = points_for_measuring_point(
+        db, mp_id, granularity=granularity, from_date=from_at, to_date=to_at
+    )
     points = aggregate_consumption(
         points, granularity=granularity, from_date=from_at, to_date=to_at
     )
