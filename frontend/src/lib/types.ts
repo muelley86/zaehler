@@ -897,6 +897,8 @@ export interface DashboardTotal {
   direction: FlowDirection;
   current: string | null; // Decimal-String; null = kein Intervall deckt den Zeitraum
   previous: string | null;
+  /** `previous` umfasst nur so viele Tage, wie aktuell abgelesen sind. Fehlt in älteren Cache-Antworten. */
+  previous_shortened?: boolean;
 }
 
 // Gebündelter Dashboard-Endpoint: Stammdaten + Verbrauch + Summen je Messstelle
