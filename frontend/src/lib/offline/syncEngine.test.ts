@@ -287,6 +287,32 @@ describe('syncEngine.runSync', () => {
     ]);
   });
 
+  it('ein Erfolg setzt die Zählung der Serverfehler zurück', async () => {
+    let postKlappt = false;
+    server.use(
+      http.post('/api/v1/readings', () =>
+        postKlappt
+          ? HttpResponse.json({ id: 500 }, { status: 201 })
+          : HttpResponse.json({ title: 'Serverfehler', status: 500 }, { status: 500 }),
+      ),
+      http.post('/api/v1/readings/:id/photos', () =>
+        HttpResponse.json({ title: 'Serverfehler', status: 500 }, { status: 500 }),
+      ),
+    );
+    await enqueueGroup({
+      userId: 1,
+      readings: [READING],
+      photos: [{ blob: new Blob(['x']), gpsLat: null, gpsLon: null }],
+    });
+    for (let i = 1; i < MAX_SERVER_ERRORS; i += 1) await runSync(1);
+
+    postKlappt = true;
+    await runSync(1);
+
+    // Erster Fehler beim Foto, nicht der fünfte in Folge.
+    expect((await listItems(1))[0]).toMatchObject({ status: 'photos_pending', serverErrors: 1 });
+  });
+
   it('vorübergehender Serverfehler beim Foto → Foto bleibt eingeplant', async () => {
     server.use(
       http.post('/api/v1/readings', () => HttpResponse.json({ id: 500 }, { status: 201 })),

@@ -238,6 +238,7 @@ export async function acknowledgeConflict(id: string): Promise<void> {
     acknowledgeWarnings: true,
     problem: null,
     lastError: null,
+    serverErrors: 0,
   });
 }
 

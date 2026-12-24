@@ -138,6 +138,7 @@ async function postReading(item: OutboxReading): Promise<StepOutcome & { serverI
 async function uploadPhotos(item: OutboxReading, serverId: number): Promise<StepOutcome> {
   const photos = await getGroupPhotos(item.groupId);
   const uploaded = new Set(item.uploadedPhotoIds);
+  let current = item;
   for (const photo of photos) {
     if (uploaded.has(photo.id)) continue;
     const fd = new FormData();
@@ -156,7 +157,7 @@ async function uploadPhotos(item: OutboxReading, serverId: number): Promise<Step
         if (err.status === 401) {
           return { stop: 'auth', synced: false, conflict: false };
         }
-        if (isServerError(err) && (await noteServerError(item, err))) {
+        if (isServerError(err) && (await noteServerError(current, err))) {
           return { stop: 'offline', synced: false, conflict: false };
         }
         // 413/415/409 etc. — Blob bleibt erhalten, Nutzer entscheidet.
@@ -166,7 +167,8 @@ async function uploadPhotos(item: OutboxReading, serverId: number): Promise<Step
       throw err;
     }
     uploaded.add(photo.id);
-    await updateItem(item.id, { uploadedPhotoIds: [...uploaded] });
+    await updateItem(item.id, { uploadedPhotoIds: [...uploaded], serverErrors: 0 });
+    current = { ...current, serverErrors: 0 };
   }
   await completeItem(item.id);
   return { synced: true, conflict: false };
@@ -207,11 +209,14 @@ async function runSyncLocked(userId: number): Promise<SyncResult> {
           serverId,
           problem: null,
           lastError: null,
+          serverErrors: 0,
         });
       }
       if (serverId === null) continue;
 
-      const photoOutcome = await uploadPhotos(item, serverId);
+      // Ein Eintrag im Status „pending“ hat eben erfolgreich gesendet: Zählung beginnt neu.
+      const forPhotos = item.status === 'pending' ? { ...item, serverErrors: 0 } : item;
+      const photoOutcome = await uploadPhotos(forPhotos, serverId);
       if (photoOutcome.stop) {
         setPhase(photoOutcome.stop === 'auth' ? 'auth_required' : 'offline');
         return { synced, conflicts, stopped: photoOutcome.stop };
