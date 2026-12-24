@@ -96,6 +96,32 @@ def assert_entwurf(run: BillingRun) -> None:
         )
 
 
+def sperre_entwurf(db: Session, run: BillingRun) -> None:
+    """Vor jeder Aenderung am Entwurf: Schreibsperre holen und den aktuellen Stand laden.
+
+    Das bedingte UPDATE wartet auf eine parallel laufende Aenderung. Wurde der Lauf inzwischen
+    festgeschrieben oder geloescht, trifft es keine Zeile (409); sonst haelt es die Sperre bis zum
+    Commit, und die Aenderung setzt auf den frisch geladenen Werten auf.
+    """
+    assert_entwurf(run)
+    getroffen = cast(
+        "CursorResult[Any]",
+        db.execute(
+            update(BillingRun)
+            .where(BillingRun.id == run.id, BillingRun.status == BillingRunStatus.ENTWURF)
+            .values(status=BillingRunStatus.ENTWURF)
+            .execution_options(synchronize_session=False)
+        ),
+    ).rowcount
+    if getroffen != 1:
+        raise ProblemError(
+            status_code=409,
+            title="Billing run is final",
+            detail="Der Lauf wurde soeben festgeschrieben oder geloescht - bitte neu laden.",
+        )
+    db.expire(run)  # samt Zeilen (cascade refresh-expire)
+
+
 def invoice_for_month(db: Session, circle: BillingCircle, monat: str) -> BillingInvoice:
     invoice = db.scalar(
         select(BillingInvoice).where(
@@ -610,7 +636,7 @@ def create_run(
 
 def refresh_run(db: Session, circle: BillingCircle, run: BillingRun) -> None:
     """Neuaufbau aus der App; manuelle Werte bleiben je Position erhalten."""
-    assert_entwurf(run)
+    sperre_entwurf(db, run)
     manuell = {z.position_id: z for z in run.lines if z.position_id is not None and _manuell(z)}
     zeilen, befunde = snapshot(db, circle, run.monat)
     for z in zeilen:
@@ -633,7 +659,7 @@ def blocking(run: BillingRun) -> list[Befund]:
 
 def finalize_run(db: Session, run: BillingRun, user_id: int) -> BillingRun | None:
     """Schreibt den Lauf fest; liefert die dadurch ersetzte Version (falls vorhanden)."""
-    assert_entwurf(run)
+    sperre_entwurf(db, run)
     berechne_lauf(db, run)  # Vormonats-Befunde auf den aktuellen Stand bringen
     offen = blocking(run)
     if offen or run.result is None:
@@ -642,28 +668,9 @@ def finalize_run(db: Session, run: BillingRun, user_id: int) -> BillingRun | Non
             title="Billing run has blocking findings",
             detail=f"{len(offen)} blockierende Befunde - Festschreiben nicht moeglich.",
         )
-    db.flush()
-    # Bedingtes UPDATE statt Attribut setzen: ein paralleles Festschreiben desselben Laufs wartet
-    # auf die Schreibsperre und trifft danach keine Zeile mehr (409) - kein doppelter Audit-Eintrag.
-    getroffen = cast(
-        "CursorResult[Any]",
-        db.execute(
-            update(BillingRun)
-            .where(BillingRun.id == run.id, BillingRun.status == BillingRunStatus.ENTWURF)
-            .values(
-                status=BillingRunStatus.FESTGESCHRIEBEN,
-                finalized_at=datetime.now(UTC),
-                finalized_by=user_id,
-            )
-            .execution_options(synchronize_session=False)
-        ),
-    ).rowcount
-    if getroffen != 1:
-        raise ProblemError(
-            status_code=409,
-            title="Billing run is final",
-            detail="Der Lauf wurde soeben bereits festgeschrieben.",
-        )
+    run.status = BillingRunStatus.FESTGESCHRIEBEN
+    run.finalized_at = datetime.now(UTC)
+    run.finalized_by = user_id
     alt = db.scalar(
         select(BillingRun).where(
             BillingRun.circle_id == run.circle_id,
@@ -674,5 +681,6 @@ def finalize_run(db: Session, run: BillingRun, user_id: int) -> BillingRun | Non
     )
     if alt is not None:
         alt.status = BillingRunStatus.ERSETZT
+    db.flush()
     db.refresh(run)
     return alt

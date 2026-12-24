@@ -53,6 +53,7 @@ from meters.services.billing_run import (
     ergebnis_summen,
     finalize_run,
     refresh_run,
+    sperre_entwurf,
 )
 from meters.services.billing_transfer import (
     mark_transferred,
@@ -215,7 +216,7 @@ def update_run(
     user: BillingUser,
 ) -> BillingRunRead:
     run = _run(db, circle_id, run_id)
-    assert_entwurf(run)
+    sperre_entwurf(db, run)
     diff: dict[str, Any] = {}
     for name in sorted(payload.model_fields_set):
         neu = getattr(payload, name)
@@ -244,7 +245,7 @@ def update_line(
     user: BillingUser,
 ) -> BillingRunRead:
     run = _run(db, circle_id, run_id)
-    assert_entwurf(run)
+    sperre_entwurf(db, run)
     line = db.get(BillingRunLine, line_id)
     if line is None or line.run_id != run.id:
         raise ProblemError(status_code=404, title="Billing run line not found")
@@ -314,7 +315,7 @@ def finalize(
 @router.delete("/{circle_id}/runs/{run_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_run(circle_id: int, run_id: int, request: Request, db: DbDep, user: BillingUser) -> None:
     run = _run(db, circle_id, run_id)
-    assert_entwurf(run)
+    sperre_entwurf(db, run)
     _audit(db, request, user, run, AuditAction.DELETE, {})
     db.delete(run)
     _commit(db)
@@ -458,6 +459,8 @@ def excel_import_upload(
     run = _run(db, circle_id, run_id)
     assert_entwurf(run)
     daten = read_limited(file, MAX_JSON_BYTES)
+    if uebernehmen:
+        sperre_entwurf(db, run)
     felder = (*_MANUELL, "manual_note")
     vorher = {z.id: {f: getattr(z, f) for f in felder} for z in run.lines}
     bericht = excel_import(

@@ -9,6 +9,7 @@ Stall (Faktor 10) 100 -> 150 = 500 kWh, Pumpe 0 -> 200 = 200 kWh, Generator (int
 from __future__ import annotations
 
 import calendar
+import json
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, cast
@@ -18,7 +19,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from meters.api.v1 import billing_runs
 from meters.core.problem import ProblemError
+from meters.db import SessionLocal
 from meters.models import (
     BillingInvoice,
     BillingInvoicePosition,
@@ -865,3 +868,59 @@ def test_nachfolger_derselben_messstelle_braucht_keinen_hinweis(
     )
     run = _ok(admin_client.post(f"{BASE}/{cid}/runs", json={"monat": "2026-08"}), 201)
     assert "position_endet_im_monat" not in [code for _, code, _ in _codes(run)]
+
+
+def _pumpe_aendern(client: TestClient, url: str, run: dict[str, Any]) -> Any:
+    line = _zeile(run, "Pumpe")["id"]
+    body = {"manual_stand_neu": "900", "manual_note": "zu spaet"}
+    return client.patch(f"{url}/lines/{line}", json=body)
+
+
+def _excel_uebernehmen(client: TestClient, url: str, run: dict[str, Any]) -> Any:
+    daten = client.get(f"{url}/monats-json").json()
+    daten["verbraucher"]["Pumpe"]["stand_neu"] = 900
+    datei = {"file": ("x.json", json.dumps(daten).encode(), "application/json")}
+    return client.post(f"{url}/excel-import?uebernehmen=true", files=datei)
+
+
+@pytest.mark.parametrize(
+    "aendern",
+    [
+        pytest.param(_pumpe_aendern, id="zeile"),
+        pytest.param(lambda c, url, _: c.patch(url, json={"aufschlag_ct": "5"}), id="parameter"),
+        pytest.param(lambda c, url, _: c.post(f"{url}/refresh"), id="aktualisieren"),
+        pytest.param(lambda c, url, _: c.delete(url), id="loeschen"),
+        pytest.param(_excel_uebernehmen, id="excel"),
+    ],
+)
+def test_gleichzeitig_festgeschriebener_lauf_bleibt_unveraendert(
+    admin_client: TestClient,
+    admin_user: User,
+    db: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    aendern: Any,
+) -> None:
+    """Der Lauf wird festgeschrieben, nachdem die zweite Anfrage ihn als Entwurf geladen hat."""
+    cid, _ = _setup(admin_client, db, admin_user)
+    run = _ok(admin_client.post(f"{BASE}/{cid}/runs", json={"monat": "2026-08"}), 201)
+    url = f"{BASE}/{cid}/runs/{run['id']}"
+    aktiv = True
+    original = billing_runs.assert_entwurf
+
+    def dazwischen(geladen: BillingRun) -> None:
+        nonlocal aktiv
+        original(geladen)
+        if aktiv:
+            aktiv = False
+            with SessionLocal() as andere:
+                finalize_run(andere, andere.get_one(BillingRun, run["id"]), admin_user.id)
+                andere.commit()
+
+    monkeypatch.setattr(billing_runs, "assert_entwurf", dazwischen)
+    monkeypatch.setattr("meters.services.billing_run.assert_entwurf", dazwischen)
+
+    assert aendern(admin_client, url, run).status_code == 409
+    danach = _ok(admin_client.get(url))
+    assert danach["status"] == "festgeschrieben"
+    assert (danach["result"]["preis_eur"], danach["aufschlag_ct"]) == ("0.25", "0")
+    assert _zeile(danach, "Pumpe")["kwh"] == "200"
