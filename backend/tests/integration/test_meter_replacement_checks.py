@@ -87,3 +87,39 @@ def test_ausbau_vor_einbau_wird_auch_mit_bestaetigung_abgelehnt(admin_client: Te
     assert resp.status_code == 400, resp.text
     assert "acknowledge_field" not in resp.json()
     assert _aktive_seriennummer(admin_client, mp) == "ALT"
+
+
+def test_tausch_uebernimmt_nur_aktive_register_samt_maximalwert(admin_client: TestClient) -> None:
+    resp = admin_client.post(
+        f"{B}/measuring-points",
+        json={
+            "name": "Heizung",
+            "type": "heating",
+            "heating_source": "oil",
+            "serial_number": "ALT",
+            "installed_at": "2024-01-01",
+            "registers": [
+                {"label": "Tank", "unit": "L", "accepts_deliveries": True},
+                {"label": "Stillgelegt", "unit": "kWh"},
+                {"label": "Stunden", "unit": "h", "max_value": "9999"},
+            ],
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    mp = resp.json()
+    stillgelegt = mp["physical_meters"][0]["registers"][1]["id"]
+    aus = admin_client.patch(f"{B}/registers/{stillgelegt}", json={"is_active": False})
+    assert aus.status_code == 200, aus.text
+
+    resp = _tausch(
+        admin_client,
+        mp,
+        final_readings={"heat.0": "500", "heat.2": "10"},
+        initial_readings={"heat.0": "500", "heat.2": "0"},
+    )
+    assert resp.status_code == 200, resp.text
+    neu = next(m for m in resp.json()["physical_meters"] if m["serial_number"] == "NEU")
+    assert [(r["label"], r["max_value"]) for r in neu["registers"]] == [
+        ("Tank", "99999.9"),
+        ("Stunden", "9999"),
+    ]

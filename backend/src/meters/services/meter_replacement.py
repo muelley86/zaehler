@@ -245,6 +245,7 @@ def replace_meter(
     if not acknowledge_warnings:
         _check_final_readings(db, meter=active_meter, finals=finals, removed_at=removed_at)
 
+    taken_over = [r for r in active_meter.registers if r.is_active]
     for register in active_meter.registers:
         if register.obis_code in finals and register.is_active:
             db.add(
@@ -259,7 +260,7 @@ def replace_meter(
         register.is_active = False
     active_meter.removed_at = removed_at
 
-    # Heating: die User-konfigurierte Register-Liste wandert 1:1 vom alten
+    # Heating: die aktiven, User-konfigurierten Register wandern vom alten
     # Meter zum neuen mit (Strom/Wasser nehmen weiter die OBIS-Defaults).
     inherited_defs: list[RegisterDef] | None = None
     if measuring_point.type is MeterType.HEATING:
@@ -270,7 +271,7 @@ def replace_meter(
                 unit=r.unit,
                 accepts_deliveries=r.accepts_deliveries,
             )
-            for r in active_meter.registers
+            for r in taken_over
         ]
     new_meter = install_first_meter(
         db,
@@ -287,6 +288,9 @@ def replace_meter(
             else cast("int | None", new_transformer_factor)
         ),
     )
+    max_values = {r.obis_code: r.max_value for r in taken_over}
+    for register in new_meter.registers:
+        register.max_value = max_values.get(register.obis_code, register.max_value)
 
     record(
         db,
