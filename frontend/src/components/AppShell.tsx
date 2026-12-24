@@ -27,16 +27,16 @@ import {
   Search,
   Settings,
 } from 'lucide-react';
-import { NavLink, useLocation, useNavigate } from 'react-router';
+import { NavLink, useLocation } from 'react-router';
 
 import { GlobalSearchSheet } from '@/features/_shell/GlobalSearchSheet';
 import { sectionsFor } from '@/features/admin/adminNav';
 import { useAuth } from '@/features/auth/auth-context';
+import { useLogoutFlow } from '@/features/auth/useLogoutFlow';
 import { canRecord } from '@/lib/permissions';
 import { useOnlineStatus } from '@/features/offline/offline-context';
 import { pendingAgeLevel, pendingBadgeClass } from '@/lib/offline/pendingAge';
 import { ROLE_LABELS } from '@/lib/roleLabels';
-import { countOpen } from '@/lib/offline/outbox';
 import { GlobalDateRange } from './GlobalDateRange';
 import { OfflineBanner } from './OfflineBanner';
 import { cx } from './ui/cx';
@@ -111,11 +111,10 @@ function Avatar({ name, role }: { name: string; role: string }) {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { me, logout } = useAuth();
+  const { me } = useAuth();
   const { isOnline, pendingCount, oldestPendingAt } = useOnlineStatus();
   // Badge färbt sich, wenn Einträge zu lange liegen (iOS-Eviction-Risiko).
   const pendingBadge = pendingBadgeClass(pendingAgeLevel(oldestPendingAt));
-  const navigate = useNavigate();
   const { pathname } = useLocation();
   const isAdmin = me?.role === 'admin';
   // Nicht-Admins mit dem Merkmal „Abrechnung“: direkter Einstieg ins Abrechnungsmodul.
@@ -126,20 +125,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const showMobileDateBar = DATE_ROUTES.includes(pathname);
 
-  async function handleLogout() {
-    // Nicht synchronisierte Erfassungen würden beim Logout-Purge verworfen.
-    const open = me ? await countOpen(me.id).catch(() => 0) : 0;
-    if (
-      open > 0 &&
-      !window.confirm(
-        `${open === 1 ? 'Eine nicht synchronisierte Erfassung' : `${open} nicht synchronisierte Erfassungen`} — trotzdem abmelden und verwerfen?`,
-      )
-    ) {
-      return;
-    }
-    await logout();
-    void navigate('/login', { replace: true });
-  }
+  const handleLogout = useLogoutFlow();
 
   const sidebarLink = ({ isActive }: { isActive: boolean }) =>
     cx(

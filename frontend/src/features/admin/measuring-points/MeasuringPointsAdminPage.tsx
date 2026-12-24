@@ -30,7 +30,7 @@ import {
 } from '@/components/ui';
 import type { DropdownOption } from '@/components/ui';
 import { LocationSelectField } from '@/features/admin/locations/LocationSelectField';
-import { ApiError, api } from '@/lib/api';
+import { ApiError, api, errorMessage } from '@/lib/api';
 import { parseDe } from '@/lib/format';
 import { HEATING_SOURCE_LABELS, TYPE_LABELS, describeMeterType } from '@/lib/meterLabels';
 import { useFilterPrefs } from '@/features/prefs/filter-prefs-context';
@@ -212,7 +212,7 @@ export function MeasuringPointsAdminPage() {
         setMieters(mits);
       })
       .catch((err: unknown) => {
-        if (err instanceof ApiError) setError(err.problem.detail ?? err.problem.title);
+        setError(errorMessage(err, 'Daten konnten nicht geladen werden.'));
       });
   }, [tick]);
 

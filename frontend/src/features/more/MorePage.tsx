@@ -9,15 +9,14 @@ import {
   Sun,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router';
 
 import { sectionsFor } from '@/features/admin/adminNav';
 import { useAuth } from '@/features/auth/auth-context';
+import { useLogoutFlow } from '@/features/auth/useLogoutFlow';
 import { TwoFactorSection } from '@/features/auth/TwoFactorSection';
 import { IosInstallHintCard } from '@/features/offline/IosInstallHintCard';
 import { useOnlineStatus } from '@/features/offline/offline-context';
 import { useFilterPrefs } from '@/features/prefs/filter-prefs-context';
-import { countOpen } from '@/lib/offline/outbox';
 import { pendingAgeLevel, pendingBadgeClass } from '@/lib/offline/pendingAge';
 import { ROLE_LABELS } from '@/lib/roleLabels';
 import { Card, LargeTitle, Row, RowGroup, Section, Switch } from '@/components/ui';
@@ -53,46 +52,17 @@ function applyTheme(choice: ThemeChoice) {
 }
 
 export function MorePage() {
-  const { me, logout } = useAuth();
-  const { isOnline, pendingCount, oldestPendingAt } = useOnlineStatus();
+  const { me } = useAuth();
+  const { pendingCount, oldestPendingAt } = useOnlineStatus();
   const pendingLevel = pendingAgeLevel(oldestPendingAt);
   const { rememberFilters, setRememberFilters } = useFilterPrefs();
-  const navigate = useNavigate();
   const isAdmin = me?.role === 'admin';
   const billingSections = isAdmin ? [] : sectionsFor(me);
 
   const [themeChoice, setThemeChoice] = useState<ThemeChoice>(() => getStoredTheme());
   useEffect(() => applyTheme(themeChoice), [themeChoice]);
 
-  async function handleLogout() {
-    if (!isOnline) {
-      // Offline kann die Server-Session nicht invalidiert werden — und ein
-      // rein lokaler Logout würde den Offline-Zugriff sinnlos zerstören.
-      window.alert('Abmelden ist offline nicht möglich.');
-      return;
-    }
-    // Nicht synchronisierte Erfassungen würden beim Logout-Purge verworfen.
-    const open = me ? await countOpen(me.id).catch(() => 0) : 0;
-    if (
-      open > 0 &&
-      !window.confirm(
-        `${open === 1 ? 'Eine nicht synchronisierte Erfassung' : `${open} nicht synchronisierte Erfassungen`} — trotzdem abmelden und verwerfen?`,
-      )
-    ) {
-      return;
-    }
-    try {
-      await logout();
-    } catch {
-      // Server nicht erreichbar, obwohl der Browser "online" meldet (z. B.
-      // Heimnetz-Server unterwegs): Session ist nicht widerrufen.
-      window.alert(
-        'Abmelden fehlgeschlagen — Server nicht erreichbar. Bitte später erneut versuchen.',
-      );
-      return;
-    }
-    void navigate('/login', { replace: true });
-  }
+  const handleLogout = useLogoutFlow();
 
   const initial = (me?.username[0] ?? '?').toUpperCase();
 

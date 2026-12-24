@@ -23,7 +23,7 @@ import { Pencil, Trash2 } from 'lucide-react';
 
 import { Button, Section, Sheet, SingleSelectDropdown, TextField } from '@/components/ui';
 import { MieterCreateForm } from '@/features/admin/mieters/MieterFormFields';
-import { ApiError, api } from '@/lib/api';
+import { ApiError, api, errorMessage } from '@/lib/api';
 import { formatDateDe } from '@/lib/format';
 import type {
   MeasuringPointRead,
@@ -411,7 +411,7 @@ export function AssignmentHistoryCard<TAssignment, TMaster>({
       );
       refresh();
     } catch (err) {
-      if (err instanceof ApiError) window.alert(err.problem.detail ?? err.problem.title);
+      window.alert(errorMessage(err, 'Löschen fehlgeschlagen.'));
     }
   }
 

@@ -26,7 +26,7 @@ import {
   Switch,
 } from '@/components/ui';
 import { PageGlows } from '@/components/PageGlows';
-import { ApiError, api } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 import { csvField } from '@/lib/csv';
 import { TYPE_LABELS } from '@/lib/meterLabels';
 import { useIsDesktop } from '@/lib/useMediaQuery';
@@ -265,7 +265,7 @@ export function ReportsPage() {
       .get<MeasuringPointRead[]>('/measuring-points')
       .then(setPoints)
       .catch((err: unknown) => {
-        if (err instanceof ApiError) setError(err.problem.detail ?? err.problem.title);
+        setError(errorMessage(err, 'Daten konnten nicht geladen werden.'));
       });
     api
       .get<VirtualMeasuringPointRead[]>('/virtual-measuring-points')
@@ -482,9 +482,12 @@ export function ReportsPage() {
           virtual_measuring_point_ids: [...virtualPointFilter],
         },
       })
-      .then(() => loadConfigs())
+      .then(() => {
+        setError(null);
+        loadConfigs();
+      })
       .catch((err: unknown) => {
-        if (err instanceof ApiError) setError(err.problem.detail ?? err.problem.title);
+        setError(errorMessage(err, 'Auswertung konnte nicht gespeichert werden.'));
       });
   }, [
     dimension,
@@ -507,9 +510,12 @@ export function ReportsPage() {
       if (!window.confirm(`Auswertung „${c.name}" löschen?`)) return;
       api
         .delete<void>(`/report-configs/${c.id}`)
-        .then(() => loadConfigs())
+        .then(() => {
+          setError(null);
+          loadConfigs();
+        })
         .catch((err: unknown) => {
-          if (err instanceof ApiError) setError(err.problem.detail ?? err.problem.title);
+          setError(errorMessage(err, 'Löschen fehlgeschlagen.'));
         });
     },
     [loadConfigs],

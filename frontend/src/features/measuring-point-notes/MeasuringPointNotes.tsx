@@ -19,7 +19,7 @@ import { Button, Card } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { useAuth } from '@/features/auth/auth-context';
 import { canRecord } from '@/lib/permissions';
-import { ApiError, api } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 import { formatDateTimeDe } from '@/lib/format';
 import type { MeasuringPointNoteRead } from '@/lib/types';
 
@@ -28,10 +28,6 @@ export const NOTE_MAX_LENGTH = 500;
 interface MeasuringPointNotesProps {
   mpId: number;
   variant: 'card' | 'compact';
-}
-
-function errorMessage(err: unknown, fallback: string): string {
-  return err instanceof ApiError ? (err.problem.detail ?? err.problem.title) : fallback;
 }
 
 export function MeasuringPointNotes({ mpId, variant }: MeasuringPointNotesProps) {

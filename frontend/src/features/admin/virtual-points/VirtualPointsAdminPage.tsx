@@ -24,7 +24,7 @@ import {
   Sheet,
   TextField,
 } from '@/components/ui';
-import { ApiError, api } from '@/lib/api';
+import { ApiError, api, errorMessage } from '@/lib/api';
 import { TYPE_LABELS } from '@/lib/meterLabels';
 import type {
   FlowDirection,
@@ -47,7 +47,7 @@ export function VirtualPointsAdminPage() {
       .get<VirtualMeasuringPointRead[]>('/virtual-measuring-points')
       .then(setVmps)
       .catch((err: unknown) => {
-        if (err instanceof ApiError) setError(err.problem.detail ?? err.problem.title);
+        setError(errorMessage(err, 'Daten konnten nicht geladen werden.'));
       });
     api
       .get<MeasuringPointRead[]>('/measuring-points')
@@ -141,7 +141,7 @@ function VmpCard({
       await api.delete(`/virtual-measuring-points/${vmp.id}`);
       onChanged();
     } catch (err) {
-      if (err instanceof ApiError) setError(err.problem.detail ?? err.problem.title);
+      setError(errorMessage(err, 'Löschen fehlgeschlagen.'));
     } finally {
       setBusy(false);
     }

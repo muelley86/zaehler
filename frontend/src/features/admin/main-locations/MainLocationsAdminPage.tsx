@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { Building2 } from 'lucide-react';
 
 import { Button, EmptyState, LargeTitle, Section, Sheet, TextField } from '@/components/ui';
-import { ApiError, api } from '@/lib/api';
+import { ApiError, api, errorMessage } from '@/lib/api';
 import type { LocationRead, MainLocationRead } from '@/lib/types';
 
 import { MasterDataList } from '../_shared/MasterDataList';
@@ -20,7 +20,7 @@ export function MainLocationsAdminPage() {
       .get<MainLocationRead[]>('/main-locations')
       .then(setItems)
       .catch((err: unknown) => {
-        if (err instanceof ApiError) setError(err.problem.detail ?? err.problem.title);
+        setError(errorMessage(err, 'Daten konnten nicht geladen werden.'));
       });
     api
       .get<LocationRead[]>('/locations')

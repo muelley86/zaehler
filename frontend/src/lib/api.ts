@@ -45,6 +45,16 @@ export class NetworkError extends Error {
   }
 }
 
+/**
+ * Fehlertext für die Oberfläche: Klartext des Servers, sonst `fallback` (ganzer
+ * Satz) — bei Netzfehlern ergänzt um den Grund.
+ */
+export function errorMessage(err: unknown, fallback: string): string {
+  if (err instanceof ApiError) return err.problem.detail ?? err.problem.title;
+  if (err instanceof NetworkError) return `${fallback} Server nicht erreichbar.`;
+  return fallback;
+}
+
 function isAbortError(err: unknown): boolean {
   return err instanceof DOMException && (err.name === 'AbortError' || err.name === 'TimeoutError');
 }

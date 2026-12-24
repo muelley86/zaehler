@@ -232,6 +232,64 @@ describe('ReadingsListPage — Mehrfach-Löschen', () => {
   });
 });
 
+describe('ReadingsListPage — Fehler beim Laden und Löschen', () => {
+  let alertSpy: MockInstance<typeof window.alert>;
+
+  beforeEach(() => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('Netzfehler beim Laden: Meldung statt „Keine Treffer.", danach erneut ladbar', async () => {
+    _mockEndpoints([_reading(501, '120', '2025-05-01T12:00:00')]);
+    server.use(http.get('/api/v1/entries', () => HttpResponse.error(), { once: true }));
+    const user = userEvent.setup();
+    renderWithRouter(<ReadingsListPage />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/nicht erreichbar/);
+    expect(screen.queryByText('Keine Treffer.')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Erneut laden' }));
+    expect(await screen.findByText('Strom Hauptzähler')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('Fehler beim Nachladen lässt die geladenen Einträge stehen', async () => {
+    _mockEndpoints(
+      Array.from({ length: 60 }, (_, i) =>
+        _reading(1000 + i, '1', `2025-01-${String((i % 28) + 1).padStart(2, '0')}T12:00:00`),
+      ),
+    );
+    const user = userEvent.setup();
+    renderWithRouter(<ReadingsListPage />);
+    const more = await screen.findByRole('button', { name: 'Weitere 50 anzeigen' });
+    server.use(http.get('/api/v1/entries', () => HttpResponse.error()));
+
+    await user.click(more);
+
+    await waitFor(() =>
+      expect(alertSpy).toHaveBeenCalledWith(expect.stringContaining('nicht erreichbar')),
+    );
+    expect(screen.getByText(/50 von 60 angezeigt/)).toBeInTheDocument();
+  });
+
+  it('Netzfehler beim Löschen wird gemeldet', async () => {
+    _mockEndpoints([_reading(501, '120', '2025-05-01T12:00:00')]);
+    server.use(http.delete('/api/v1/readings/:id', () => HttpResponse.error()));
+    const user = userEvent.setup();
+    renderWithRouter(<ReadingsListPage />);
+
+    await user.click(await screen.findByRole('button', { name: 'Löschen' }));
+
+    await waitFor(() =>
+      expect(alertSpy).toHaveBeenCalledWith(expect.stringContaining('nicht erreichbar')),
+    );
+  });
+});
+
 describe('ReadingsListPage — Rolle reader', () => {
   beforeEach(() => {
     authState.role = 'reader';

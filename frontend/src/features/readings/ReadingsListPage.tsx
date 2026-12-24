@@ -29,7 +29,7 @@ import type { DropdownOption } from '@/components/ui';
 import { PageGlows } from '@/components/PageGlows';
 import { StaleDataHint } from '@/components/StaleDataHint';
 import { PendingEntriesSection } from '@/features/offline/PendingEntriesSection';
-import { ApiError, api, isPlausibilityWarning } from '@/lib/api';
+import { ApiError, api, isPlausibilityWarning, errorMessage } from '@/lib/api';
 import { csvField } from '@/lib/csv';
 import {
   formatDateDe,
@@ -169,11 +169,13 @@ export function ReadingsListPage() {
   // Serverseitig paginierte, gefilterte Einträge (Readings + Lieferungen gemischt).
   const [entries, setEntries] = useState<EntryRead[]>([]);
   const [total, setTotal] = useState(0);
-  const [error, setError] = useState<string | null>(null);
+  const [pointsError, setPointsError] = useState<string | null>(null);
+  const [entriesError, setEntriesError] = useState<string | null>(null);
   // Zeitpunkt der (ggf. aus dem SW-Cache stammenden) Listen-Antwort —
   // offline als "Stand von <Datum>" angezeigt.
   const [servedAt, setServedAt] = useState<Date | null>(null);
   const [tick, setTick] = useState(0);
+  const [pointsTick, setPointsTick] = useState(0);
   // Generationszähler: jede Filter-/Refresh-Neuladung erhöht ihn; späte
   // „Weitere/Alle"-Antworten einer alten Generation werden verworfen.
   const genRef = useRef(0);
@@ -274,11 +276,14 @@ export function ReadingsListPage() {
   useEffect(() => {
     api
       .get<MeasuringPointRead[]>('/measuring-points')
-      .then(setPoints)
+      .then((loaded) => {
+        setPoints(loaded);
+        setPointsError(null);
+      })
       .catch((err: unknown) => {
-        if (err instanceof ApiError) setError(err.problem.detail ?? err.problem.title);
+        setPointsError(errorMessage(err, 'Daten konnten nicht geladen werden.'));
       });
-  }, []);
+  }, [pointsTick]);
 
   // Baut die /entries-Query aus allen Filtern. Ändert sich die Referenz (= ein
   // Filter hat sich geändert), lädt der Effekt unten Seite 0 neu.
@@ -316,16 +321,23 @@ export function ReadingsListPage() {
         setEntries(page.items);
         setTotal(page.total);
         setServedAt(responseServedAt);
+        setEntriesError(null);
       })
       .catch((err: unknown) => {
         if (err instanceof DOMException && err.name === 'AbortError') return;
-        if (err instanceof ApiError) setError(err.problem.detail ?? err.problem.title);
+        if (gen !== genRef.current) return;
+        setEntriesError(errorMessage(err, 'Daten konnten nicht geladen werden.'));
       });
     return () => controller.abort();
   }, [buildEntriesQuery, tick]);
 
   // Stabile Referenz für memoizierte Item-Komponenten.
   const refresh = useCallback(() => setTick((t) => t + 1), []);
+
+  function reloadAll() {
+    setPointsTick((t) => t + 1);
+    refresh();
+  }
 
   const registerIndex = useMemo<Map<number, RegisterIndex>>(() => {
     const index = new Map<number, RegisterIndex>();
@@ -414,7 +426,7 @@ export function ReadingsListPage() {
         );
       }
     } catch (err) {
-      if (err instanceof ApiError) window.alert(err.problem.detail ?? err.problem.title);
+      window.alert(errorMessage(err, 'Löschen fehlgeschlagen.'));
     } finally {
       setDeleting(false);
     }
@@ -442,7 +454,7 @@ export function ReadingsListPage() {
       setEntries((prev) => [...prev, ...page.items]);
       setTotal(page.total);
     } catch (err) {
-      if (err instanceof ApiError) setError(err.problem.detail ?? err.problem.title);
+      window.alert(errorMessage(err, 'Weitere Einträge konnten nicht geladen werden.'));
     }
   }
 
@@ -464,7 +476,7 @@ export function ReadingsListPage() {
       setEntries(page.items);
       setTotal(page.total);
     } catch (err) {
-      if (err instanceof ApiError) setError(err.problem.detail ?? err.problem.title);
+      window.alert(errorMessage(err, 'Weitere Einträge konnten nicht geladen werden.'));
     }
   }
 
@@ -494,7 +506,7 @@ export function ReadingsListPage() {
       );
       csvItems = entriesToItems(page.items, registerIndex);
     } catch (err) {
-      if (err instanceof ApiError) window.alert(err.problem.detail ?? err.problem.title);
+      window.alert(errorMessage(err, 'Daten konnten nicht geladen werden.'));
       return;
     }
     const header = [
@@ -568,13 +580,11 @@ export function ReadingsListPage() {
     URL.revokeObjectURL(url);
   }
 
-  if (error) {
+  if (!points && pointsError) {
     return (
       <PageContainer>
         <LargeTitle title="Erfassungen" />
-        <div className="rounded-card border-hairline border-danger/40 bg-danger/10 p-3 text-danger">
-          {error}
-        </div>
+        <LoadErrorBox message={pointsError} onRetry={reloadAll} />
       </PageContainer>
     );
   }
@@ -743,7 +753,9 @@ export function ReadingsListPage() {
         </div>
       ) : null}
 
-      {items.length === 0 ? (
+      {entriesError ? (
+        <LoadErrorBox message={entriesError} onRetry={reloadAll} />
+      ) : items.length === 0 ? (
         <EmptyState title="Keine Treffer." />
       ) : (
         <div className="space-y-5">
@@ -786,7 +798,7 @@ export function ReadingsListPage() {
         </div>
       )}
 
-      {entries.length < total ? (
+      {!entriesError && entries.length < total ? (
         <div className="flex flex-col items-center gap-2 pt-1">
           <div className="text-caption text-tertiary">
             {entries.length} von {total} angezeigt
@@ -838,6 +850,20 @@ export function ReadingsListPage() {
         />
       ) : null}
     </PageContainer>
+  );
+}
+
+function LoadErrorBox({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div
+      role="alert"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-card border-hairline border-danger/40 bg-danger/10 p-3 text-danger"
+    >
+      <span>{message}</span>
+      <Button variant="bordered" size="sm" onClick={onRetry}>
+        Erneut laden
+      </Button>
+    </div>
   );
 }
 
@@ -907,7 +933,7 @@ const ReadingItem = memo(function ReadingItem({
       await api.delete(`/readings/${reading.id}`);
       onChanged();
     } catch (err) {
-      if (err instanceof ApiError) window.alert(err.problem.detail ?? err.problem.title);
+      window.alert(errorMessage(err, 'Löschen fehlgeschlagen.'));
     } finally {
       setBusy(false);
     }
@@ -1047,7 +1073,7 @@ const DeliveryItem = memo(function DeliveryItem({
       await api.delete(`/deliveries/${delivery.id}`);
       onChanged();
     } catch (err) {
-      if (err instanceof ApiError) window.alert(err.problem.detail ?? err.problem.title);
+      window.alert(errorMessage(err, 'Löschen fehlgeschlagen.'));
     } finally {
       setBusy(false);
     }

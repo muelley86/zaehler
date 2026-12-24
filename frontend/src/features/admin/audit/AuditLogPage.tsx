@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import { EmptyState, LargeTitle, Section } from '@/components/ui';
-import { ApiError, api } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 import { formatDateDe } from '@/lib/format';
 import type { AuditLogRead } from '@/lib/types';
 import { cx } from '@/components/ui/cx';
@@ -53,7 +53,7 @@ export function AuditLogPage() {
       .get<AuditLogRead[]>('/audit-log')
       .then(setRows)
       .catch((err: unknown) => {
-        if (err instanceof ApiError) setError(err.problem.detail ?? err.problem.title);
+        setError(errorMessage(err, 'Daten konnten nicht geladen werden.'));
       });
   }, []);
 

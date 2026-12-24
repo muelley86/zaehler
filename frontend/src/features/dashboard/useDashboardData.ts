@@ -10,7 +10,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
-import { ApiError, api } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 import type { DashboardGranularity, DashboardResponse } from '@/lib/types';
 import { useLatestRef } from '@/lib/useLatestRef';
 
@@ -48,11 +48,6 @@ function setCacheEntry(key: string, entry: CacheEntry): void {
     const oldestKey = cache.keys().next().value;
     if (oldestKey !== undefined) cache.delete(oldestKey);
   }
-}
-
-function errorMessage(err: unknown): string {
-  if (err instanceof ApiError) return err.problem.detail ?? err.problem.title;
-  return 'Konnte Daten nicht laden.';
 }
 
 function normalize(data: DashboardResponse): DashboardResponse {
@@ -124,7 +119,7 @@ export function useDashboardData(from: string, to: string): DashboardData {
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
         setRefreshing(false);
-        if (dataRef.current === null) setError(errorMessage(err));
+        if (dataRef.current === null) setError(errorMessage(err, 'Konnte Daten nicht laden.'));
       });
 
     return () => controller.abort();

@@ -52,7 +52,7 @@ import { useAuth } from '@/features/auth/auth-context';
 import { MeasuringPointNotes } from '@/features/measuring-point-notes/MeasuringPointNotes';
 import { useFilterPrefs } from '@/features/prefs/filter-prefs-context';
 import { LocationSelectField } from '@/features/admin/locations/LocationSelectField';
-import { ApiError, api, isPlausibilityWarning } from '@/lib/api';
+import { ApiError, api, errorMessage, isPlausibilityWarning } from '@/lib/api';
 import { formatDateTickDe, formatDateTimeDe, formatDe, parseDe } from '@/lib/format';
 import {
   DEFAULT_READING_INTERVAL_DAYS,
@@ -1580,7 +1580,7 @@ function HeatingRegisterEditor({
       await api.delete(`/registers/${id}`);
       onChanged();
     } catch (err) {
-      if (err instanceof ApiError) window.alert(err.problem.detail ?? err.problem.title);
+      window.alert(errorMessage(err, 'Löschen fehlgeschlagen.'));
     }
   }
 

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiError, NetworkError, api } from './api';
+import { ApiError, NetworkError, api, errorMessage } from './api';
 import { subscribeUnauthorized } from './authEvents';
 import { getIsOnline, reportOnline } from './offline/connectivity';
 
@@ -220,5 +220,24 @@ describe('api — 401 meldet die verlorene Sitzung', () => {
 
     expect(listener).not.toHaveBeenCalled();
     unsubscribe();
+  });
+});
+
+describe('errorMessage — Fehlertext für die Oberfläche', () => {
+  it('nimmt den Klartext des Servers', () => {
+    const err = new ApiError({ title: 'Konflikt', status: 409, detail: 'schon da' });
+    expect(errorMessage(err, 'Löschen fehlgeschlagen.')).toBe('schon da');
+  });
+
+  it('nennt bei Netzfehlern den Grund statt zu schweigen', () => {
+    expect(errorMessage(new NetworkError(null), 'Löschen fehlgeschlagen.')).toBe(
+      'Löschen fehlgeschlagen. Server nicht erreichbar.',
+    );
+  });
+
+  it('fällt sonst auf den übergebenen Text zurück', () => {
+    expect(errorMessage(new Error('intern'), 'Löschen fehlgeschlagen.')).toBe(
+      'Löschen fehlgeschlagen.',
+    );
   });
 });

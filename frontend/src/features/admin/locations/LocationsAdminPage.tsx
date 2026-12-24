@@ -13,7 +13,7 @@ import {
 } from '@/components/ui';
 import type { DropdownOption } from '@/components/ui';
 import { LocationMap } from '@/components/LocationMap';
-import { ApiError, api } from '@/lib/api';
+import { ApiError, api, errorMessage } from '@/lib/api';
 import { useFilterPrefs } from '@/features/prefs/filter-prefs-context';
 import { setCodec, useStickyState } from '@/lib/useStickyState';
 import type { LocationRead, MainLocationRead, MeasuringPointRead } from '@/lib/types';
@@ -50,7 +50,7 @@ export function LocationsAdminPage() {
       .get<LocationRead[]>('/locations')
       .then(setLocations)
       .catch((err: unknown) => {
-        if (err instanceof ApiError) setError(err.problem.detail ?? err.problem.title);
+        setError(errorMessage(err, 'Daten konnten nicht geladen werden.'));
       });
     api
       .get<MeasuringPointRead[]>('/measuring-points')

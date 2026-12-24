@@ -14,7 +14,7 @@ import {
   Switch,
   TextField,
 } from '@/components/ui';
-import { ApiError, api } from '@/lib/api';
+import { ApiError, api, errorMessage } from '@/lib/api';
 import { formatDateTimeDe } from '@/lib/format';
 import { ROLE_LABELS } from '@/lib/roleLabels';
 import { useFilterPrefs } from '@/features/prefs/filter-prefs-context';
@@ -51,7 +51,7 @@ export function UsersAdminPage() {
       .get<UserRead[]>('/users')
       .then(setUsers)
       .catch((err: unknown) => {
-        if (err instanceof ApiError) setError(err.problem.detail ?? err.problem.title);
+        setError(errorMessage(err, 'Daten konnten nicht geladen werden.'));
       });
   }, [tick]);
 
