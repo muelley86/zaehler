@@ -15,7 +15,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Select, case, func, literal, or_, select
+from sqlalchemy import Select, and_, case, func, literal, or_, select
 from sqlalchemy.orm import InstrumentedAttribute, selectinload
 from sqlalchemy.orm import Session as DbSession
 
@@ -30,6 +30,8 @@ from meters.models import (
     User,
 )
 from meters.services.access import restrict_mp_query
+
+_MAX_ID = 2**63 - 1  # groesste Ganzzahl in SQLite
 
 EntryKind = str  # "reading" | "correction" | "delivery"
 
@@ -47,6 +49,29 @@ class EntryFilters:
     search: str | None
 
 
+@dataclass(frozen=True)
+class EntryCursor:
+    """Position in der Sortierung (Zeit absteigend, Quelle, Id absteigend). Anders
+    als ein Offset bleibt sie gueltig, wenn sich davor etwas aendert."""
+
+    ts: datetime
+    src: int  # 0 = Reading, 1 = Delivery
+    id: int
+
+    def encode(self) -> str:
+        return f"{self.ts.isoformat()}_{self.src}_{self.id}"
+
+    @classmethod
+    def decode(cls, raw: str) -> EntryCursor:
+        """``ValueError`` bei ungueltigem Format."""
+        ts, src, entry_id = raw.split("_")
+        if src not in ("0", "1"):
+            raise ValueError(f"Unbekannte Quelle: {src}")
+        if not 0 < int(entry_id) <= _MAX_ID:
+            raise ValueError("Id ausserhalb des Wertebereichs")
+        return cls(ts=datetime.fromisoformat(ts), src=int(src), id=int(entry_id))
+
+
 @dataclass
 class EntryRow:
     kind: EntryKind
@@ -59,6 +84,7 @@ class EntryRow:
 class EntriesResult:
     rows: list[EntryRow]
     total: int
+    next_cursor: EntryCursor | None = None
 
 
 # Erfassung gilt als Bestandskorrektur, wenn die Notiz mit "bestandskorrektur"
@@ -124,7 +150,13 @@ def _join_chain(sel: Select[*tuple[Any, ...]], base: Any) -> Select[*tuple[Any, 
 
 
 def build_entries(
-    db: DbSession, user: User, *, filters: EntryFilters, limit: int, offset: int
+    db: DbSession,
+    user: User,
+    *,
+    filters: EntryFilters,
+    limit: int,
+    offset: int,
+    cursor: EntryCursor | None = None,
 ) -> EntriesResult:
     kinds = set(filters.kind)
     include_readings = (not kinds) or bool(kinds & {"reading", "correction"})
@@ -175,12 +207,26 @@ def build_entries(
 
     total = db.scalar(select(func.count()).select_from(unioned)) or 0
 
-    page = db.execute(
-        select(unioned.c.src, unioned.c.id, unioned.c.kind)
-        .order_by(unioned.c.ts.desc(), unioned.c.src, unioned.c.id.desc())
-        .limit(limit)
-        .offset(offset)
+    u = unioned.c
+    page_stmt = select(u.src, u.id, u.kind, u.ts)
+    if cursor is not None:
+        page_stmt = page_stmt.where(
+            or_(
+                u.ts < cursor.ts,
+                and_(u.ts == cursor.ts, u.src > cursor.src),
+                and_(u.ts == cursor.ts, u.src == cursor.src, u.id < cursor.id),
+            )
+        )
+    # Eine Zeile mehr als verlangt zeigt, ob es weitergeht.
+    fetched = db.execute(
+        page_stmt.order_by(u.ts.desc(), u.src, u.id.desc()).limit(limit + 1).offset(offset)
     ).all()
+    page = fetched[:limit]
+    next_cursor = (
+        EntryCursor(ts=page[-1].ts, src=page[-1].src, id=page[-1].id)
+        if len(fetched) > limit
+        else None
+    )
 
     reading_ids = [row.id for row in page if row.src == 0]
     delivery_ids = [row.id for row in page if row.src == 1]
@@ -247,4 +293,4 @@ def build_entries(
                 EntryRow(kind="delivery", reading=None, delivery=delivery, previous_value=None)
             )
 
-    return EntriesResult(rows=out, total=total)
+    return EntriesResult(rows=out, total=total, next_cursor=next_cursor)

@@ -25,3 +25,5 @@ class EntryRead(APIModel):
 class EntriesPage(APIModel):
     items: list[EntryRead]
     total: int
+    # Fuer die naechste Seite als ``cursor`` mitgeben; ``None`` = Ende erreicht.
+    next_cursor: str | None = None

@@ -168,3 +168,61 @@ def test_entries_recorder_without_access_sees_nothing(
     r = recorder_client.get("/api/v1/entries").json()
     assert r["total"] == 0
     assert r["items"] == []
+
+
+def _ids(page: dict[str, Any]) -> list[tuple[str, int]]:
+    return [
+        ("d", i["delivery"]["id"]) if i["delivery"] is not None else ("r", i["reading"]["id"])
+        for i in page["items"]
+    ]
+
+
+def test_entries_cursor_walks_all_pages(admin_client: TestClient) -> None:
+    # Die Anfangsstaende haben denselben Zeitpunkt — die Reihenfolge entscheidet dann die Id.
+    _setup(admin_client)
+    everything = _ids(admin_client.get("/api/v1/entries").json())
+
+    seen: list[tuple[str, int]] = []
+    params: dict[str, Any] = {"limit": 1}
+    for _ in range(len(everything)):
+        page = admin_client.get("/api/v1/entries", params=params).json()
+        assert page["total"] == len(everything)
+        seen += _ids(page)
+        params["cursor"] = page["next_cursor"]
+
+    assert seen == everything
+    assert params["cursor"] is None
+
+
+def test_entries_cursor_skips_nothing_after_changes(admin_client: TestClient) -> None:
+    ctx = _setup(admin_client)
+    everything = _ids(admin_client.get("/api/v1/entries").json())
+    first = admin_client.get("/api/v1/entries", params={"limit": 2}).json()
+
+    # Ein bereits gezeigter Eintrag faellt weg, ein neuer kommt oben dazu.
+    deleted = admin_client.delete(f"/api/v1/readings/{first['items'][0]['reading']['id']}")
+    assert deleted.status_code == 204, deleted.text
+    for day in ("01", "02", "03"):
+        added = admin_client.post(
+            "/api/v1/readings",
+            json={
+                "register_id": ctx["water_reg"],
+                "value": f"2{day}",
+                "reading_at": f"2025-03-{day}T12:00:00",
+            },
+        )
+        assert added.status_code == 201, added.text
+
+    rest = admin_client.get("/api/v1/entries", params={"cursor": first["next_cursor"]}).json()
+    assert _ids(rest) == everything[2:]
+
+
+def test_entries_invalid_cursor_422(admin_client: TestClient) -> None:
+    for cursor in (
+        "quatsch",
+        "2025-01-01T00:00:00_7_1",
+        "2025-01-01T00:00:00_0_x",
+        f"2025-01-01T00:00:00_0_{10**30}",
+    ):
+        resp = admin_client.get("/api/v1/entries", params={"cursor": cursor})
+        assert resp.status_code == 422, cursor
