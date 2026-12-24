@@ -458,7 +458,7 @@ def delete_position(
         raise ProblemError(
             status_code=409,
             title="Billing position has sub-meters",
-            detail="Die Position ist Hauptzaehler anderer Positionen - erst diese aendern.",
+            detail="Die Position ist Hauptzähler anderer Positionen - erst diese ändern.",
         )
     record(
         db,
@@ -470,7 +470,7 @@ def delete_position(
         ip_address=client_ip(request),
     )
     db.delete(position)
-    _commit_delete(db, "Die Position wird noch als Hauptzaehler verwendet.")
+    _commit_delete(db, "Die Position wird noch als Hauptzähler verwendet.")
 
 
 @router.get("/{circle_id}/check", response_model=BillingCheckRead)

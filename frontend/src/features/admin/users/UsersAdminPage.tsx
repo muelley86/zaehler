@@ -16,6 +16,7 @@ import {
 } from '@/components/ui';
 import { ApiError, api } from '@/lib/api';
 import { formatDateTimeDe } from '@/lib/format';
+import { ROLE_LABELS } from '@/lib/roleLabels';
 import { useFilterPrefs } from '@/features/prefs/filter-prefs-context';
 import { enumCodec, useStickyState } from '@/lib/useStickyState';
 import type { Me, UserRead, UserRole } from '@/lib/types';
@@ -172,11 +173,11 @@ function RoleBadge({ role }: { role: UserRole }) {
   return (
     <span
       className={cx(
-        'rounded-badge px-2 py-0.5 text-caption font-semibold tracking-tight uppercase',
+        'rounded-badge px-2 py-0.5 text-caption font-semibold tracking-tight',
         role === 'admin' ? 'bg-primary-soft text-primary-deep' : 'bg-fill text-secondary',
       )}
     >
-      {role}
+      {ROLE_LABELS[role]}
     </span>
   );
 }

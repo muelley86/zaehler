@@ -72,10 +72,10 @@ def test_zip_bomb_guard_rejects_oversized_expansion() -> None:
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         # Hochkomprimierbarer Inhalt jenseits der Entpack-Grenze.
         zf.writestr("xl/sharedStrings.xml", b"A" * (_MAX_UNCOMPRESSED_BYTES + 1024))
-    with pytest.raises(ValueError, match="entpackt zu gross"):
+    with pytest.raises(ValueError, match="entpackt zu groß"):
         _assert_no_zip_bomb(buf.getvalue())
 
 
 def test_zip_bomb_guard_rejects_non_zip() -> None:
-    with pytest.raises(ValueError, match="kein gueltiges"):
+    with pytest.raises(ValueError, match="kein gültiges"):
         _assert_no_zip_bomb(b"das ist kein zip")

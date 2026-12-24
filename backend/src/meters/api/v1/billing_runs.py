@@ -141,7 +141,7 @@ def _commit(db: DbDep) -> None:
         raise ProblemError(
             status_code=409,
             title="Billing run conflict",
-            detail="Der Lauf wurde gleichzeitig angelegt oder geaendert - bitte neu laden.",
+            detail="Der Lauf wurde gleichzeitig angelegt oder geändert - bitte neu laden.",
         ) from exc
 
 
@@ -357,7 +357,7 @@ def mark_transfer(
         raise ProblemError(
             status_code=409,
             title="Already transferred",
-            detail=f"{payload.owner_name} ist bereits als uebertragen markiert.",
+            detail=f"{payload.owner_name} ist bereits als übertragen markiert.",
         ) from exc
     _audit(
         db,

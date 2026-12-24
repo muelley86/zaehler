@@ -126,10 +126,10 @@ def _assert_no_zip_bomb(content: bytes) -> None:
         with zipfile.ZipFile(io.BytesIO(content)) as zf:
             total = sum(info.file_size for info in zf.infolist())
     except zipfile.BadZipFile as exc:
-        raise ValueError("Die Datei ist kein gueltiges .xlsx.") from exc
+        raise ValueError("Die Datei ist kein gültiges .xlsx.") from exc
     if total > _MAX_UNCOMPRESSED_BYTES:
         raise ValueError(
-            "Die Datei ist entpackt zu gross "
+            "Die Datei ist entpackt zu groß "
             f"({total // (1024 * 1024)} MB, erlaubt sind "
             f"{_MAX_UNCOMPRESSED_BYTES // (1024 * 1024)} MB)."
         )

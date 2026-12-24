@@ -226,7 +226,7 @@ def _reject_overlap(
             status_code=422,
             title="Period overlaps existing assignment",
             detail=(
-                "Die Periode ueberschneidet sich mit einer bestehenden "
+                "Die Periode überschneidet sich mit einer bestehenden "
                 f"Lieferanten-Periode (ab {conflict.valid_from.isoformat()}, bis {until})."
             ),
         )

@@ -120,7 +120,7 @@ def require_billing(user: CurrentUser) -> User:
         raise ProblemError(
             status_code=403,
             title="Forbidden",
-            detail="Diese Aktion erfordert die Berechtigung fuer die Abrechnung.",
+            detail="Diese Aktion erfordert die Berechtigung für die Abrechnung.",
         )
     return user
 

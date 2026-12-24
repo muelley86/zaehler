@@ -91,7 +91,7 @@ export function UserEditSheet({ user, me, onClose, onSaved }: UserEditSheetProps
   async function remove() {
     if (
       !window.confirm(
-        `Benutzer "${user.username}" wirklich loeschen? Diese Aktion kann nicht rueckgaengig gemacht werden.`,
+        `Benutzer "${user.username}" wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.`,
       )
     ) {
       return;
@@ -170,7 +170,7 @@ export function UserEditSheet({ user, me, onClose, onSaved }: UserEditSheetProps
           <div className="min-w-0 flex-1">
             <div className="text-body font-semibold text-label">Konto aktiv</div>
             <div className="text-caption text-tertiary">
-              Inaktive Konten koennen sich nicht einloggen. Aktive Sessions werden beim Deaktivieren
+              Inaktive Konten können sich nicht anmelden. Aktive Sitzungen werden beim Deaktivieren
               weiterhin terminiert.
             </div>
           </div>
@@ -206,7 +206,7 @@ export function UserEditSheet({ user, me, onClose, onSaved }: UserEditSheetProps
               <div className="text-body font-semibold text-label">Abrechnung</div>
               <div className="text-caption text-tertiary">
                 Oeffnet das Modul Stromabrechnung: Rechnungen importieren, Laeufe berechnen und
-                festschreiben, nach Agrarmonitor uebertragen. Die uebrige Verwaltung bleibt
+                festschreiben, nach Agrarmonitor übertragen. Die übrige Verwaltung bleibt
                 Administratoren vorbehalten.
               </div>
             </div>
@@ -254,7 +254,7 @@ export function UserEditSheet({ user, me, onClose, onSaved }: UserEditSheetProps
             className="text-danger hover:bg-danger/10"
             data-testid="user-edit-delete"
           >
-            Benutzer loeschen
+            Benutzer löschen
           </Button>
           <div className="mt-1 text-caption text-tertiary">
             Klappt nur, wenn der Benutzer keine Erfassungen, Lieferungen, Notizen oder erteilten

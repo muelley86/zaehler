@@ -35,7 +35,7 @@ export function MainLocationsAdminPage() {
   async function handleDelete(item: MainLocationRead) {
     if (
       !window.confirm(
-        `Hauptstandort "${item.name}" loeschen? Zugeordnete Zaehlerstandorte bleiben erhalten, verlieren aber die Zuordnung.`,
+        `Hauptstandort "${item.name}" löschen? Zugeordnete Zählerstandorte bleiben erhalten, verlieren aber die Zuordnung.`,
       )
     )
       return;
@@ -81,8 +81,8 @@ export function MainLocationsAdminPage() {
         mpCount={(id) => locationCountByMain.get(id) ?? 0}
         formatCount={(n) =>
           n === 0
-            ? 'Keine Zaehlerstandorte'
-            : `${n} ${n === 1 ? 'Zaehlerstandort' : 'Zaehlerstandorte'}`
+            ? 'Keine Zählerstandorte'
+            : `${n} ${n === 1 ? 'Zählerstandort' : 'Zählerstandorte'}`
         }
         getDetailHref={(m) => `/admin/hauptstandorte/${m.id}`}
         searchPlaceholder="Hauptstandort suchen…"
@@ -90,7 +90,7 @@ export function MainLocationsAdminPage() {
           <EmptyState
             icon={<Building2 size={32} />}
             title="Noch keine Hauptstandorte"
-            description="Ein Hauptstandort gruppiert mehrere Zaehlerstandorte zu einer logischen Einheit."
+            description="Ein Hauptstandort gruppiert mehrere Zählerstandorte zu einer logischen Einheit."
           />
         }
         onEdit={(m) => setEditing(m)}

@@ -234,6 +234,6 @@ describe('BillingComparePage', () => {
 
     seite('?laeufe=7,999');
 
-    expect(await screen.findByText('Billing run not found')).toBeInTheDocument();
+    expect(await screen.findByText('Abrechnungslauf nicht gefunden.')).toBeInTheDocument();
   });
 });

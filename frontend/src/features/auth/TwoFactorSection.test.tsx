@@ -85,6 +85,6 @@ describe('TwoFactorSection — Backup-Codes neu generieren', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Neu generieren' }));
 
-    expect(await screen.findByText('Invalid TOTP / backup code')).toBeInTheDocument();
+    expect(await screen.findByText('Der Code ist falsch.')).toBeInTheDocument();
   });
 });

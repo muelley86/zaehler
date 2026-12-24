@@ -8,6 +8,7 @@
 
 import { reportUnauthorized } from './authEvents';
 import { reportOffline, reportOnline } from './offline/connectivity';
+import { problemTitleDe } from './problemTitles';
 import type { ProblemDetails } from './types';
 
 const API_BASE = '/api/v1';
@@ -20,10 +21,11 @@ export class ApiError extends Error {
   problem: ProblemDetails;
 
   constructor(problem: ProblemDetails) {
-    super(problem.detail ?? problem.title);
+    const title = problemTitleDe(problem.title);
+    super(problem.detail ?? title);
     this.name = 'ApiError';
     this.status = problem.status;
-    this.problem = problem;
+    this.problem = { ...problem, title };
   }
 }
 

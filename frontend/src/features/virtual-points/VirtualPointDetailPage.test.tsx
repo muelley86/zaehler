@@ -196,6 +196,6 @@ describe('VirtualPointDetailPage', () => {
       ),
     );
     renderPage();
-    expect(await screen.findByText(/not found/i)).toBeInTheDocument();
+    expect(await screen.findByText('Verrechnete Messstelle nicht gefunden.')).toBeInTheDocument();
   });
 });

@@ -92,7 +92,7 @@ def assert_entwurf(run: BillingRun) -> None:
         raise ProblemError(
             status_code=409,
             title="Billing run is final",
-            detail="Der Lauf ist festgeschrieben und kann nicht mehr geaendert werden.",
+            detail="Der Lauf ist festgeschrieben und kann nicht mehr geändert werden.",
         )
 
 
@@ -117,7 +117,7 @@ def sperre_entwurf(db: Session, run: BillingRun) -> None:
         raise ProblemError(
             status_code=409,
             title="Billing run is final",
-            detail="Der Lauf wurde soeben festgeschrieben oder geloescht - bitte neu laden.",
+            detail="Der Lauf wurde soeben festgeschrieben oder gelöscht - bitte neu laden.",
         )
     db.expire(run)  # samt Zeilen (cascade refresh-expire)
 
@@ -132,7 +132,7 @@ def invoice_for_month(db: Session, circle: BillingCircle, monat: str) -> Billing
         raise ProblemError(
             status_code=422,
             title="No invoice for month",
-            detail=f"Fuer {monat} ist im Kreis {circle.code} keine Rechnung importiert.",
+            detail=f"Für {monat} ist im Kreis {circle.code} keine Rechnung importiert.",
         )
     return invoice
 
@@ -400,7 +400,7 @@ def _vorlauf_befunde(db: Session, run: BillingRun) -> list[Befund]:
                 None,
                 "Vormonat",
                 "kein_vorlauf",
-                f"Kein festgeschriebener Lauf fuer {vormonat(run.monat)}; Stand alt ungeprueft.",
+                f"Kein festgeschriebener Lauf für {vormonat(run.monat)}; Stand alt ungeprüft.",
                 blocking=False,
             )
         ]
@@ -485,7 +485,7 @@ def _kontroll_befunde(erg: Ergebnis) -> list[Befund]:
                     name,
                     "kontrolle_kostenstellen",
                     f"Summe je Kostenstelle ({kwh} kWh / {eur} EUR) weicht von der Summe des "
-                    f"Empfaengers ({gruppe.kwh} kWh / {gruppe.eur} EUR) ab.",
+                    f"Empfängers ({gruppe.kwh} kWh / {gruppe.eur} EUR) ab.",
                     blocking=True,
                 )
             )
@@ -496,7 +496,7 @@ def _kontroll_befunde(erg: Ergebnis) -> list[Befund]:
                 None,
                 "Abstimmung",
                 "kontrolle_summe",
-                f"Summe der Empfaenger ({summe} EUR) weicht von der Summe der Betraege "
+                f"Summe der Empfänger ({summe} EUR) weicht von der Summe der Beträge "
                 f"({erg.gesamt_eur} EUR) ab.",
                 blocking=True,
             )
@@ -507,7 +507,7 @@ def _kontroll_befunde(erg: Ergebnis) -> list[Befund]:
                 None,
                 "Zaehlersumme",
                 "nicht_gemessen_negativ",
-                f"Die Zaehler messen {-erg.nicht_gemessen_kwh} kWh mehr als die Bezugsmenge.",
+                f"Die Zähler messen {-erg.nicht_gemessen_kwh} kWh mehr als die Bezugsmenge.",
                 blocking=False,
             )
         )
@@ -552,7 +552,7 @@ def berechne_lauf(db: Session, run: BillingRun) -> None:
                     z.label,
                     "ueberlauf_manuell",
                     f"Die automatische Korrektur ({z.korrektur_note}) gilt trotz manuellem Stand "
-                    "weiter - falls kein Ueberlauf vorliegt, die Korrektur auf 0 setzen.",
+                    "weiter - falls kein Überlauf vorliegt, die Korrektur auf 0 setzen.",
                     blocking=False,
                 )
             )
@@ -590,7 +590,7 @@ def berechne_lauf(db: Session, run: BillingRun) -> None:
                 None,
                 "Saldo",
                 "saldo_grenze",
-                f"Saldo {erg.saldo_eur} EUR ueber der Grenze {saldo_grenze(erg)} EUR.",
+                f"Saldo {erg.saldo_eur} EUR über der Grenze {saldo_grenze(erg)} EUR.",
                 blocking=False,
             )
         )
@@ -624,7 +624,7 @@ def create_run(
         raise ProblemError(
             status_code=409,
             title="Draft exists",
-            detail=f"Fuer {monat} gibt es bereits einen Entwurf.",
+            detail=f"Für {monat} gibt es bereits einen Entwurf.",
         )
     if any(r.status is BillingRunStatus.FESTGESCHRIEBEN for r in vorhanden) and not begruendung:
         raise ProblemError(
@@ -714,7 +714,7 @@ def finalize_run(db: Session, run: BillingRun, user_id: int) -> BillingRun | Non
         raise ProblemError(
             status_code=409,
             title="Billing run has blocking findings",
-            detail=f"{len(offen)} blockierende Befunde - Festschreiben nicht moeglich.",
+            detail=f"{len(offen)} blockierende Befunde - Festschreiben nicht möglich.",
         )
     kopfdaten_einfrieren(run, db.get_one(BillingCircle, run.circle_id))
     run.status = BillingRunStatus.FESTGESCHRIEBEN

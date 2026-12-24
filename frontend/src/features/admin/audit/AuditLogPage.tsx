@@ -6,6 +6,8 @@ import { formatDateDe } from '@/lib/format';
 import type { AuditLogRead } from '@/lib/types';
 import { cx } from '@/components/ui/cx';
 
+import { auditActionLabel, auditEntityLabel } from './auditLabels';
+
 const timeFmt = new Intl.DateTimeFormat('de-DE', {
   hour: '2-digit',
   minute: '2-digit',
@@ -101,23 +103,23 @@ export function AuditLogPage() {
                     <div className="flex items-baseline justify-between gap-2">
                       <span
                         className={cx(
-                          'rounded-full px-2 py-0.5 text-caption font-semibold tracking-tight uppercase',
+                          'rounded-full px-2 py-0.5 text-caption font-semibold tracking-tight',
                           actionTone(r.action),
                         )}
                       >
-                        {r.action}
+                        {auditActionLabel(r.action)}
                       </span>
                       <div className="num text-caption text-tertiary">
                         {formatLocalTime(r.created_at)}
                       </div>
                     </div>
                     <div className="mt-1.5 text-body text-label">
-                      {r.entity_type}
+                      <span>{auditEntityLabel(r.entity_type)}</span>
                       {r.entity_id !== null ? (
                         <span className="num text-tertiary"> · #{r.entity_id}</span>
                       ) : null}
                       {r.user_id !== null ? (
-                        <span className="num text-tertiary"> · user #{r.user_id}</span>
+                        <span className="num text-tertiary"> · Benutzer #{r.user_id}</span>
                       ) : null}
                     </div>
                     {r.diff ? (

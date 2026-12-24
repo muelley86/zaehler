@@ -110,7 +110,7 @@ def assign_owner(
             status_code=422,
             title="valid_from before current period",
             detail=(
-                "valid_from darf nicht vor dem Beginn der aktuellen Eigentuemer-Periode "
+                "valid_from darf nicht vor dem Beginn der aktuellen Eigentümer-Periode "
                 f"({open_assignment.valid_from.isoformat()}) liegen."
             ),
         )
@@ -226,8 +226,8 @@ def _reject_overlap(
             status_code=422,
             title="Period overlaps existing assignment",
             detail=(
-                "Die Periode ueberschneidet sich mit einer bestehenden "
-                f"Eigentuemer-Periode (ab {conflict.valid_from.isoformat()}, bis {until})."
+                "Die Periode überschneidet sich mit einer bestehenden "
+                f"Eigentümer-Periode (ab {conflict.valid_from.isoformat()}, bis {until})."
             ),
         )
 
