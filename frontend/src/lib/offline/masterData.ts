@@ -9,7 +9,7 @@
  * Stand bleibt dann einfach stehen.
  */
 
-import { api } from '@/lib/api';
+import { NetworkError, api } from '@/lib/api';
 import { mapWithConcurrency } from '@/lib/concurrency';
 import type { MeasuringPointRead, RegisterStateRead } from '@/lib/types';
 import type { MasterDataSnapshot } from './db';
@@ -23,13 +23,17 @@ const STATE_FETCH_CONCURRENCY = 5;
  */
 export async function refreshMasterDataSnapshot(userId: number): Promise<void> {
   try {
+    const previous = await loadMasterDataSnapshot(userId);
     const points = await api.get<MeasuringPointRead[]>('/measuring-points');
     const stateLists = await mapWithConcurrency(
       points,
       (mp) =>
-        api
-          .get<RegisterStateRead[]>(`/measuring-points/${mp.id}/state`)
-          .catch(() => [] as RegisterStateRead[]),
+        api.get<RegisterStateRead[]>(`/measuring-points/${mp.id}/state`).catch((err: unknown) => {
+          // Netz weg: abbrechen, damit der vollständige alte Stand (samt
+          // seinem Datum) stehen bleibt statt eines halben neuen.
+          if (previous && err instanceof NetworkError) throw err;
+          return previous?.statesByMpId[mp.id] ?? [];
+        }),
       STATE_FETCH_CONCURRENCY,
     );
     const statesByMpId: Record<number, RegisterStateRead[]> = {};
