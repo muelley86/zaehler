@@ -132,3 +132,20 @@ def test_alten_zaehler_wieder_aktivieren_ergibt_409(admin_client: TestClient) ->
     resp = admin_client.patch(f"{B}/physical-meters/{alt}", json={"clear_removed_at": True})
     assert resp.status_code == 409, resp.text
     assert "aktiven Zähler" in resp.json()["detail"]
+
+
+def test_erfassung_zum_selben_zeitpunkt_wird_benannt(admin_client: TestClient) -> None:
+    """Der Endstand liegt um 23:59 Ortszeit; dort ist schon ein Stand erfasst."""
+    mp = _strom(admin_client)
+    _stand(admin_client, mp, "900", "2024-03-01T22:59:00Z")
+    resp = _tausch(admin_client, mp)
+    assert resp.status_code == 409, resp.text
+    assert "paralleler Tausch" not in resp.json()["detail"]
+    assert "23:59" in resp.json()["detail"]
+
+
+def test_negativer_endstand_wird_abgelehnt(admin_client: TestClient) -> None:
+    mp = _strom(admin_client)
+    resp = _tausch(admin_client, mp, final_readings={"1.8.0": "-1"}, acknowledge_warnings=True)
+    assert resp.status_code == 400, resp.text
+    assert "negativ" in resp.json()["detail"]

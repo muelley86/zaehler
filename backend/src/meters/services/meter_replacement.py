@@ -50,6 +50,18 @@ def _local_combine(d: date, t: time) -> datetime:
     return datetime.combine(d, t, ZoneInfo(settings.timezone)).astimezone(UTC)
 
 
+def _coerce_readings(values: dict[str, Decimal | str]) -> dict[str, Decimal]:
+    readings = _coerce_decimal_map(values)
+    for key, value in readings.items():
+        if value < 0:
+            raise ProblemError(
+                status_code=400,
+                title="Ungültiger Zählerstand",
+                detail=f"Der Stand für '{key}' darf nicht negativ sein.",
+            )
+    return readings
+
+
 def _coerce_decimal_map(values: dict[str, Decimal | str]) -> dict[str, Decimal]:
     out: dict[str, Decimal] = {}
     for key, value in values.items():
@@ -85,7 +97,7 @@ def install_first_meter(
     konfigurierte Liste); für andere Typen werden OBIS-Defaults aus
     ``registers_for`` benutzt, sofern ``register_defs`` nicht gesetzt ist.
     """
-    initial = _coerce_decimal_map(initial_values)
+    initial = _coerce_readings(initial_values)
     if register_defs is not None:
         defs = list(register_defs)
     else:
@@ -233,7 +245,7 @@ def replace_meter(
             ),
         )
 
-    finals = _coerce_decimal_map(final_readings)
+    finals = _coerce_readings(final_readings)
     expected = {r.obis_code for r in active_meter.registers if r.is_active}
     missing = expected - set(finals)
     if missing:
@@ -241,6 +253,23 @@ def replace_meter(
             status_code=400,
             title="Missing final readings",
             detail=f"Endstände fehlen: {sorted(missing)}",
+        )
+    final_at = _final_reading_at(removed_at)
+    taken = db.scalar(
+        select(Register.obis_code)
+        .join(Reading, Reading.register_id == Register.id)
+        .where(Register.physical_meter_id == active_meter.id, Reading.reading_at == final_at)
+        .limit(1)
+    )
+    if taken is not None:
+        raise ProblemError(
+            status_code=409,
+            title="Reading already exists at this timestamp",
+            detail=(
+                f"Für {taken} ist am {removed_at.strftime('%d.%m.%Y')} um 23:59 Uhr bereits ein "
+                "Stand erfasst. Dort wird der Endstand gespeichert — bitte den vorhandenen "
+                "Eintrag löschen oder verschieben."
+            ),
         )
     if not acknowledge_warnings:
         _check_final_readings(db, meter=active_meter, finals=finals, removed_at=removed_at)
@@ -252,7 +281,7 @@ def replace_meter(
                 Reading(
                     register_id=register.id,
                     value=finals[register.obis_code],
-                    reading_at=_final_reading_at(removed_at),
+                    reading_at=final_at,
                     note="Endstand vor Tausch",
                     created_by_user_id=user_id,
                 )
