@@ -84,7 +84,8 @@ def test_csv_export_has_expected_columns(admin_client: TestClient) -> None:
     assert matching[0]["unit"] == "m³"
     # Datum im deutschen Format DD.MM.YYYY HH:MM (Anwender öffnen das CSV in
     # Excel/LibreOffice, dort wird ISO 8601 nicht erkannt).
-    assert matching[0]["reading_at"] == "01.06.2024 08:00", (
+    # 08:00 UTC = 10:00 Ortszeit (Sommerzeit).
+    assert matching[0]["reading_at"] == "01.06.2024 10:00", (
         f"reading_at sollte DD.MM.YYYY HH:MM sein, war: {matching[0]['reading_at']!r}"
     )
     # created_at inkludiert Sekunden (Server-generierter Timestamp).
@@ -282,3 +283,20 @@ def test_backup_db_gz_endpoint_removed(admin_client: TestClient) -> None:
     """Regression: der alte gzip-Endpoint ist durch backup.zip ersetzt."""
     resp = admin_client.get("/api/v1/export/backup.db.gz")
     assert resp.status_code == 404, resp.text
+
+
+def test_csv_export_zeigt_ortszeit(admin_client: TestClient) -> None:
+    """Neujahr 00:30 Ortszeit ist 23:30 UTC am 31.12. — im CSV muss der 01.01. stehen."""
+    mp = _create_water_mp(admin_client)
+    resp = admin_client.post(
+        "/api/v1/readings",
+        json={
+            "register_id": mp["physical_meters"][0]["registers"][0]["id"],
+            "value": "555",
+            "reading_at": "2024-12-31T23:30:00Z",
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    text = admin_client.get("/api/v1/export/readings.csv").content.decode("utf-8-sig")
+    rows = csv.DictReader(io.StringIO(text), delimiter=";")
+    assert [r["reading_at"] for r in rows if r["value"] == "555"] == ["01.01.2025 00:30"]
