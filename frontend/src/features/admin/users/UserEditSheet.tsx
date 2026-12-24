@@ -205,7 +205,7 @@ export function UserEditSheet({ user, me, onClose, onSaved }: UserEditSheetProps
             <div className="min-w-0 flex-1">
               <div className="text-body font-semibold text-label">Abrechnung</div>
               <div className="text-caption text-tertiary">
-                Oeffnet das Modul Stromabrechnung: Rechnungen importieren, Laeufe berechnen und
+                Öffnet das Modul Stromabrechnung: Rechnungen importieren, Läufe berechnen und
                 festschreiben, nach Agrarmonitor übertragen. Die übrige Verwaltung bleibt
                 Administratoren vorbehalten.
               </div>

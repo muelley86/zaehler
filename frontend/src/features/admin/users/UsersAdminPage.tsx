@@ -143,11 +143,11 @@ export function UsersAdminPage() {
 
 function UserAvatar({ user, size = 32 }: { user: UserRead; size?: number }) {
   const initial = user.username[0]?.toUpperCase() ?? '?';
-  const gradient = user.role === 'admin' ? 'bg-gradient-primary' : 'bg-tertiary';
+  const gradient = user.role === 'admin' ? 'text-white bg-gradient-primary' : 'bg-fill-strong text-label';
   return (
     <div
       className={cx(
-        'flex shrink-0 items-center justify-center rounded-full font-bold text-white',
+        'flex shrink-0 items-center justify-center rounded-full font-bold',
         gradient,
       )}
       style={{ width: size, height: size, fontSize: Math.round(size * 0.42) }}
@@ -161,7 +161,10 @@ function StatusDot({ active }: { active: boolean }) {
   return (
     <span
       aria-hidden
-      className={cx('inline-block h-2 w-2 shrink-0 rounded-full', active ? 'bg-success' : 'bg-quaternary')}
+      className={cx(
+        'inline-block h-2 w-2 shrink-0 rounded-full',
+        active ? 'bg-success' : 'bg-quaternary',
+      )}
     />
   );
 }
