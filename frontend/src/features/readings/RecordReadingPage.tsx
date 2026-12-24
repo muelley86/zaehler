@@ -16,7 +16,7 @@ import {
 } from '@/components/ui';
 import { PageGlows } from '@/components/PageGlows';
 import { isValidToken } from '@/features/scanner/parseScannedUrl';
-import { ApiError, NetworkError, api, isPlausibilityWarning } from '@/lib/api';
+import { ApiError, NetworkError, api, errorMessage, isPlausibilityWarning } from '@/lib/api';
 import { StaleDataHint } from '@/components/StaleDataHint';
 import { useAuth } from '@/features/auth/auth-context';
 import { MeasuringPointNotes } from '@/features/measuring-point-notes/MeasuringPointNotes';
@@ -51,6 +51,11 @@ const TokenAssignSheet = lazy(() =>
 
 type Mode = 'reading' | 'delivery';
 
+interface ParsedEntry {
+  ar: ActiveRegister;
+  numeric: string;
+}
+
 interface ActiveRegister {
   meterId: number;
   register: RegisterRead;
@@ -77,6 +82,24 @@ function monthEndInput(month: string): string {
   const lastDay = new Date(y, m, 0).getDate(); // Tag 0 des Folgemonats = Monatsletzter
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${y}-${pad(m)}-${pad(lastDay)}T23:59:59`;
+}
+
+/** Letzter abgeschlossener Monat "YYYY-MM" — Vorbelegung und Obergrenze für
+ * historische Monatswerte (ein laufender Monat endet in der Zukunft, das lehnt
+ * der Server ab). */
+function lastCompletedMonth(): string {
+  const now = new Date();
+  const d = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/** Gleiche Toleranz wie der Server (`_FUTURE_TOLERANCE` in schemas/reading.py). */
+const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
+
+/** Fehlertext beim Speichern; eigene Prüfungen werfen `Error` mit Klartext. */
+function submitErrorText(err: unknown): string {
+  if (err instanceof Error && !(err instanceof ApiError)) return err.message;
+  return errorMessage(err, 'Konnte Eintrag nicht speichern.');
 }
 
 /** ``?token=`` mit ungültigem Format — läuft wie ein Resolve-Fehler durch die
@@ -508,7 +531,7 @@ function ReadingsForm({
   // historischer Monatswert (z. B. im Digitalzähler gespeicherter Monatsend-
   // Stand) -> reading_at wird ans Monatsende gelegt.
   const [readingMode, setReadingMode] = useState<'current' | 'historical'>('current');
-  const [historicalMonth, setHistoricalMonth] = useState(() => nowForInput().slice(0, 7));
+  const [historicalMonth, setHistoricalMonth] = useState(lastCompletedMonth);
   const [note, setNote] = useState('');
   const [photos, setPhotos] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
@@ -524,7 +547,7 @@ function ReadingsForm({
     setValues({});
     setReadingAt(nowForInput());
     setReadingMode('current');
-    setHistoricalMonth(nowForInput().slice(0, 7));
+    setHistoricalMonth(lastCompletedMonth());
     setNote('');
     setPhotos([]);
     setSuccess(null);
@@ -542,6 +565,28 @@ function ReadingsForm({
   // der letzte Tag des gewählten Monats (12:00 lokal), sonst die freie Eingabe.
   const effectiveReadingInput =
     readingMode === 'historical' ? monthEndInput(historicalMonth) : readingAt;
+
+  /** Prüft den Zeitpunkt vor dem Absenden — offline würde ein Eintrag in der
+   * Zukunft sonst erst beim Synchronisieren abgelehnt. */
+  function readingTimeError(): string | null {
+    if (readingMode === 'historical') {
+      const valid = /^\d{4}-\d{2}$/.test(historicalMonth);
+      return valid && historicalMonth <= lastCompletedMonth()
+        ? null
+        : 'Bitte einen abgeschlossenen Monat wählen (JJJJ-MM).';
+    }
+    return new Date(readingAt).getTime() > Date.now() + FUTURE_TOLERANCE_MS
+      ? 'Das Ablesedatum darf nicht in der Zukunft liegen.'
+      : null;
+  }
+
+  /** Gespeicherte Werte aus dem Formular nehmen — ein zweiter Versuch darf sie
+   * nicht noch einmal senden (Duplikat). */
+  function forgetValues(registerIds: number[]): void {
+    setValues((prev) =>
+      Object.fromEntries(Object.entries(prev).filter(([id]) => !registerIds.includes(Number(id)))),
+    );
+  }
 
   async function postOne(
     registerId: number,
@@ -562,10 +607,7 @@ function ReadingsForm({
    * Submits (inkl. Fotos) in die Offline-Queue legen. Der Sync spielt sie
    * ab, sobald der Server wieder antwortet; Konflikte landen auf /sync.
    */
-  async function enqueueRemaining(
-    rest: { ar: ActiveRegister; numeric: string }[],
-    alreadySavedOnline: number,
-  ): Promise<void> {
+  async function enqueueRemaining(rest: ParsedEntry[], alreadySavedOnline: number): Promise<void> {
     if (!me) {
       setError('Keine Anmeldung — Eintrag kann nicht offline gespeichert werden.');
       return;
@@ -573,7 +615,7 @@ function ReadingsForm({
     // Soft-Plausibilitätscheck gegen den letzten bekannten Stand — offline
     // kann der Server nicht warnen. acknowledge_warnings bleibt trotzdem
     // false: beim Sync ist das Server-Urteil maßgeblich (Konflikt-UI).
-    const toQueue: { ar: ActiveRegister; numeric: string }[] = [];
+    const toQueue: ParsedEntry[] = [];
     for (const entry of rest) {
       const state = stateByRegister.get(entry.ar.register.id);
       const last = state?.current_value != null ? Number(state.current_value) : Number.NaN;
@@ -627,9 +669,66 @@ function ReadingsForm({
         'Fotos werden an die offline gespeicherten Einträge angehängt — bei den bereits online gespeicherten ggf. im Bearbeiten-Dialog nachreichen.',
       );
     }
-    setValues({});
+    forgetValues(toQueue.map(({ ar }) => ar.register.id));
     setNote('');
     setPhotos([]);
+  }
+
+  /** Hängt die Fotos an alle gespeicherten Readings; Rückgabe: Anzahl. Läuft
+   * NACH den Reading-POSTs: scheitert ein Foto, bleibt der Stand erhalten. */
+  async function uploadPhotos(readingIds: number[]): Promise<number> {
+    if (photos.length === 0 || readingIds.length === 0) return 0;
+    // Browser-Position einmalig als Fallback holen — Backend bevorzugt
+    // EXIF-GPS und nutzt diese Werte nur, wenn das Foto keine GPS-Tags hat
+    // (typisch fuer iOS-capture-Aufnahmen).
+    const fallbackGps = await tryGetDeviceLocation();
+    // Client-side komprimieren — iPhone-Original ist oft 4–6 MB, im Keller mit
+    // schwachem LTE ein Upload-Killer. Schlaegt Decode fehl (Desktop-HEIC),
+    // bleibt das Original und Pillow uebernimmt.
+    const uploadFiles = await Promise.all(photos.map((p) => compressImage(p)));
+    let uploaded = 0;
+    for (const id of readingIds) {
+      for (const file of uploadFiles) {
+        const fd = new FormData();
+        fd.append('photo', file);
+        if (fallbackGps) {
+          fd.append('gps_lat', String(fallbackGps.lat));
+          fd.append('gps_lon', String(fallbackGps.lon));
+        }
+        try {
+          await api.upload<ReadingRead>(`/readings/${id}/photos`, fd, 'POST');
+          uploaded += 1;
+        } catch (err) {
+          const reason = errorMessage(err, 'Übertragung fehlgeschlagen.');
+          setPhotoWarning(
+            `Foto konnte nicht hochgeladen werden (${reason}). Du kannst es später im Bearbeiten-Dialog nachreichen.`,
+          );
+          return uploaded;
+        }
+      }
+    }
+    // Hinweis, wenn der Standort weder per EXIF noch ueber das Geraet bestimmt
+    // werden konnte — z.B. weil der User Standort-Zugriff verweigert hat.
+    if (!fallbackGps) {
+      setPhotoWarning(
+        'Foto hochgeladen, aber kein Standort verfügbar (Browser-Standort verweigert oder kein GPS im Foto).',
+      );
+    }
+    return uploaded;
+  }
+
+  /** Speichert einen Stand; `null`, wenn der Nutzer die Warnung nicht bestätigt. */
+  async function saveOne({ ar, numeric }: ParsedEntry): Promise<ReadingRead | null> {
+    try {
+      return await postOne(ar.register.id, numeric, false);
+    } catch (err) {
+      if (!(err instanceof ApiError && isPlausibilityWarning(err))) throw err;
+      const detail = err.problem.detail ?? err.problem.title;
+      const ok = window.confirm(
+        `${ar.register.label} (${ar.register.obis_code}): ${detail}\n\nTrotzdem speichern?`,
+      );
+      return ok ? postOne(ar.register.id, numeric, true) : null;
+    }
   }
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
@@ -647,13 +746,16 @@ function ReadingsForm({
       setError('Bitte mindestens einen Wert eingeben.');
       return;
     }
+    const timeError = readingTimeError();
+    if (timeError) {
+      setError(timeError);
+      return;
+    }
     setBusy(true);
-    let savedCount = 0;
-    const savedIds: number[] = [];
     try {
       // Erst ALLE Werte parsen — geht der Server mitten im Submit verloren,
       // muss der Rest der Gruppe fertig geparst in die Offline-Queue können.
-      const parsed: { ar: ActiveRegister; numeric: string }[] = [];
+      const parsed: ParsedEntry[] = [];
       for (const { ar, raw } of filled) {
         try {
           parsed.push({ ar, numeric: parseDe(raw) });
@@ -665,108 +767,50 @@ function ReadingsForm({
         }
       }
 
-      for (let index = 0; index < parsed.length; index += 1) {
-        const entry = parsed[index];
-        if (!entry) continue;
-        const { ar, numeric } = entry;
-        let saved: ReadingRead | null = null;
+      const saved: { ar: ActiveRegister; id: number }[] = [];
+      let failure: { err: unknown } | null = null;
+      for (const [index, entry] of parsed.entries()) {
         try {
-          saved = await postOne(ar.register.id, numeric, false);
+          const reading = await saveOne(entry);
+          if (reading !== null) saved.push({ ar: entry.ar, id: reading.id });
         } catch (err) {
+          forgetValues(saved.map(({ ar }) => ar.register.id));
           if (err instanceof NetworkError) {
-            await enqueueRemaining(parsed.slice(index), savedCount);
+            await enqueueRemaining(parsed.slice(index), saved.length);
             return;
           }
-          if (err instanceof ApiError && isPlausibilityWarning(err)) {
-            const detail = err.problem.detail ?? err.problem.title;
-            const ok = window.confirm(
-              `${ar.register.label} (${ar.register.obis_code}): ${detail}\n\nTrotzdem speichern?`,
-            );
-            if (!ok) continue;
-            try {
-              saved = await postOne(ar.register.id, numeric, true);
-            } catch (retryErr) {
-              if (retryErr instanceof NetworkError) {
-                await enqueueRemaining(parsed.slice(index), savedCount);
-                return;
-              }
-              throw retryErr;
-            }
-          } else {
-            throw err;
-          }
-        }
-        if (saved !== null) {
-          savedCount += 1;
-          savedIds.push(saved.id);
+          failure = { err };
+          break;
         }
       }
-      // Foto-Upload für alle erfolgreich gespeicherten Readings dieses
-      // Submits. Läuft NACH den Reading-POSTs (CLAUDE.md: "Foto-Uploads
-      // NICHT in der DB-Transaktion"), und blockt nicht den Erfolgs-Toast:
-      // wenn das Foto scheitert, bleibt der Stand erhalten, der User
-      // bekommt eine separate Warnung.
-      let photoUploaded = 0;
-      let gpsWasMissing = false;
-      if (photos.length > 0 && savedIds.length > 0) {
-        // Browser-Position einmalig als Fallback holen — Backend
-        // bevorzugt EXIF-GPS und nutzt diese Werte nur, wenn das Foto
-        // keine GPS-Tags hat (typisch fuer iOS-capture-Aufnahmen).
-        const fallbackGps = await tryGetDeviceLocation();
-        if (!fallbackGps) gpsWasMissing = true;
-        // Client-side komprimieren — iPhone-Original ist oft 4–6 MB, im
-        // Keller mit schwachem LTE ein Upload-Killer. Schlaegt Decode
-        // fehl (Desktop-HEIC), bleibt das Original und Pillow uebernimmt.
-        const uploadFiles = await Promise.all(photos.map((p) => compressImage(p)));
-        outer: for (const id of savedIds) {
-          for (const file of uploadFiles) {
-            const fd = new FormData();
-            fd.append('photo', file);
-            if (fallbackGps) {
-              fd.append('gps_lat', String(fallbackGps.lat));
-              fd.append('gps_lon', String(fallbackGps.lon));
-            }
-            try {
-              await api.upload<ReadingRead>(`/readings/${id}/photos`, fd, 'POST');
-              photoUploaded += 1;
-            } catch (err) {
-              const reason =
-                err instanceof ApiError ? (err.problem.detail ?? err.problem.title) : 'unbekannt';
-              setPhotoWarning(
-                `Foto konnte nicht hochgeladen werden (${reason}). Du kannst es später im Bearbeiten-Dialog nachreichen.`,
-              );
-              break outer;
-            }
-          }
-        }
+
+      const photoCount = await uploadPhotos(saved.map(({ id }) => id));
+      if (saved.length > 0) onSaved();
+      if (failure !== null) {
+        const reason = submitErrorText(failure.err);
+        setError(
+          saved.length > 0
+            ? `${reason} — Bereits gespeichert: ${saved.map(({ ar }) => ar.register.label).join(', ')}.`
+            : reason,
+        );
+        return;
       }
-      if (savedCount > 0) {
+      if (saved.length > 0) {
         const baseMsg =
-          savedCount === 1
+          saved.length === 1
             ? '1 Stand gespeichert.'
-            : `${savedCount} Stände gespeichert (${formatDateTimeDe(effectiveReadingInput)}).`;
+            : `${saved.length} Stände gespeichert (${formatDateTimeDe(effectiveReadingInput)}).`;
         setSuccess(
-          photoUploaded > 0
+          photoCount > 0
             ? `${baseMsg} ${photos.length === 1 ? 'Foto' : `${photos.length} Fotos`} angehängt.`
             : baseMsg,
         );
-        // Hinweis, wenn der Standort weder per EXIF noch ueber das Geraet
-        // bestimmt werden konnte — z.B. weil der User Standort-Zugriff
-        // verweigert hat. Der Upload selbst war erfolgreich.
-        if (photoUploaded > 0 && gpsWasMissing) {
-          setPhotoWarning(
-            'Foto hochgeladen, aber kein Standort verfügbar (Browser-Standort verweigert oder kein GPS im Foto).',
-          );
-        }
-        setValues({});
+        forgetValues(saved.map(({ ar }) => ar.register.id));
         setNote('');
         setPhotos([]);
-        onSaved();
       }
     } catch (err) {
-      if (err instanceof ApiError) setError(err.problem.detail ?? err.problem.title);
-      else if (err instanceof Error) setError(err.message);
-      else setError('Konnte Eintrag nicht speichern.');
+      setError(submitErrorText(err));
     } finally {
       setBusy(false);
     }
@@ -837,6 +881,7 @@ function ReadingsForm({
               label="Abrechnungsmonat"
               type="month"
               value={historicalMonth}
+              max={lastCompletedMonth()}
               onChange={(e) => setHistoricalMonth(e.target.value)}
               hint="Im Zähler gespeicherter Monatsend-Stand — wird dem Monatsende zugeordnet."
               required
