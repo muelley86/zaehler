@@ -267,3 +267,36 @@ def test_import_erlaubt_je_hauptzaehler_einen_unterzaehler(admin_client: TestCli
     assert wechsel["counts"]["fehler"] == 0, wechsel
     eltern = {p["label"]: p["parent_position_id"] is not None for p in _positions(admin_client)}
     assert eltern == {"Haupt": False, "U1": True, "U2": False}
+
+
+def test_import_tauscht_unterzaehler_ueber_kreuz(admin_client: TestClient) -> None:
+    _owner(admin_client, GRUPPE_A)
+    for i in (1, 2, 3, 4):
+        _mp(admin_client, f"NORD - {i}", f"TEST-{i}")
+
+    def datei(parent_u1: str, parent_u2: str) -> dict[str, Any]:
+        return _payload(
+            _pos("H1", "TEST-1"),
+            _pos("H2", "TEST-2"),
+            _pos("U1", "TEST-3", parent_label=parent_u1),
+            _pos("U2", "TEST-4", parent_label=parent_u2),
+        )
+
+    def eltern() -> dict[str, str | None]:
+        positionen = _positions(admin_client)
+        label = {p["id"]: p["label"] for p in positionen}
+        return {
+            p["label"]: label[p["parent_position_id"]]
+            for p in positionen
+            if p["parent_position_id"] is not None
+        }
+
+    assert _run(admin_client, datei("H1", "H2"), apply=True)["counts"]["fehler"] == 0
+    tausch = _run(admin_client, datei("H2", "H1"), apply=True)
+    assert tausch["counts"]["fehler"] == 0, tausch
+    assert eltern() == {"U1": "H2", "U2": "H1"}
+
+    # Scheitert eine Zuordnung, bleibt die bisherige bestehen.
+    doppelt = _run(admin_client, datei("H2", "H2"), apply=True)
+    assert [m.split(":")[0] for m in _levels(doppelt, "fehler")] == ["U2"]
+    assert eltern() == {"U1": "H2", "U2": "H1"}
