@@ -109,7 +109,7 @@ function MasterPicker<TAssignment, TMaster>({
         <button
           type="button"
           onClick={onCreateRequest}
-          className="text-body-sm font-semibold text-primary hover:underline"
+          className="text-body-sm font-semibold text-primary-deep hover:underline"
         >
           + {config.createMaster.label}
         </button>

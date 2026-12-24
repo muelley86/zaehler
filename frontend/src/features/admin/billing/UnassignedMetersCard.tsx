@@ -82,7 +82,7 @@ export function UnassignedMetersCard({ tick = 0 }: { tick?: number }) {
                     key={m.id}
                     className="flex items-center gap-2 rounded-badge px-2 py-1 text-caption even:bg-fill"
                   >
-                    <Link to={`/admin/messstellen/${m.id}`} className="text-primary">
+                    <Link to={`/admin/messstellen/${m.id}`} className="text-primary-deep">
                       {m.name}
                     </Link>
                     <span className="text-tertiary">{m.serial_numbers}</span>

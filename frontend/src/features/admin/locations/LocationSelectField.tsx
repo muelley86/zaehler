@@ -70,7 +70,7 @@ export function LocationSelectField({
       <button
         type="button"
         onClick={() => setSheetOpen(true)}
-        className="mt-1.5 inline-flex min-h-9 items-center gap-1 px-1 text-body-sm font-semibold text-primary"
+        className="mt-1.5 inline-flex min-h-9 items-center gap-1 px-1 text-body-sm font-semibold text-primary-deep"
       >
         <Plus size={16} aria-hidden />
         Neuer Standort

@@ -31,7 +31,7 @@ const variantClasses: Record<Variant, string> = {
   plain:
     'text-primary-deep hover:bg-[color-mix(in_oklch,var(--primary),transparent_88%)] active:bg-[color-mix(in_oklch,var(--primary),transparent_78%)]',
   destructive:
-    'text-white bg-[linear-gradient(135deg,var(--red),color-mix(in_oklch,var(--red),black_15%))] shadow-[0_4px_12px_oklch(0.65_0.20_25/0.55)] hover:brightness-105 active:brightness-95',
+    'text-white bg-danger-fill shadow-[0_4px_12px_oklch(0.65_0.20_25/0.55)] hover:brightness-105 active:brightness-95',
   bordered:
     'text-label bg-fill border-hairline border-border hover:bg-fill-strong active:bg-fill-strong',
 };

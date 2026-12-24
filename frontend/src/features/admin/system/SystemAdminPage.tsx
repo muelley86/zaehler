@@ -100,7 +100,7 @@ function RestoreSection() {
           <div className="font-semibold">Wiederherstellung abgeschlossen</div>
           <p className="text-caption text-tertiary">{result.message}</p>
           {result.relogin_required ? (
-            <div className="rounded-card border border-orange-500/40 bg-orange-500/10 p-3 text-caption">
+            <div className="rounded-card border border-warning/40 bg-warning/10 p-3 text-caption">
               Die Anmeldedaten stammen jetzt aus dem Backup — bitte neu anmelden.
               <div className="mt-2">
                 <Button variant="filled" size="sm" onClick={() => window.location.assign('/')}>
@@ -141,7 +141,7 @@ function RestoreSection() {
           </dl>
 
           {preview.warnings.length > 0 ? (
-            <ul className="space-y-1 rounded-card border border-yellow-500/40 bg-yellow-500/10 p-3 text-caption">
+            <ul className="space-y-1 rounded-card border border-warning/40 bg-warning/10 p-3 text-caption">
               {preview.warnings.map((w) => (
                 <li key={w}>{w}</li>
               ))}
@@ -149,12 +149,12 @@ function RestoreSection() {
           ) : null}
 
           {incompatible ? (
-            <div className="rounded-card border border-red-500/40 bg-red-500/10 p-3 text-caption">
+            <div className="rounded-card border border-danger/40 bg-danger/10 p-3 text-caption">
               Dieses Backup kann nicht eingespielt werden: Es stammt von einer neueren App-Version.
               Bitte zuerst die App aktualisieren.
             </div>
           ) : (
-            <div className="rounded-card border border-red-500/40 bg-red-500/10 p-3 text-caption">
+            <div className="rounded-card border border-danger/40 bg-danger/10 p-3 text-caption">
               <strong>Achtung:</strong> Alle aktuellen Daten und Fotos werden unwiderruflich durch
               den Backup-Stand ersetzt. Änderungen seit dem Backup gehen verloren.
               <label className="mt-2 flex items-center gap-2">
@@ -169,7 +169,7 @@ function RestoreSection() {
           )}
 
           {error ? (
-            <div className="rounded-card border border-red-500/40 bg-red-500/10 p-3 text-caption">
+            <div className="rounded-card border border-danger/40 bg-danger/10 p-3 text-caption">
               {error}
             </div>
           ) : null}
@@ -214,11 +214,11 @@ function RestoreSection() {
           accept=".zip,application/zip"
           aria-label="Backup-Datei wählen"
           onChange={(e) => void handleFile(e)}
-          className="block w-full text-body text-label file:mr-3 file:rounded-pill file:border-0 file:bg-primary file:px-4 file:py-2 file:text-white"
+          className="block w-full text-body text-label file:mr-3 file:rounded-pill file:border-0 file:bg-primary-fill file:px-4 file:py-2 file:text-white"
         />
         {busy === 'upload' ? <div className="text-caption text-tertiary">Prüfe Backup…</div> : null}
         {error ? (
-          <div className="rounded-card border border-red-500/40 bg-red-500/10 p-3 text-caption">
+          <div className="rounded-card border border-danger/40 bg-danger/10 p-3 text-caption">
             {error}
           </div>
         ) : null}

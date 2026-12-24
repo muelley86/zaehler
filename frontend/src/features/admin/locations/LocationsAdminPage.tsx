@@ -430,7 +430,7 @@ function MapPicker({
         </Button>
       </div>
 
-      <div className="text-center text-[10px] text-quaternary">
+      <div className="text-center text-[10px] text-tertiary">
         Suche via{' '}
         <a
           href="https://nominatim.openstreetmap.org/"

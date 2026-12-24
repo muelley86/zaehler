@@ -34,7 +34,7 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
         <input
           ref={ref}
           className={cx(
-            'h-11 w-full bg-transparent text-body text-label outline-hidden placeholder:text-quaternary',
+            'h-11 w-full bg-transparent text-body text-label outline-hidden placeholder:text-tertiary',
             numeric && 'num',
             inputClassName,
           )}

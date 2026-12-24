@@ -37,7 +37,7 @@ function Zeilenname({
       aria-pressed={gewaehlt}
       onClick={() => onWaehle(zeile.key)}
       className={`text-left underline-offset-2 hover:underline ${
-        gewaehlt ? 'font-semibold text-primary' : 'text-label'
+        gewaehlt ? 'font-semibold text-primary-deep' : 'text-label'
       }`}
     >
       {zeile.label}
@@ -66,7 +66,7 @@ export function CompareTable({
               <th key={lauf.run_id} scope="col" className="py-1 pr-3 text-right align-bottom">
                 <Link
                   to={`/admin/abrechnungskreise/${circleId}/laeufe/${lauf.run_id}`}
-                  className="whitespace-nowrap text-primary"
+                  className="whitespace-nowrap text-primary-deep"
                 >
                   {laufLabel(lauf)}
                 </Link>

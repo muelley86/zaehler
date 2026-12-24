@@ -146,7 +146,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const tabBarLink = ({ isActive }: { isActive: boolean }) =>
     cx(
       'flex flex-col items-center gap-1 px-1 pt-2 pb-1.5 text-[10px] font-medium tracking-tight transition-colors',
-      isActive ? 'text-primary' : 'text-tertiary',
+      isActive ? 'text-primary-deep' : 'text-tertiary',
     );
 
   return (
@@ -381,7 +381,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <span
                     className={cx(
                       'text-[10px] font-medium tracking-tight',
-                      isActive ? 'text-primary' : 'text-tertiary',
+                      isActive ? 'text-primary-deep' : 'text-tertiary',
                     )}
                   >
                     Erfassen

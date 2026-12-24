@@ -31,7 +31,7 @@ export function pendingAgeLevel(
 
 /** Tailwind-Hintergrundklasse des Sync-Badges je Alters-Level. */
 export function pendingBadgeClass(level: PendingAgeLevel): string {
-  if (level === 'critical') return 'bg-danger';
-  if (level === 'warn') return 'bg-warning';
-  return 'bg-primary';
+  if (level === 'critical') return 'bg-danger-fill';
+  if (level === 'warn') return 'bg-warning-fill';
+  return 'bg-primary-fill';
 }

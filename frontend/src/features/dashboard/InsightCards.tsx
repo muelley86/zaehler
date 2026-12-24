@@ -46,7 +46,7 @@ function StaleRow({ insight }: { insight: StaleInsight }) {
         {readOnly ? null : (
           <Link
             to={`/erfassen?mp=${insight.mpId}`}
-            className="text-caption font-semibold text-primary hover:underline"
+            className="text-caption font-semibold text-primary-deep hover:underline"
           >
             Jetzt erfassen
           </Link>
@@ -108,7 +108,7 @@ function ExpandableList<T>({
           onClick={() => setExpanded((prev) => !prev)}
           aria-expanded={expanded}
           aria-controls={listId}
-          className="w-full border-t border-separator p-3 text-center text-caption font-semibold text-primary"
+          className="w-full border-t border-separator p-3 text-center text-caption font-semibold text-primary-deep"
         >
           {expanded ? 'weniger anzeigen' : `+${items.length - MAX_VISIBLE} weitere`}
         </button>

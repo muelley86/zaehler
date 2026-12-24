@@ -34,10 +34,15 @@
   --color-gas: var(--gas);
   --color-water: var(--water);
   --color-oil: var(--oil);
-  /* Werte = --green/--yellow/--red unten — bei Änderung beide Stellen pflegen. */
-  --color-success: oklch(0.72 0.15 150);
-  --color-warning: oklch(0.75 0.16 70);
-  --color-danger: oklch(0.65 0.2 25);
+  --color-primary-fill: var(--primary-fill);
+
+  /* Text- und Tönungsfarben je Theme; ``-fill`` = Fläche unter weißer Schrift. */
+  --color-success: var(--success);
+  --color-success-fill: var(--success-fill);
+  --color-warning: var(--warning);
+  --color-warning-fill: var(--warning-fill);
+  --color-danger: var(--danger);
+  --color-danger-fill: var(--danger-fill);
 
   --radius-card: 20px;
   --radius-sheet: 28px;
@@ -130,7 +135,7 @@
 
   input::placeholder,
   textarea::placeholder {
-    color: var(--color-gray-400);
+    color: var(--tertiary);
   }
 }
 
@@ -150,15 +155,20 @@
 
   --label: oklch(0.18 0.01 60);
   --secondary: oklch(0.42 0.012 60);
-  --tertiary: oklch(0.62 0.012 60);
+  --tertiary: oklch(0.5 0.012 60);
   --quaternary: oklch(0.78 0.01 60);
 
   --fill: oklch(0.92 0.012 60 / 0.5);
   --fill-strong: oklch(0.88 0.014 60 / 0.7);
   --separator: oklch(0.85 0.008 60 / 0.4);
-  /* Hintergrund für hervorgehobene Kopfzeilen (z. B. Rechnungsempfänger). Hell bewusst
-     gleich --primary-soft, aber anders als dieses themenfähig (Dark: gedämpftes Orange). */
+  /* Hintergrund für hervorgehobene Kopfzeilen (z. B. Rechnungsempfänger). Gleiche
+     Werte wie --primary-soft (Tönung für Auswahl und Chips). */
   --accent-tint: oklch(0.92 0.06 60);
+  --primary-deep: oklch(0.49 0.135 48);
+  --primary-soft: oklch(0.92 0.06 60);
+  --success: oklch(0.48 0.12 150);
+  --warning: oklch(0.5 0.115 65);
+  --danger: oklch(0.51 0.19 25);
 
   color-scheme: light;
 }
@@ -177,13 +187,18 @@
 
   --label: oklch(0.97 0.005 70);
   --secondary: oklch(0.78 0.012 60);
-  --tertiary: oklch(0.58 0.012 60);
+  --tertiary: oklch(0.71 0.012 60);
   --quaternary: oklch(0.42 0.012 60);
 
   --fill: oklch(0.3 0.014 60 / 0.5);
   --fill-strong: oklch(0.38 0.016 60 / 0.7);
   --separator: oklch(0.32 0.01 60 / 0.5);
   --accent-tint: oklch(0.32 0.06 55);
+  --primary-deep: oklch(0.79 0.13 58);
+  --primary-soft: oklch(0.32 0.06 55);
+  --success: oklch(0.78 0.15 150);
+  --warning: oklch(0.8 0.14 75);
+  --danger: oklch(0.75 0.14 25);
 
   color-scheme: dark;
 }
@@ -204,13 +219,18 @@
 
     --label: oklch(0.97 0.005 70);
     --secondary: oklch(0.78 0.012 60);
-    --tertiary: oklch(0.58 0.012 60);
+    --tertiary: oklch(0.71 0.012 60);
     --quaternary: oklch(0.42 0.012 60);
 
     --fill: oklch(0.3 0.014 60 / 0.5);
     --fill-strong: oklch(0.38 0.016 60 / 0.7);
     --separator: oklch(0.32 0.01 60 / 0.5);
     --accent-tint: oklch(0.32 0.06 55);
+    --primary-deep: oklch(0.79 0.13 58);
+    --primary-soft: oklch(0.32 0.06 55);
+    --success: oklch(0.78 0.15 150);
+    --warning: oklch(0.8 0.14 75);
+    --danger: oklch(0.75 0.14 25);
 
     color-scheme: dark;
   }
@@ -221,8 +241,12 @@
    =========================================================== */
 :root {
   --primary: oklch(0.72 0.17 55);
-  --primary-deep: oklch(0.62 0.17 50);
-  --primary-soft: oklch(0.92 0.06 60);
+  /* Flächen unter weißer Schrift: mindestens 4,5:1 */
+  --primary-fill: oklch(0.57 0.155 48);
+  --primary-fill-end: oklch(0.51 0.145 46);
+  --success-fill: oklch(0.49 0.12 150);
+  --danger-fill: oklch(0.53 0.19 25);
+  --warning-fill: oklch(0.51 0.115 65);
 
   --electricity: oklch(0.78 0.16 80);
   --gas: oklch(0.72 0.14 35);
@@ -346,7 +370,7 @@
   background: linear-gradient(135deg, var(--oil), color-mix(in oklch, var(--oil), transparent 30%));
 }
 @utility bg-gradient-primary {
-  background: linear-gradient(135deg, var(--primary), var(--primary-deep));
+  background: linear-gradient(135deg, var(--primary-fill), var(--primary-fill-end));
 }
 
 /* Type-Glows: warmer Drop-Shadow + Inset-Highlight */

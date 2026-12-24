@@ -27,7 +27,7 @@ const STATUS_CLASS: Record<BillingMonthStatus, string> = {
   rechnung: 'bg-fill-strong text-secondary',
   entwurf: 'bg-warning/15 text-warning',
   festgeschrieben: 'bg-success/10 text-success',
-  uebertragen: 'bg-success text-white',
+  uebertragen: 'bg-success-fill text-white',
 };
 
 const STATUS_TEXT: Record<BillingMonthStatus, string> = {
@@ -130,7 +130,7 @@ export function MonthOverviewCard({ tick = 0 }: { tick?: number }) {
                 {data.kreise.map((k) => (
                   <tr key={k.circle_id} className="border-t border-separator even:bg-fill">
                     <th scope="row" className="py-1 pr-3 text-left font-normal">
-                      <Link to={`/admin/abrechnungskreise/${k.circle_id}`} className="text-primary">
+                      <Link to={`/admin/abrechnungskreise/${k.circle_id}`} className="text-primary-deep">
                         {k.code}
                       </Link>
                     </th>

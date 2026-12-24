@@ -220,7 +220,7 @@ export function BillingRunDetailPage() {
     <>
       <Link
         to={`/admin/abrechnungskreise/${circleId}`}
-        className="mb-2 inline-flex items-center gap-1 text-body text-primary"
+        className="mb-2 inline-flex items-center gap-1 text-body text-primary-deep"
       >
         <ArrowLeft size={16} /> Abrechnungskreis
       </Link>
@@ -268,7 +268,7 @@ export function BillingRunDetailPage() {
         {r !== null ? (
           <Link
             to={`/admin/abrechnungskreise/${circleId}/laeufe/${run.id}/anhang`}
-            className="inline-flex items-center gap-1 text-body text-primary"
+            className="inline-flex items-center gap-1 text-body text-primary-deep"
           >
             <FileText size={16} /> Rechnungsanhang (Druckansicht)
           </Link>
@@ -277,7 +277,7 @@ export function BillingRunDetailPage() {
         <a
           href={`/api/v1${base}/monats-json`}
           download
-          className="inline-flex items-center gap-1 text-body text-primary"
+          className="inline-flex items-center gap-1 text-body text-primary-deep"
         >
           <Download size={16} /> Monats-JSON für Excel
         </a>

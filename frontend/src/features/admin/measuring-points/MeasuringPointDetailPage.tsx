@@ -901,11 +901,11 @@ function PhysicalMeterRow({
         </div>
         <div className="num mt-0.5 text-caption text-tertiary">
           {meter.installed_at} – {meter.removed_at ?? 'aktiv'}
-          <span className="ml-2 text-quaternary">
+          <span className="ml-2 text-tertiary">
             · {meter.registers.length} {meter.registers.length === 1 ? 'Register' : 'Register'}
           </span>
           {meter.transformer_factor !== null ? (
-            <span className="ml-2 text-quaternary">· Wandler ×{meter.transformer_factor}</span>
+            <span className="ml-2 text-tertiary">· Wandler ×{meter.transformer_factor}</span>
           ) : null}
         </div>
       </div>
@@ -1176,7 +1176,7 @@ function BackLink() {
   return (
     <Link
       to="/admin/messstellen"
-      className="inline-flex items-center gap-1 text-caption font-semibold text-primary-deep transition-colors hover:text-primary"
+      className="inline-flex items-center gap-1 text-caption font-semibold text-primary-deep transition-colors hover:text-primary-deep"
     >
       <ArrowLeft size={14} />
       Messstellen

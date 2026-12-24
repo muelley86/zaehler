@@ -102,7 +102,7 @@ export function MeasuringPointNotes({ mpId, variant }: MeasuringPointNotesProps)
       <div className="text-body-sm text-tertiary">Lade…</div>
     ) : notes.length === 0 ? (
       variant === 'card' ? (
-        <div className="text-caption text-quaternary italic">Noch keine Notizen.</div>
+        <div className="text-caption text-tertiary italic">Noch keine Notizen.</div>
       ) : null
     ) : (
       <ul className="divide-y divide-separator overflow-hidden rounded-card border-hairline border-border bg-fill/60">
@@ -143,7 +143,7 @@ export function MeasuringPointNotes({ mpId, variant }: MeasuringPointNotesProps)
           maxLength={NOTE_MAX_LENGTH}
           rows={3}
           placeholder="Notiz zur Messstelle …"
-          className="w-full resize-y rounded-card border-hairline border-border bg-fill px-3.5 py-2.5 text-body text-label outline-hidden transition-colors placeholder:text-quaternary focus:border-primary focus:bg-surface-solid"
+          className="w-full resize-y rounded-card border-hairline border-border bg-fill px-3.5 py-2.5 text-body text-label outline-hidden transition-colors placeholder:text-tertiary focus:border-primary focus:bg-surface-solid"
         />
       </label>
       <div className="flex items-center justify-between gap-2">

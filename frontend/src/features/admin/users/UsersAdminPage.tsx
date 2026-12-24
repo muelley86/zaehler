@@ -260,7 +260,7 @@ function UserRow({
         <div
           className={cx(
             'truncate text-body-sm',
-            user.email ? 'text-secondary' : 'text-quaternary italic',
+            user.email ? 'text-secondary' : 'text-tertiary italic',
           )}
         >
           {user.email ?? '—'}

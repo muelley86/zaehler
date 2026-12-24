@@ -101,7 +101,7 @@ function FilterDropdowns({
 
 function ResetButton({ onReset }: { onReset: () => void }) {
   return (
-    <button type="button" onClick={onReset} className="text-caption font-semibold text-primary">
+    <button type="button" onClick={onReset} className="text-caption font-semibold text-primary-deep">
       {RESET_LABEL}
     </button>
   );
@@ -168,7 +168,7 @@ export function DashboardFilters(props: DashboardFiltersProps) {
         >
           Filter
           {activeCount > 0 ? (
-            <span className="num inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-primary px-1.5 text-caption font-semibold text-white">
+            <span className="num inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-primary-fill px-1.5 text-caption font-semibold text-white">
               {activeCount}
             </span>
           ) : null}

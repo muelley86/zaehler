@@ -25,7 +25,7 @@ function v(name: string): string {
 
 function readTheme(): ChartTheme {
   return {
-    axis: v('--tertiary') || 'oklch(0.62 0.012 60)',
+    axis: v('--tertiary') || 'oklch(0.5 0.012 60)',
     grid: v('--separator') || 'oklch(0.85 0.008 60 / 0.4)',
     tooltipBg: v('--surface-solid') || 'oklch(0.99 0.004 70)',
     tooltipBorder: v('--border') || 'oklch(0.88 0.008 60 / 0.5)',

@@ -36,7 +36,7 @@ function Delta({ wert, einheit }: { wert: string | null; einheit: 'kwh' | 'eur' 
   if (wert === null || Number(wert) === 0) return <span className="text-tertiary">—</span>;
   const positiv = Number(wert) > 0;
   return (
-    <span className={positiv ? 'text-warning' : 'text-primary'}>
+    <span className={positiv ? 'text-warning' : 'text-primary-deep'}>
       {positiv ? '+' : ''}
       {einheit === 'eur' ? eur(wert) : formatDe(wert)}
     </span>

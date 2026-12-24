@@ -154,7 +154,7 @@ export function BillingAttachmentPage() {
       <div className="mb-3 flex items-center justify-between gap-2 print:hidden">
         <Link
           to={`/admin/abrechnungskreise/${circleId}/laeufe/${runId ?? ''}`}
-          className="inline-flex items-center gap-1 text-body text-primary"
+          className="inline-flex items-center gap-1 text-body text-primary-deep"
         >
           <ArrowLeft size={16} /> Abrechnungslauf
         </Link>

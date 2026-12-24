@@ -198,7 +198,7 @@ function VmpCard({
           >
             <span
               className={`num w-4 shrink-0 text-center font-semibold ${
-                c.sign < 0 ? 'text-danger' : 'text-primary'
+                c.sign < 0 ? 'text-danger' : 'text-primary-deep'
               }`}
             >
               {c.sign < 0 ? '−' : '+'}

@@ -740,7 +740,7 @@ export function ReadingsListPage() {
                 setKindFilter(new Set());
                 setSearch('');
               }}
-              className="text-caption font-semibold text-primary"
+              className="text-caption font-semibold text-primary-deep"
             >
               Filter zurücksetzen
             </button>
@@ -1010,7 +1010,7 @@ const ReadingItem = memo(function ReadingItem({
                 aria-label="Fotos anzeigen"
                 title="Fotos anzeigen"
                 data-testid="reading-photo-indicator"
-                className="inline-flex items-center gap-1 rounded-full bg-fill px-2 py-0.5 text-caption text-primary hover:bg-fill-strong"
+                className="inline-flex items-center gap-1 rounded-full bg-fill px-2 py-0.5 text-caption text-primary-deep hover:bg-fill-strong"
               >
                 <ImageIcon size={12} />
                 {reading.photos.length > 1 ? `Fotos (${reading.photos.length})` : 'Foto'}
@@ -1152,7 +1152,7 @@ const DeliveryItem = memo(function DeliveryItem({
           </div>
         </div>
         <div className="shrink-0 text-right">
-          <div className="num text-headline text-primary">+ {formatDe(delivery.amount)}</div>
+          <div className="num text-headline text-primary-deep">+ {formatDe(delivery.amount)}</div>
           <div className="text-caption text-tertiary">{info.unit}</div>
         </div>
       </div>
@@ -1414,7 +1414,7 @@ function PhotoEditField({
                 aria-label={markedForRemoval ? 'Doch behalten' : 'Foto entfernen'}
                 className={cx(
                   'absolute -top-1.5 -right-1.5 inline-flex h-6 w-6 items-center justify-center rounded-full text-white shadow-sm',
-                  markedForRemoval ? 'bg-secondary' : 'bg-danger',
+                  markedForRemoval ? 'bg-secondary' : 'bg-danger-fill',
                 )}
               >
                 <X size={13} />
@@ -1483,7 +1483,7 @@ function PendingThumb({ file, onRemove }: { file: File; onRemove: () => void }) 
         type="button"
         onClick={onRemove}
         aria-label="Verwerfen"
-        className="absolute -top-1.5 -right-1.5 inline-flex h-6 w-6 items-center justify-center rounded-full bg-danger text-white shadow-sm"
+        className="absolute -top-1.5 -right-1.5 inline-flex h-6 w-6 items-center justify-center rounded-full bg-danger-fill text-white shadow-sm"
       >
         <X size={13} />
       </button>

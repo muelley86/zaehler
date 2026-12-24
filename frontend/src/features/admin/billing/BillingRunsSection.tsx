@@ -149,7 +149,7 @@ export function BillingRunsSection({ circleId }: { circleId: number }) {
                   <td className="py-1 pr-3">
                     <Link
                       to={`/admin/abrechnungskreise/${circleId}/laeufe/${r.id}`}
-                      className="text-primary"
+                      className="text-primary-deep"
                     >
                       {r.monat} · V{r.version}
                     </Link>

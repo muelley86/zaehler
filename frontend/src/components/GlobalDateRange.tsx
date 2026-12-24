@@ -41,7 +41,7 @@ export function GlobalDateRange({ variant }: { variant: 'sidebar' | 'mobile' }) 
             <button
               type="button"
               onClick={resetDateRange}
-              className="mt-1 self-start text-caption font-semibold text-primary"
+              className="mt-1 self-start text-caption font-semibold text-primary-deep"
             >
               Datum zurücksetzen
             </button>

@@ -848,7 +848,7 @@ function ReadingsForm({
                 className={cx(
                   'flex-1 rounded-pill border-hairline px-3 py-2 text-body-sm font-semibold',
                   readingMode === 'current'
-                    ? 'border-primary bg-primary text-white'
+                    ? 'border-primary bg-primary-fill text-white'
                     : 'border-border bg-fill text-secondary',
                 )}
               >
@@ -860,7 +860,7 @@ function ReadingsForm({
                 className={cx(
                   'flex-1 rounded-pill border-hairline px-3 py-2 text-body-sm font-semibold',
                   readingMode === 'historical'
-                    ? 'border-primary bg-primary text-white'
+                    ? 'border-primary bg-primary-fill text-white'
                     : 'border-border bg-fill text-secondary',
                 )}
               >
@@ -948,7 +948,7 @@ function PhotoThumb({ file, onRemove }: { file: File; onRemove: () => void }) {
         type="button"
         onClick={onRemove}
         aria-label="Foto entfernen"
-        className="absolute -top-1.5 -right-1.5 inline-flex h-6 w-6 items-center justify-center rounded-full bg-danger text-white shadow-sm"
+        className="absolute -top-1.5 -right-1.5 inline-flex h-6 w-6 items-center justify-center rounded-full bg-danger-fill text-white shadow-sm"
       >
         <X size={13} />
       </button>
