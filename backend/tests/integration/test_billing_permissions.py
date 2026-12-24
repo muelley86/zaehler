@@ -20,6 +20,7 @@ def test_recorder_ohne_merkmal_wird_abgewiesen(recorder_client: TestClient) -> N
         BASE,
         f"{BASE}/overview",
         f"{BASE}/unassigned-meters",
+        f"{BASE}/recipients",
         f"{BASE}/1",
         f"{BASE}/1/positions",
         f"{BASE}/1/check",
@@ -97,3 +98,25 @@ def test_admin_setzt_das_merkmal(
 def test_merkmal_steht_in_der_eigenen_kennung(recorder_client: TestClient) -> None:
     me = recorder_client.get("/api/v1/auth/me").json()
     assert me["can_billing"] is False
+
+
+def test_empfaengerauswahl_nennt_nur_id_und_name(
+    admin_client: TestClient, recorder_client: TestClient, recorder_user: User, db: Session
+) -> None:
+    """Fuer die Restposition reicht der Name - Anschrift und Kontakt bleiben der Verwaltung."""
+    ids = {}
+    for name in ("Muster B KG", "muster A KG"):
+        body = {"name": name, "note": "vertraulich"}
+        antwort = admin_client.post("/api/v1/owners", json=body)
+        assert antwort.status_code == 201, antwort.text
+        ids[name] = antwort.json()["id"]
+    recorder_user.can_billing = True
+    db.commit()
+
+    assert recorder_client.get("/api/v1/owners").status_code == 403
+    antwort = recorder_client.get(f"{BASE}/recipients")
+    assert antwort.status_code == 200, antwort.text
+    assert antwort.json() == [
+        {"id": ids["muster A KG"], "name": "muster A KG"},
+        {"id": ids["Muster B KG"], "name": "Muster B KG"},
+    ]

@@ -24,8 +24,8 @@ import type {
   BillingCircleRead,
   BillingPositionKind,
   BillingPositionRead,
+  BillingRecipientOption,
   MeasuringPointRead,
-  OwnerRead,
 } from '@/lib/types';
 
 import { BillingRunsSection } from './BillingRunsSection';
@@ -47,7 +47,9 @@ export function BillingCircleDetailPage() {
   const [circle, setCircle] = useState<BillingCircleRead | null>(null);
   const [positions, setPositions] = useState<BillingPositionRead[]>([]);
   const [meters, setMeters] = useState<MeasuringPointRead[]>([]);
-  const [owners, setOwners] = useState<OwnerRead[]>([]);
+  const [owners, setOwners] = useState<BillingRecipientOption[]>([]);
+  const [metersError, setMetersError] = useState<string | null>(null);
+  const [ownersError, setOwnersError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editCircle, setEditCircle] = useState(false);
   const [positionSheet, setPositionSheet] = useState<{
@@ -81,15 +83,15 @@ export function BillingCircleDetailPage() {
     api
       .get<MeasuringPointRead[]>('/measuring-points')
       .then((d) => setMeters(d.filter((m) => m.type === 'electricity')))
-      .catch(() => {
-        /* Auswahl bleibt leer */
-      });
+      .catch((err: unknown) =>
+        setMetersError(errorText(err, 'Messstellen konnten nicht geladen werden.')),
+      );
     api
-      .get<OwnerRead[]>('/owners')
+      .get<BillingRecipientOption[]>('/billing-circles/recipients')
       .then(setOwners)
-      .catch(() => {
-        /* Auswahl bleibt leer */
-      });
+      .catch((err: unknown) =>
+        setOwnersError(errorText(err, 'Empfänger konnten nicht geladen werden.')),
+      );
   }, []);
 
   async function removeCircle() {
@@ -249,6 +251,8 @@ export function BillingCircleDetailPage() {
             positions={positions}
             meters={meters}
             owners={owners}
+            metersError={metersError}
+            ownersError={ownersError}
             onSaved={() => {
               setPositionSheet(null);
               refresh();
@@ -310,6 +314,8 @@ function PositionForm({
   positions,
   meters,
   owners,
+  metersError,
+  ownersError,
   onSaved,
   onCancel,
 }: {
@@ -317,7 +323,9 @@ function PositionForm({
   position: BillingPositionRead | null;
   positions: BillingPositionRead[];
   meters: MeasuringPointRead[];
-  owners: OwnerRead[];
+  owners: BillingRecipientOption[];
+  metersError: string | null;
+  ownersError: string | null;
   onSaved: () => void;
   onCancel: () => void;
 }) {
@@ -421,6 +429,7 @@ function PositionForm({
             searchThreshold={0}
             autoFocusSearch
           />
+          {metersError ? <div className="text-caption text-danger">{metersError}</div> : null}
           <Select
             label="Unterzähler von (optional)"
             value={parentId}
@@ -450,6 +459,7 @@ function PositionForm({
               </option>
             ))}
           </Select>
+          {ownersError ? <div className="text-caption text-danger">{ownersError}</div> : null}
           <TextField
             label="Kostenstelle"
             value={kst}

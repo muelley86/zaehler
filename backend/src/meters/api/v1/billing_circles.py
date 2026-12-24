@@ -20,6 +20,7 @@ from meters.models import (
     BillingInvoice,
     BillingPosition,
     BillingPositionKind,
+    Owner,
 )
 from meters.schemas.billing_circle import (
     BillingCheckRead,
@@ -30,6 +31,7 @@ from meters.schemas.billing_circle import (
     BillingPositionOrder,
     BillingPositionRead,
     BillingPositionUpdate,
+    BillingRecipientOption,
     UnassignedMeterRead,
 )
 from meters.schemas.billing_history import BillingHistory
@@ -212,6 +214,13 @@ def unassigned(
 ) -> list[UnassignedMeterRead]:
     """Strom-Messstellen, die zum Stichtag (Standard heute) in keinem Kreis abgerechnet werden."""
     return unassigned_meters(db, stichtag or date.today())
+
+
+@router.get("/recipients", response_model=list[BillingRecipientOption])
+def recipient_options(db: DbDep, _user: BillingUser) -> list[BillingRecipientOption]:
+    """Eigentuemer als Empfaenger der Restposition; ``/owners`` ist der Verwaltung vorbehalten."""
+    rows = db.scalars(select(Owner).order_by(func.lower(Owner.name)))
+    return [BillingRecipientOption.model_validate(o) for o in rows]
 
 
 _MONAT = r"^(19|20)\d{2}-(0[1-9]|1[0-2])$"

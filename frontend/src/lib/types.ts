@@ -503,6 +503,12 @@ export interface UnassignedMeterRead {
   serial_numbers: string;
 }
 
+/** Auswahl des Empfängers einer Restposition (nur Kennung und Name). */
+export interface BillingRecipientOption {
+  id: number;
+  name: string;
+}
+
 export type BillingRunStatus = 'entwurf' | 'festgeschrieben' | 'ersetzt';
 
 export interface BillingRunFinding {

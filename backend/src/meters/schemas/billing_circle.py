@@ -131,6 +131,13 @@ class UnassignedMeterRead(BaseModel):
     serial_numbers: str
 
 
+class BillingRecipientOption(APIModel):
+    """Auswahl des Empfaengers einer Restposition - bewusst ohne Anschrift und Kontaktdaten."""
+
+    id: int
+    name: str
+
+
 class BillingCheckRead(BaseModel):
     stichtag: date
     positions: list[BillingCheckRow]
