@@ -213,3 +213,36 @@ def test_restore_bewahrt_die_wal_datei_der_alten_db(
     (kept,) = box.db.parent.glob("meters.db.broken-*-wal")
     assert kept.read_bytes() == b"wal"
     assert not (box.db.parent / wal_name).exists()
+
+
+# --- Abbruch ohne Backup -----------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("args", "danach"),
+    [
+        (("upgrade-app",), "reset --hard"),
+        (("rollback", "v1.0.0"), "checkout"),
+        (("repair-midnight-readings", "--apply"), "repair-midnight-readings"),
+    ],
+)
+def test_ohne_backup_geht_es_nur_mit_schalter_weiter(
+    box: Box, args: tuple[str, ...], danach: str
+) -> None:
+    box.db.write_bytes(b"defekt" * 1000)
+    # Die Schritte vor dem Backup schreiben unter /etc — im Test übersprungen.
+    script = box.app / "repo" / "deploy" / "lxc" / "zaehler.sh"
+    text = script.read_text(encoding="utf-8")
+    script.write_text(
+        text.replace("/etc/sudoers.d/", f"{box.app}/").replace(
+            "/etc/systemd/system/", f"{box.app}/"
+        ),
+        encoding="utf-8",
+    )
+    abgebrochen = box.run("zaehler.sh", *args)
+    assert abgebrochen.returncode != 0
+    assert "--skip-backup" in abgebrochen.stderr
+    assert danach not in box.calls
+
+    box.run("zaehler.sh", *args, "--skip-backup")
+    assert danach in box.calls

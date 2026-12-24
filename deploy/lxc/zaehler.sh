@@ -760,7 +760,7 @@ cmd_upgrade_app() {
     fi
 
     step "1/8  Backup der Datenbank"
-    cmd_backup || warn "Backup fehlgeschlagen — Update wird trotzdem fortgesetzt."
+    backup_or_abort
 
     step "2/8  Code aktualisieren (git fetch + reset)"
     # Idempotent: fetch + hard reset auf den gewünschten Branch (Default main).
@@ -851,6 +851,19 @@ cmd_backup() {
     else
         "$REPO_DIR/deploy/lxc/backup.sh"
     fi
+}
+
+# Sicherung vor einem Eingriff. Scheitert sie, wird abgebrochen — ohne frischen
+# Stand gäbe es nach einer missglückten Migration keinen Weg zurück. Bewusstes
+# Weitermachen nur mit dem Schalter --skip-backup.
+backup_or_abort() {
+    if [ "$SKIP_BACKUP" = "1" ]; then
+        warn "Backup übersprungen (--skip-backup)."
+        return 0
+    fi
+    cmd_backup || die "Backup fehlgeschlagen — abgebrochen, es wurde nichts verändert.
+  Ursache beheben (Speicherplatz? Datenbank beschädigt?) oder bewusst ohne
+  Sicherung fortfahren: denselben Befehl mit --skip-backup wiederholen."
 }
 
 # -----------------------------------------------------------------------------
@@ -1521,7 +1534,7 @@ $(as_user "git -C '$REPO_DIR' tag" | tr '\n' ' ')"
     fi
 
     step "1/6  Backup der Datenbank"
-    cmd_backup || warn "Backup fehlgeschlagen — Rollback wird trotzdem fortgesetzt."
+    backup_or_abort
 
     step "2/6  Auf '$ref' wechseln (detached HEAD)"
     as_user "git -C '$REPO_DIR' checkout --quiet '$ref'"
@@ -1682,6 +1695,11 @@ ${C_BOLD}zaehler.sh — Verwaltungsskript für die Zählerstand-App${C_RESET}
                          meldet bekannte Schwachstellen in Front- und
                          Backend-Abhängigkeiten
 
+  ${C_BOLD}Schalter:${C_RESET}
+    --skip-backup        Bei upgrade-app, upgrade-all, rollback und repair-*:
+                         ohne vorherige Sicherung fortfahren. Ohne den Schalter
+                         bricht ein gescheitertes Backup den Vorgang ab.
+
   ${C_BOLD}Diagnose:${C_RESET}
     status               Übersicht: Service, Versionen, DB, Backups, Repo
 
@@ -1733,7 +1751,7 @@ _run_meters_repair() {
         die "Unbekanntes Argument '$arg' (nur --apply erlaubt)."
     fi
     if [ "$extra" = "--apply" ]; then
-        cmd_backup || warn "Backup fehlgeschlagen — Reparatur wird trotzdem fortgesetzt."
+        backup_or_abort
     fi
     as_user "cd '$REPO_DIR/backend' && uv run python -m meters.cli $sub $extra"
 }
@@ -1759,6 +1777,14 @@ cmd_recompute_monthly() {
 # -----------------------------------------------------------------------------
 # Dispatcher
 # -----------------------------------------------------------------------------
+
+# --skip-backup darf an beliebiger Stelle stehen.
+SKIP_BACKUP=0
+cli_args=()
+for cli_arg in "$@"; do
+    if [ "$cli_arg" = "--skip-backup" ]; then SKIP_BACKUP=1; else cli_args+=("$cli_arg"); fi
+done
+set -- ${cli_args[@]+"${cli_args[@]}"}
 
 case "${1:-help}" in
     install)         cmd_install ;;
