@@ -208,3 +208,15 @@ def test_zaehler_im_monat_ausgebaut_ohne_nachfolger() -> None:
     assert (w.stand_neu.wert, w.stand_neu.art) == (D("130"), "abgelesen")
     assert w.kwh == D("30")
     assert _codes(w.befunde) == ["ausgebaut"]
+
+
+def test_zaehlertausch_ohne_anfangsstand_behaelt_verbrauch_des_alten_zaehlers() -> None:
+    """Fehlen dem neuen Zaehler die Staende, darf der Verbrauch des alten nicht verschwinden."""
+    tausch = date(2026, 8, 15)
+    alt = _geraet(_reg((ALT, "100"), (tausch, "400")), faktor=2, bis=tausch, sn="ALT")
+    neu = _geraet(_reg(), seit=tausch, sn="NEU")
+    w = monatswerte([alt, neu], ALT, NEU, 3)
+    assert w.korrektur_kwh == D("600")  # (400 - 100) x 2
+    assert "ALT" in w.korrektur_notizen[0]
+    assert w.stand_neu is None and w.kwh is None
+    assert _codes(w.befunde) == ["zaehlertausch", "ohne_ablesung"]

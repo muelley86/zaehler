@@ -220,6 +220,8 @@ def monatswerte(
         )
     alt = stand_am(letzter.registers, max(alt_tag, letzter.installed_at))
     neu = stand_am(letzter.registers, neu_bis)
+    if erg.korrektur_notizen:  # schon hier: gilt auch, wenn die Staende von Hand ergaenzt werden
+        erg.korrektur_kwh = korrektur
     if alt is None or neu is None:
         erg.befunde.append(("ohne_ablesung", "Keine Ablesung fuer den Monatsend-Stand."))
         return erg
