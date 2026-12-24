@@ -6,7 +6,7 @@ from decimal import Decimal
 from pydantic import BaseModel, Field, field_validator
 
 from meters.core.config import settings
-from meters.core.timeutil import shift_local_midnight
+from meters.core.timeutil import shift_local_midnight, to_naive_utc
 from meters.schemas.common import APIModel, DecimalStr, UtcDateTime
 
 # Toleranz für Client-Server-Clock-Skew — Smartphones im Feld können
@@ -15,14 +15,12 @@ from meters.schemas.common import APIModel, DecimalStr, UtcDateTime
 _FUTURE_TOLERANCE = timedelta(minutes=5)
 
 
-def _reject_future_timestamp(value: datetime | None) -> datetime | None:
-    if value is None:
-        return value
-    # Naive datetimes (kein tzinfo) werden als UTC interpretiert.
-    aware = value if value.tzinfo is not None else value.replace(tzinfo=UTC)
-    if aware > datetime.now(UTC) + _FUTURE_TOLERANCE:
-        raise ValueError("reading_at darf nicht in der Zukunft liegen.")
-    return value
+def past_naive_utc(value: datetime, field: str) -> datetime:
+    """Zeitpunkt als naives UTC (wie in der DB); lehnt Zeitpunkte in der Zukunft ab."""
+    utc = to_naive_utc(value)
+    if utc > to_naive_utc(datetime.now(UTC)) + _FUTURE_TOLERANCE:
+        raise ValueError(f"{field} darf nicht in der Zukunft liegen.")
+    return utc
 
 
 def _normalize_reading_at(value: datetime | None) -> datetime | None:
@@ -33,12 +31,12 @@ def _normalize_reading_at(value: datetime | None) -> datetime | None:
     if value is None:
         return value
     shifted = shift_local_midnight(value, settings.timezone)
-    return _reject_future_timestamp(shifted)
+    return past_naive_utc(shifted, "reading_at")
 
 
 class ReadingCreate(BaseModel):
     register_id: int
-    value: Decimal
+    value: Decimal = Field(ge=0)
     reading_at: datetime
     note: str | None = Field(default=None, max_length=500)
     acknowledge_warnings: bool = Field(
@@ -59,7 +57,7 @@ class ReadingCreate(BaseModel):
 
 
 class ReadingUpdate(BaseModel):
-    value: Decimal | None = None
+    value: Decimal | None = Field(default=None, ge=0)
     reading_at: datetime | None = None
     note: str | None = Field(default=None, max_length=500)
     acknowledge_warnings: bool = False

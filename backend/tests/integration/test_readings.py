@@ -4,7 +4,13 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from meters.models import MeasuringPoint, User, UserMeasuringPointAccess
+from meters.models import (
+    AuditAction,
+    AuditLog,
+    MeasuringPoint,
+    User,
+    UserMeasuringPointAccess,
+)
 
 
 def _setup_water_mp(admin_client: TestClient) -> int:
@@ -545,3 +551,66 @@ def test_bulk_delete_readings_recorder_permissions(
     remaining = {r["id"] for r in admin_client.get("/api/v1/readings").json()}
     assert a not in remaining
     assert {b, c, d} <= remaining
+
+
+def test_zeitzonen_offset_wird_in_utc_umgerechnet(admin_client: TestClient) -> None:
+    register_id = _create_strom_mp_fuer_offset(admin_client)
+    resp = admin_client.post(
+        "/api/v1/readings",
+        json={
+            "register_id": register_id,
+            "value": "200",
+            "reading_at": "2024-06-01T12:00:00+02:00",
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    assert resp.json()["reading_at"] == "2024-06-01T10:00:00Z"
+
+
+def test_unveraenderter_zeitpunkt_erscheint_nicht_im_audit(
+    admin_client: TestClient, db: Session
+) -> None:
+    register_id = _create_strom_mp_fuer_offset(admin_client)
+    reading = admin_client.post(
+        "/api/v1/readings",
+        json={"register_id": register_id, "value": "200", "reading_at": "2024-06-01T10:00:00Z"},
+    ).json()
+    resp = admin_client.patch(
+        f"/api/v1/readings/{reading['id']}",
+        json={"value": "201", "reading_at": reading["reading_at"]},
+    )
+    assert resp.status_code == 200, resp.text
+    eintrag = db.scalars(
+        select(AuditLog).where(AuditLog.action == AuditAction.UPDATE).order_by(AuditLog.id.desc())
+    ).first()
+    assert eintrag is not None and eintrag.diff is not None
+    assert set(eintrag.diff) == {"value"}
+
+
+def test_negativer_stand_wird_abgelehnt(admin_client: TestClient) -> None:
+    register_id = _create_strom_mp_fuer_offset(admin_client)
+    resp = admin_client.post(
+        "/api/v1/readings",
+        json={
+            "register_id": register_id,
+            "value": "-5",
+            "reading_at": "2024-06-01T10:00:00Z",
+            "acknowledge_warnings": True,
+        },
+    )
+    assert resp.status_code == 422, resp.text
+
+
+def _create_strom_mp_fuer_offset(client: TestClient) -> int:
+    resp = client.post(
+        "/api/v1/measuring-points",
+        json={
+            "name": "Offset",
+            "type": "electricity",
+            "serial_number": "O-1",
+            "installed_at": "2024-01-01",
+            "initial_values": {"1.8.0": "100"},
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    return int(resp.json()["physical_meters"][0]["registers"][0]["id"])

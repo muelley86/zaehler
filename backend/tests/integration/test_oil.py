@@ -480,3 +480,15 @@ def test_doppelte_lieferung_ergibt_409(admin_client: TestClient) -> None:
         f"/api/v1/deliveries/{zweite.json()['id']}", json={"delivery_at": erste["delivery_at"]}
     )
     assert verschoben.status_code == 409, verschoben.text
+
+
+def test_lieferung_mit_offset_und_in_der_zukunft(admin_client: TestClient) -> None:
+    mp = _create_oil(admin_client)
+    tank = next(r for r in mp["physical_meters"][0]["registers"] if r["accepts_deliveries"])
+    url = f"/api/v1/registers/{tank['id']}/deliveries"
+    offset = admin_client.post(
+        url, json={"delivery_at": "2024-06-01T12:00:00+02:00", "amount": "10"}
+    )
+    assert offset.json()["delivery_at"] == "2024-06-01T10:00:00Z"
+    zukunft = admin_client.post(url, json={"delivery_at": "2099-01-01T10:00:00Z", "amount": "10"})
+    assert zukunft.status_code == 422, zukunft.text

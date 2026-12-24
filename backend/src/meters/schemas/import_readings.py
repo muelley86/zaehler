@@ -46,7 +46,7 @@ class ImportPreviewResponse(BaseModel):
 
 class ImportCommitCell(BaseModel):
     reading_date: date
-    value: Decimal
+    value: Decimal = Field(ge=0)
 
 
 class ImportCommitRow(BaseModel):

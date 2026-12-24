@@ -235,6 +235,8 @@ def build_preview(db: Session, *, filename: str, content: bytes) -> ImportPrevie
                 # Echte Excel-Zahlen sind eindeutig, nur Text muss gedeutet werden.
                 is_number = isinstance(raw_value, int | float)
                 value = Decimal(raw_text) if is_number else _parse_decimal(raw_text)
+                if value < 0:
+                    raise ValueError(f"negativer Stand: {raw_text!r}")
                 cells.append(ImportCell(reading_date=col_date, raw=raw_text, value=value))
             except ValueError as exc:
                 cells.append(ImportCell(reading_date=col_date, raw=raw_text, error=str(exc)))
