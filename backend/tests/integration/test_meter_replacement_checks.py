@@ -123,3 +123,12 @@ def test_tausch_uebernimmt_nur_aktive_register_samt_maximalwert(admin_client: Te
         ("Tank", "99999.9"),
         ("Stunden", "9999"),
     ]
+
+
+def test_alten_zaehler_wieder_aktivieren_ergibt_409(admin_client: TestClient) -> None:
+    mp = _strom(admin_client)
+    assert _tausch(admin_client, mp).status_code == 200
+    alt = mp["physical_meters"][0]["id"]
+    resp = admin_client.patch(f"{B}/physical-meters/{alt}", json={"clear_removed_at": True})
+    assert resp.status_code == 409, resp.text
+    assert "aktiven Zähler" in resp.json()["detail"]

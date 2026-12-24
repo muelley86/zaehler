@@ -462,3 +462,21 @@ def test_messstelle_mit_lieferungen_ist_nicht_loeschbar(admin_client: TestClient
     assert resp.status_code == 409, resp.text
     assert "1 Lieferung" in resp.json()["detail"]
     assert len(admin_client.get("/api/v1/deliveries").json()) == 1
+
+
+def test_doppelte_lieferung_ergibt_409(admin_client: TestClient) -> None:
+    mp = _create_oil(admin_client)
+    tank = next(r for r in mp["physical_meters"][0]["registers"] if r["accepts_deliveries"])
+    url = f"/api/v1/registers/{tank['id']}/deliveries"
+    erste = {"delivery_at": "2024-02-01T10:00:00Z", "amount": "1500"}
+    assert admin_client.post(url, json=erste).status_code == 201
+    doppelt = admin_client.post(url, json=erste)
+    assert doppelt.status_code == 409, doppelt.text
+    assert "Lieferung" in doppelt.json()["detail"]
+
+    zweite = admin_client.post(url, json={**erste, "delivery_at": "2024-03-01T10:00:00Z"})
+    assert zweite.status_code == 201
+    verschoben = admin_client.patch(
+        f"/api/v1/deliveries/{zweite.json()['id']}", json={"delivery_at": erste["delivery_at"]}
+    )
+    assert verschoben.status_code == 409, verschoben.text
