@@ -11,6 +11,7 @@ import type { ChangeEvent } from 'react';
 
 import { Button, Card, LargeTitle, Select, cx } from '@/components/ui';
 import { ApiError, api } from '@/lib/api';
+import { formatDateTickDe, formatDe } from '@/lib/format';
 import type {
   ImportCommitResponse,
   ImportPreviewResponse,
@@ -261,6 +262,13 @@ export function ImportReadingsPage() {
                     ) : null}
                   </div>
                 </div>
+                <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-caption text-secondary tabular-nums">
+                  {row.cells.map((c, i) => (
+                    <li key={i} className={cx(c.error != null && 'text-danger')}>
+                      {`${formatDateTickDe(c.reading_date)}: ${c.value != null ? formatDe(c.value, { maximumFractionDigits: 10 }) : (c.error ?? c.raw)}`}
+                    </li>
+                  ))}
+                </ul>
               </Card>
             );
           })}

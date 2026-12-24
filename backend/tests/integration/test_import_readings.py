@@ -224,3 +224,23 @@ def test_import_is_admin_only(recorder_client: TestClient) -> None:
         },
     )
     assert commit.status_code == 403
+
+
+def test_mehrdeutiger_tausenderpunkt_wird_gemeldet(admin_client: TestClient) -> None:
+    """„12.345" kann 12345 oder 12,345 heissen — im Text lieber nachfragen als raten."""
+    _create_mp(admin_client, name="Zähler A", serial="W-9")
+    kopf = "Messstelle;31.01.2024;29.02.2024;31.03.2024;30.04.2024;31.05.2024\n"
+    zeile = "Zähler A;12.345;12.345,6;1234.5;0.345;1,234.5\n"
+    resp = _upload(admin_client, "s.csv", (kopf + zeile).encode())
+    assert resp.status_code == 200, resp.text
+    cells = resp.json()["rows"][0]["cells"]
+    assert [c["value"] for c in cells] == [None, "12345.6", "1234.5", "0.345", None]
+    assert "mehrdeutig" in cells[0]["error"]
+    assert cells[4]["error"]
+
+
+def test_excel_zahl_mit_drei_nachkommastellen_ist_eindeutig(admin_client: TestClient) -> None:
+    _create_mp(admin_client, name="Zähler A", serial="W-9")
+    content = _xlsx(["Messstelle", date(2024, 1, 31)], [["Zähler A", 12.345]])
+    cells = _upload(admin_client, "s.xlsx", content).json()["rows"][0]["cells"]
+    assert cells[0]["value"] == "12.345"

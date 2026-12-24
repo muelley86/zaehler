@@ -123,6 +123,30 @@ describe('ImportReadingsPage', () => {
     expect(mpSelects[1]!.value).toBe('');
   });
 
+  it('zeigt in der Vorschau die gelesenen Werte und Fehler je Datum', async () => {
+    server.use(
+      http.post('/api/v1/imports/readings/preview', () =>
+        HttpResponse.json({
+          ..._preview,
+          rows: [
+            {
+              ..._preview.rows[0],
+              cells: [
+                { reading_date: '2024-01-31', raw: '12345,678', value: '12345.678', error: null },
+                { reading_date: '2024-02-29', raw: '12.345', value: null, error: 'mehrdeutig' },
+              ],
+            },
+          ],
+        }),
+      ),
+      http.get('/api/v1/measuring-points', () => HttpResponse.json([_waterMp])),
+    );
+    await _uploadFile();
+
+    expect(await screen.findByText('31.01.2024: 12.345,678')).toBeInTheDocument();
+    expect(screen.getByText('29.02.2024: mehrdeutig')).toBeInTheDocument();
+  });
+
   it('committet nur zugeordnete Zeilen und zeigt die Summary', async () => {
     _mockPreviewAndMps();
     let captured: unknown = null;
