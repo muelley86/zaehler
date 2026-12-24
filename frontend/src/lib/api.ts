@@ -7,6 +7,7 @@
  */
 
 import { reportUnauthorized } from './authEvents';
+import { FROM_CACHE_HEADER } from './offline/apiCache';
 import { reportOffline, reportOnline } from './offline/connectivity';
 import { problemTitleDe } from './problemTitles';
 import type { ProblemDetails } from './types';
@@ -73,10 +74,15 @@ function isGatewayError(resp: Response): boolean {
   );
 }
 
+function isFromCache(resp: Response): boolean {
+  return resp.headers.has(FROM_CACHE_HEADER);
+}
+
 /**
  * fetch mit Offline-Erkennung: jede Antwort des Servers (auch 4xx/5xx) meldet
  * "online"; Netz-Rejections und Proxy-Fehlerseiten melden "offline" und werden
- * zum `NetworkError`.
+ * zum `NetworkError`. Liefert der Service Worker aus seinem Cache, hat der
+ * Server nicht (rechtzeitig) geantwortet — das meldet ebenfalls "offline".
  */
 async function fetchWithConnectivity(input: string, init: RequestInit): Promise<Response> {
   let resp: Response;
@@ -93,7 +99,8 @@ async function fetchWithConnectivity(input: string, init: RequestInit): Promise<
     reportOffline();
     throw new NetworkError(new Error(`HTTP ${resp.status}`));
   }
-  reportOnline();
+  if (isFromCache(resp)) reportOffline();
+  else reportOnline();
   return resp;
 }
 
@@ -184,6 +191,8 @@ async function upload<T>(path: string, method: 'PUT' | 'POST', formData: FormDat
 export interface WithMeta<T> {
   data: T;
   servedAt: Date | null;
+  /** Vom Service Worker aus dem Cache geliefert, nicht vom Server. */
+  fromCache: boolean;
 }
 
 async function getWithMeta<T>(path: string, signal?: AbortSignal): Promise<WithMeta<T>> {
@@ -195,7 +204,7 @@ async function getWithMeta<T>(path: string, signal?: AbortSignal): Promise<WithM
   const parsed = dateHeader ? new Date(dateHeader) : null;
   const servedAt = parsed !== null && !Number.isNaN(parsed.getTime()) ? parsed : null;
   const data = await parseJsonResponse<T>(resp, path);
-  return { data, servedAt };
+  return { data, servedAt, fromCache: isFromCache(resp) };
 }
 
 export const api = {

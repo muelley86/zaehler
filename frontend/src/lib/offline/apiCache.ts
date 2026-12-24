@@ -28,6 +28,27 @@ export function isCacheableApiRead({ url, request }: { url: URL; request: Reques
   );
 }
 
+/** Kennzeichnet Antworten, die der Service Worker aus seinem Cache geliefert hat. */
+export const FROM_CACHE_HEADER = 'x-zaehler-from-cache';
+
+/**
+ * Workbox-Plugin `cachedResponseWillBeUsed`: ergänzt `FROM_CACHE_HEADER`, damit
+ * `lib/api.ts` alte Daten nicht für eine frische Antwort des Servers hält.
+ *
+ * MUSS ohne äußere Bezüge auskommen (siehe oben) — daher der Header als Text.
+ */
+export function markCachedResponse({
+  cachedResponse,
+}: {
+  cachedResponse?: Response | null;
+}): Promise<Response | null> {
+  if (!cachedResponse) return Promise.resolve(null);
+  const headers = new Headers(cachedResponse.headers);
+  headers.set('x-zaehler-from-cache', '1');
+  const { body, status, statusText } = cachedResponse;
+  return Promise.resolve(new Response(body, { status, statusText, headers }));
+}
+
 async function deleteCaches(names: readonly string[]): Promise<void> {
   if (typeof caches === 'undefined') return;
   try {

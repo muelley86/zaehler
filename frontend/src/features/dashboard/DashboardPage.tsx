@@ -121,7 +121,7 @@ export function DashboardPage() {
   const { dateRange } = useFilterPrefs();
   const { from, to } = dateRange;
 
-  const { data, servedAt, loading, refreshing, error, retry } = useDashboardData(
+  const { data, servedAt, fromCache, loading, refreshing, error, retry } = useDashboardData(
     from,
     to,
   );
@@ -202,7 +202,7 @@ export function DashboardPage() {
   return (
     <PageContainer>
       <LargeTitle title="Dashboard" />
-      <StaleDataHint servedAt={servedAt} />
+      <StaleDataHint servedAt={servedAt} fromCache={fromCache} />
 
       {/* Cache-Hit mit Hintergrund-Refetch (z. B. Monatswechsel per ◀/▶): die
           alten Zahlen bleiben stehen, das Feedback zeigt, dass neue kommen. */}

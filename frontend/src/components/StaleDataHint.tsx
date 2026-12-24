@@ -1,8 +1,10 @@
 /**
- * "Stand von <Datum>"-Chip für Seiten, die offline gecachte Daten zeigen.
+ * "Stand von <Datum>"-Chip für Seiten, die gecachte Daten zeigen.
  *
- * Rendert NUR offline: Online sind die Daten frisch, und der Zeitstempel
- * aus dem `Date`-Header wäre wegen möglichem Clock-Skew nur verwirrend.
+ * Rendert offline und bei Daten aus dem Cache (`fromCache`) — diese bleiben alt,
+ * auch wenn der Server inzwischen wieder antwortet. Sonst sind die Daten frisch,
+ * und der Zeitstempel aus dem `Date`-Header wäre wegen möglichem Clock-Skew nur
+ * verwirrend.
  * `servedAt` kommt aus `api.getWithMeta` (bei Cache-Antworten der Zeitpunkt
  * der ursprünglichen Server-Antwort).
  */
@@ -12,9 +14,14 @@ import { History } from 'lucide-react';
 import { useOnlineStatus } from '@/features/offline/offline-context';
 import { formatDateTimeDe } from '@/lib/format';
 
-export function StaleDataHint({ servedAt }: { servedAt: Date | null }) {
+interface StaleDataHintProps {
+  servedAt: Date | null;
+  fromCache?: boolean;
+}
+
+export function StaleDataHint({ servedAt, fromCache = false }: StaleDataHintProps) {
   const { isOnline } = useOnlineStatus();
-  if (isOnline || !servedAt) return null;
+  if (!servedAt || (isOnline && !fromCache)) return null;
   return (
     <span
       data-testid="stale-data-hint"

@@ -4,6 +4,7 @@ import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { server } from '@/tests/server';
+import { FROM_CACHE_HEADER } from './apiCache';
 import { resetOfflineDbForTests } from './db';
 import {
   loadMasterDataSnapshot,
@@ -66,6 +67,24 @@ describe('masterData — aktiver Stammdaten-Snapshot', () => {
     // maxAge 0 ⇒ gilt sofort als veraltet → lädt erneut.
     await refreshMasterDataSnapshotIfStale(1, 0);
     expect(fetches).toBe(2);
+  });
+
+  it('Antwort aus dem Browser-Cache macht den Snapshot nicht frischer', async () => {
+    server.use(
+      http.get('/api/v1/measuring-points', () => HttpResponse.json([MP])),
+      http.get('/api/v1/measuring-points/42/state', () => HttpResponse.json([STATE])),
+    );
+    await refreshMasterDataSnapshot(1);
+    const before = await loadMasterDataSnapshot(1);
+
+    server.use(
+      http.get('/api/v1/measuring-points', () =>
+        HttpResponse.json([], { headers: { [FROM_CACHE_HEADER]: '1' } }),
+      ),
+    );
+    await refreshMasterDataSnapshot(1);
+
+    expect(await loadMasterDataSnapshot(1)).toEqual(before);
   });
 
   it('Netzfehler beim Refresh wird geschluckt — alter Snapshot bleibt', async () => {

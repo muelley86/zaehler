@@ -179,6 +179,7 @@ export function ReadingsListPage() {
   // Zeitpunkt der (ggf. aus dem SW-Cache stammenden) Listen-Antwort —
   // offline als "Stand von <Datum>" angezeigt.
   const [servedAt, setServedAt] = useState<Date | null>(null);
+  const [fromCache, setFromCache] = useState(false);
   const [tick, setTick] = useState(0);
   const [pointsTick, setPointsTick] = useState(0);
   // Generationszähler: jede Filter-/Refresh-Neuladung erhöht ihn; späte
@@ -331,12 +332,13 @@ export function ReadingsListPage() {
     const controller = new AbortController();
     api
       .getWithMeta<EntriesPage>(`/entries?${buildEntriesQuery(null, PAGE_SIZE)}`, controller.signal)
-      .then(({ data: page, servedAt: responseServedAt }) => {
+      .then(({ data: page, servedAt: responseServedAt, fromCache: responseFromCache }) => {
         if (gen !== genRef.current) return;
         setEntries(page.items);
         setTotal(page.total);
         setNextCursor(page.next_cursor);
         setServedAt(responseServedAt);
+        setFromCache(responseFromCache);
         setEntriesError(null);
       })
       .catch((err: unknown) => {
@@ -663,7 +665,7 @@ export function ReadingsListPage() {
         }
       />
 
-      <StaleDataHint servedAt={servedAt} />
+      <StaleDataHint servedAt={servedAt} fromCache={fromCache} />
 
       {/* Leser haben keine Erfassungs-/Detailseite: bei genau einer gefilterten
           Messstelle (Ziel der globalen Suche) die Notizen lesend einblenden. */}

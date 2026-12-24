@@ -116,6 +116,7 @@ export function RecordReadingPage() {
   // Zeitpunkt der (ggf. aus dem SW-Cache stammenden) Messstellen-Antwort —
   // offline als "Stand von <Datum>" angezeigt.
   const [servedAt, setServedAt] = useState<Date | null>(null);
+  const [fromCache, setFromCache] = useState(false);
 
   const [mpId, setMpId] = useState<number | null>(null);
   const [mode, setMode] = useState<Mode>('reading');
@@ -132,9 +133,10 @@ export function RecordReadingPage() {
   useEffect(() => {
     api
       .getWithMeta<MeasuringPointRead[]>('/measuring-points')
-      .then(({ data, servedAt: responseServedAt }) => {
+      .then(({ data, servedAt: responseServedAt, fromCache: responseFromCache }) => {
         setPoints(data);
         setServedAt(responseServedAt);
+        setFromCache(responseFromCache);
       })
       .catch(async (err: unknown) => {
         if (err instanceof ApiError) {
@@ -149,6 +151,7 @@ export function RecordReadingPage() {
         if (snapshot) {
           setPoints(snapshot.points);
           setServedAt(new Date(snapshot.fetchedAt));
+          setFromCache(true);
           setStateByRegister((prev) => {
             const next = new Map(prev);
             for (const states of Object.values(snapshot.statesByMpId)) {
@@ -399,7 +402,7 @@ export function RecordReadingPage() {
       <div className="space-y-5">
         <LargeTitle title="Erfassen" />
 
-        <StaleDataHint servedAt={servedAt} />
+        <StaleDataHint servedAt={servedAt} fromCache={fromCache} />
 
         {paramWarning ? (
           <div

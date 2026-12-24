@@ -24,7 +24,10 @@ const STATE_FETCH_CONCURRENCY = 5;
 export async function refreshMasterDataSnapshot(userId: number): Promise<void> {
   try {
     const previous = await loadMasterDataSnapshot(userId);
-    const points = await api.get<MeasuringPointRead[]>('/measuring-points');
+    const { data: points, fromCache } =
+      await api.getWithMeta<MeasuringPointRead[]>('/measuring-points');
+    // Alte Daten nicht mit neuem Datum abspeichern.
+    if (fromCache) return;
     const stateLists = await mapWithConcurrency(
       points,
       (mp) =>

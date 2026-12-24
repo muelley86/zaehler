@@ -228,6 +228,15 @@ describe('StaleDataHint', () => {
     expect(screen.getByTestId('stale-data-hint')).toHaveTextContent(/Stand von/);
   });
 
+  it('Daten aus dem Cache bleiben gekennzeichnet, auch wenn der Server wieder antwortet', () => {
+    render(
+      <OnlineStatusProvider>
+        <StaleDataHint servedAt={new Date('2026-07-10T08:30:00Z')} fromCache />
+      </OnlineStatusProvider>,
+    );
+    expect(screen.getByTestId('stale-data-hint')).toHaveTextContent(/Stand von/);
+  });
+
   it('ohne servedAt auch offline nichts', () => {
     render(
       <OnlineStatusProvider>

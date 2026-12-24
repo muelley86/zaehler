@@ -5,7 +5,11 @@ import { VitePWA } from 'vite-plugin-pwa';
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { API_CACHE_NAME, isCacheableApiRead } from './src/lib/offline/apiCache.ts';
+import {
+  API_CACHE_NAME,
+  isCacheableApiRead,
+  markCachedResponse,
+} from './src/lib/offline/apiCache.ts';
 
 const BACKEND = process.env.VITE_DEV_API ?? 'http://localhost:8000';
 
@@ -106,6 +110,7 @@ export default defineConfig({
               // sie bestimmt nur, wie alt ein Cache-FALLBACK sein darf.
               expiration: { maxEntries: 200, maxAgeSeconds: 60 * 60 * 24 * 30 },
               cacheableResponse: { statuses: [200] },
+              plugins: [{ cachedResponseWillBeUsed: markCachedResponse }],
             },
           },
         ],

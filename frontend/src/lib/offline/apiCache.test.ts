@@ -1,6 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { API_CACHE_NAME, isCacheableApiRead, purgeLegacyApiCache } from './apiCache';
+import {
+  API_CACHE_NAME,
+  FROM_CACHE_HEADER,
+  isCacheableApiRead,
+  markCachedResponse,
+  purgeLegacyApiCache,
+} from './apiCache';
 
 function matches(path: string, init: RequestInit = {}): boolean {
   const url = new URL(path, 'http://zaehler.local');
@@ -45,6 +51,28 @@ describe('isCacheableApiRead — Runtime-Cache des Service Workers', () => {
     )() as typeof isCacheableApiRead;
     const url = new URL('http://zaehler.local/api/v1/owners');
     expect(revived({ url, request: new Request(url, JSON_READ) })).toBe(true);
+  });
+});
+
+describe('markCachedResponse — Kennzeichen für Antworten aus dem Cache', () => {
+  // Aus dem Text neu erzeugt wie in sw.js, siehe oben.
+  // eslint-disable-next-line @typescript-eslint/no-implied-eval, @typescript-eslint/no-unsafe-call
+  const revived = new Function(
+    `return (${markCachedResponse.toString()})`,
+  )() as typeof markCachedResponse;
+
+  it('ergänzt den Header und lässt Inhalt, Status und Datum stehen', async () => {
+    const date = 'Sat, 11 Jul 2026 10:00:00 GMT';
+    const cachedResponse = new Response('{"id":1}', { status: 200, headers: { date } });
+    const marked = await revived({ cachedResponse });
+    expect(marked?.headers.get(FROM_CACHE_HEADER)).toBe('1');
+    expect(marked?.headers.get('date')).toBe(date);
+    expect(marked?.status).toBe(200);
+    expect(await marked?.json()).toEqual({ id: 1 });
+  });
+
+  it('ohne Treffer bleibt es bei keinem Treffer', async () => {
+    expect(await revived({})).toBeNull();
   });
 });
 

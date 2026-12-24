@@ -17,14 +17,14 @@ import { useLatestRef } from '@/lib/useLatestRef';
 interface CacheEntry {
   data: DashboardResponse;
   servedAt: Date | null;
+  fromCache: boolean;
   fetchedAt: number;
 }
 
 // Das Dashboard zeigt keine Verbrauchs-Diagramme mehr — die `totals[]` für
 // KPI/Hinweise/Top-Verbraucher sind taggenau und granularitätsunabhängig
-// (siehe services/dashboard.py). `month` ist der günstigste Backend-Pfad
-// (materialisierte `monthly_consumption`-Tabelle statt Roh-Ablesungen); die
-// mitgelieferte `consumption[]`-Reihe wird vom Frontend nicht ausgewertet.
+// (siehe services/dashboard.py). `month` hält die mitgelieferte
+// `consumption[]`-Reihe klein; das Frontend wertet sie nicht aus.
 const DASHBOARD_GRANULARITY: DashboardGranularity = 'month';
 
 // Modul-Ebene (nicht per Hook-Instanz) — überlebt Remounts der Seite.
@@ -57,6 +57,7 @@ function normalize(data: DashboardResponse): DashboardResponse {
 export interface DashboardData {
   data: DashboardResponse | null;
   servedAt: Date | null;
+  fromCache: boolean;
   loading: boolean;
   refreshing: boolean;
   error: string | null;
@@ -67,6 +68,7 @@ export function useDashboardData(from: string, to: string): DashboardData {
   const key = dashboardCacheKey(from, to);
   const [data, setData] = useState<DashboardResponse | null>(() => cache.get(key)?.data ?? null);
   const [servedAt, setServedAt] = useState<Date | null>(() => cache.get(key)?.servedAt ?? null);
+  const [fromCache, setFromCache] = useState(() => cache.get(key)?.fromCache ?? false);
   // true ab Mount: der Lade-Effekt startet sofort einen Request.
   const [refreshing, setRefreshing] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -82,6 +84,7 @@ export function useDashboardData(from: string, to: string): DashboardData {
     if (hit) {
       setData(hit.data);
       setServedAt(hit.servedAt);
+      setFromCache(hit.fromCache);
     }
     setRefreshing(true);
     setError(null);
@@ -108,12 +111,18 @@ export function useDashboardData(from: string, to: string): DashboardData {
 
     api
       .getWithMeta<DashboardResponse>(`/dashboard?${params}`, controller.signal)
-      .then(({ data: responseData, servedAt: responseServedAt }) => {
+      .then(({ data: responseData, servedAt: responseServedAt, fromCache: responseFromCache }) => {
         if (controller.signal.aborted) return;
         const normalized = normalize(responseData);
-        setCacheEntry(key, { data: normalized, servedAt: responseServedAt, fetchedAt: Date.now() });
+        setCacheEntry(key, {
+          data: normalized,
+          servedAt: responseServedAt,
+          fromCache: responseFromCache,
+          fetchedAt: Date.now(),
+        });
         setData(normalized);
         setServedAt(responseServedAt);
+        setFromCache(responseFromCache);
         setRefreshing(false);
       })
       .catch((err: unknown) => {
@@ -126,5 +135,5 @@ export function useDashboardData(from: string, to: string): DashboardData {
   }, [key, from, to, retryTick, dataRef]);
 
   const loading = data === null && error === null;
-  return { data, servedAt, loading, refreshing, error, retry };
+  return { data, servedAt, fromCache, loading, refreshing, error, retry };
 }

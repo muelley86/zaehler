@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError, NetworkError, api, errorMessage } from './api';
 import { subscribeUnauthorized } from './authEvents';
+import { FROM_CACHE_HEADER } from './offline/apiCache';
 import { getIsOnline, reportOnline } from './offline/connectivity';
 
 afterEach(() => {
@@ -182,6 +183,28 @@ describe('api.getWithMeta — Antwort mit Zeitstempel des Servers/Caches', () =>
     const result = await api.getWithMeta<{ id: number }>('/x');
     expect(result.data).toEqual({ id: 1 });
     expect(result.servedAt).toBeNull();
+  });
+});
+
+describe('api — Antwort aus dem Cache des Service Workers', () => {
+  function stubCached(headers: Record<string, string>): void {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response('{"id":1}', { status: 200, headers }))),
+    );
+  }
+
+  it('zählt nicht als Serverkontakt und ist in getWithMeta erkennbar', async () => {
+    stubCached({ [FROM_CACHE_HEADER]: '1' });
+    const result = await api.getWithMeta<{ id: number }>('/x');
+    expect(result.fromCache).toBe(true);
+    expect(getIsOnline()).toBe(false);
+  });
+
+  it('eine Antwort des Servers ist nicht aus dem Cache', async () => {
+    stubCached({});
+    expect((await api.getWithMeta('/x')).fromCache).toBe(false);
+    expect(getIsOnline()).toBe(true);
   });
 });
 
