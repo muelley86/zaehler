@@ -35,6 +35,15 @@ if (!window.matchMedia) {
   });
 }
 
+// jsdom kennt kein scrollIntoView (mobile Verwaltungs-Leiste).
+if (!('scrollIntoView' in Element.prototype)) {
+  Object.defineProperty(Element.prototype, 'scrollIntoView', {
+    writable: true,
+    configurable: true,
+    value: () => {},
+  });
+}
+
 // jsdom hat kein ResizeObserver — Recharts' ResponsiveContainer braucht es beim
 // Mount. Charts werden in jsdom mangels Layout-Maßen ohnehin nicht gemessen;
 // der Stub verhindert nur den ReferenceError.

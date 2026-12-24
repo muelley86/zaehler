@@ -11,7 +11,8 @@
  */
 
 import { LayoutGrid } from 'lucide-react';
-import { NavLink, Outlet } from 'react-router';
+import { useEffect, useRef } from 'react';
+import { NavLink, Outlet, useLocation } from 'react-router';
 
 import { PageGlows } from '@/components/PageGlows';
 import { cx } from '@/components/ui/cx';
@@ -36,6 +37,14 @@ const chipLink = ({ isActive }: { isActive: boolean }) =>
 export function AdminLayout() {
   const { me } = useAuth();
   const sichtbar = sectionsFor(me);
+  const { pathname } = useLocation();
+  const stripRef = useRef<HTMLDivElement>(null);
+
+  // Die mobile Leiste ist breiter als der Bildschirm: aktiven Eintrag ins Bild holen.
+  useEffect(() => {
+    const aktiv = stripRef.current?.querySelector('a[aria-current="page"]');
+    aktiv?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  }, [pathname]);
 
   return (
     <div className="relative min-h-full overflow-hidden bg-bg md:overflow-clip">
@@ -63,6 +72,7 @@ export function AdminLayout() {
 
         {/* Mobile/schmal: horizontaler Tab-Strip oben (sticky, scrollbar) */}
         <div
+          ref={stripRef}
           data-testid="admin-tab-strip"
           className="sticky top-0 z-10 mb-1 overflow-x-auto border-b-hairline border-border bg-surface/80 backdrop-blur-sm md:hidden"
         >

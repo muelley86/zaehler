@@ -61,4 +61,21 @@ describe('AdminLayout', () => {
     renderWithRouter(harness(), { initialEntries: ['/admin/messstellen'] });
     expect(screen.getByTestId('stub-messstellen')).toBeInTheDocument();
   });
+
+  it('holt den aktiven Eintrag der mobilen Leiste ins Bild', () => {
+    const scrollIntoView = vi.fn<(this: Element, arg?: boolean | ScrollIntoViewOptions) => void>();
+    const vorher = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView')!;
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      ...vorher,
+      value: scrollIntoView,
+    });
+    try {
+      renderWithRouter(harness(), { initialEntries: ['/admin/benutzer'] });
+      const strip = screen.getByTestId('admin-tab-strip');
+      const aktiv = strip.querySelector('a[aria-current="page"]');
+      expect(scrollIntoView.mock.contexts).toContain(aktiv);
+    } finally {
+      Object.defineProperty(Element.prototype, 'scrollIntoView', vorher);
+    }
+  });
 });
