@@ -435,3 +435,30 @@ def test_bulk_delete_deliveries_recorder_forbidden(
     resp = recorder_client.post("/api/v1/deliveries/bulk-delete", json={"ids": [created["id"]]})
     assert resp.status_code == 403
     assert len(admin_client.get(f"/api/v1/registers/{tank_id}/deliveries").json()) == 1
+
+
+def test_messstelle_mit_lieferungen_ist_nicht_loeschbar(admin_client: TestClient) -> None:
+    resp = admin_client.post(
+        "/api/v1/measuring-points",
+        json={
+            "name": "Nur Lieferung",
+            "type": "heating",
+            "heating_source": "oil",
+            "serial_number": "T-1",
+            "installed_at": "2024-01-01",
+            "registers": [{"label": "Tank", "unit": "L", "accepts_deliveries": True}],
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    mp = resp.json()
+    register_id = mp["physical_meters"][0]["registers"][0]["id"]
+    lieferung = admin_client.post(
+        f"/api/v1/registers/{register_id}/deliveries",
+        json={"delivery_at": "2024-02-01T10:00:00Z", "amount": "1500"},
+    )
+    assert lieferung.status_code == 201, lieferung.text
+
+    resp = admin_client.delete(f"/api/v1/measuring-points/{mp['id']}")
+    assert resp.status_code == 409, resp.text
+    assert "1 Lieferung" in resp.json()["detail"]
+    assert len(admin_client.get("/api/v1/deliveries").json()) == 1

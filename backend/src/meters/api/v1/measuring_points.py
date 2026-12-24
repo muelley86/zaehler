@@ -27,6 +27,7 @@ from meters.models import (
     AuditAction,
     AuditEntityType,
     BillingPosition,
+    Delivery,
     MeasuringPoint,
     MeterType,
     MieterAssignment,
@@ -642,6 +643,12 @@ def delete_measuring_point(
         .join(PhysicalMeter, PhysicalMeter.id == Register.physical_meter_id)
         .where(PhysicalMeter.measuring_point_id == mp_id)
     )
+    delivery_count = db.scalar(
+        select(func.count(Delivery.id))
+        .join(Register, Register.id == Delivery.register_id)
+        .join(PhysicalMeter, PhysicalMeter.id == Register.physical_meter_id)
+        .where(PhysicalMeter.measuring_point_id == mp_id)
+    )
     position_count = db.scalar(
         select(func.count(BillingPosition.id)).where(BillingPosition.measuring_point_id == mp_id)
     )
@@ -660,6 +667,16 @@ def delete_measuring_point(
                 "Lösche zuerst alle Einträge auf der Erfassungen-Seite."
             ),
             extra={"reading_count": reading_count},
+        )
+    if delivery_count:
+        raise ProblemError(
+            status_code=409,
+            title="Cannot delete measuring point",
+            detail=(
+                f"Es gibt noch {delivery_count} Lieferung(en) für diese Messstelle. "
+                "Lösche zuerst alle Lieferungen."
+            ),
+            extra={"delivery_count": delivery_count},
         )
 
     record(
