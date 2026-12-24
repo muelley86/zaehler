@@ -142,9 +142,10 @@ gehabt, und Netzabbrüche in geöffneter App werden ebenfalls abgefangen.
 
 ## Backup & Wiederherstellen
 
-Gesichert wird die SQLite-Datenbank `/opt/zaehler/data/meters.db` —
-sie enthält Messstellen, Erfassungen, Lieferungen, Benutzer, Sessions,
-2FA-Secrets und Audit-Log. Die Konfigurationsdatei `meters.env` mit
+Gesichert werden die SQLite-Datenbank `/opt/zaehler/data/meters.db`
+(Messstellen, Erfassungen, Lieferungen, Benutzer, Sessions, 2FA-Secrets,
+Audit-Log) und die Fotos unter `/opt/zaehler/repo/data/media/photos/` als
+eigenes Archiv `photos-….tar.gz`. Die Konfigurationsdatei `meters.env` mit
 dem Server-Secret-Key musst du **separat einmalig** sichern (z. B. nach
 dem `install`-Wizard).
 
@@ -159,8 +160,8 @@ dem `install`-Wizard).
 Snapshots laufen über SQLites Online-`.backup`-Befehl — kein
 Service-Stopp, kein Lock. Anschließend `gzip`. Ablage in
 `/opt/zaehler/backups/` mit `0700`-Permissions; Retention: die jüngsten
-30, ältere werden automatisch gelöscht (`KEEP=30`-ENV im
-`backup.sh` änderbar).
+30 Datenbank-Snapshots und 7 Foto-Archive, ältere werden automatisch
+gelöscht (`KEEP` bzw. `KEEP_PHOTOS`, siehe `backup.sh`).
 
 **Wiederherstellen:**
 
@@ -169,9 +170,9 @@ sudo bash /opt/zaehler/repo/deploy/lxc/zaehler.sh restore \
   /opt/zaehler/backups/meters-YYYYMMDD-HHMMSS.db.gz
 ```
 
-Das Skript stoppt den Service, schiebt die aktuelle DB als
-`meters.db.broken-<datum>` beiseite (geht nicht verloren), entpackt
-das Backup, startet den Service. Hängt der nach 2 Sekunden noch nicht
+Das Skript prüft zuerst das Archiv, stoppt dann den Service, schiebt die
+aktuelle DB als `meters.db.broken-<datum>` beiseite (geht nicht verloren),
+spielt das Backup ein, zieht das Schema nach und startet den Service. Hängt der nach 2 Sekunden noch nicht
 oder crasht, blockt das Skript — die alte DB liegt unangetastet daneben
 und kann zurückgeschoben werden.
 
@@ -179,8 +180,10 @@ und kann zurückgeschoben werden.
 Storage-Defekt). Auf dem Proxmox-Host:
 
 ```sh
-pct pull <id> /opt/zaehler/backups/<datei>.db.gz \
-  /var/backups/zaehler/<datei>.db.gz
+pct pull <id> /opt/zaehler/backups/meters-<datum>.db.gz \
+  /var/backups/zaehler/meters-<datum>.db.gz
+pct pull <id> /opt/zaehler/backups/photos-<datum>.tar.gz \
+  /var/backups/zaehler/photos-<datum>.tar.gz
 ```
 
 Cron-Beispiel und vollständige Anleitung: `docs/anleitung.md` Teil 4

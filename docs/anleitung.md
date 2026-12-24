@@ -395,7 +395,9 @@ Läuft der Upload über einen Reverse-Proxy, braucht dieser ein ausreichendes Bo
 Geht jederzeit gefahrlos, **solange** du die `/opt/zaehler/data/`- und
 `/opt/zaehler/backups/`-Verzeichnisse vorher gesichert hast. Anschließend
 neuen Container anlegen, Bootstrap-Einzeiler laufen lassen, alte
-`data/meters.db` und `data/meters.env` zurückkopieren, Service starten.
+`data/meters.db` und `data/meters.env` zurückkopieren, Service starten. Die Fotos
+liegen getrennt unter `/opt/zaehler/repo/data/media/photos/` bzw. in den Archiven
+`photos-….tar.gz` (Zurückholen: `deploy/lxc/README.md`, „Fotos zurückholen“).
 
 ---
 
@@ -840,7 +842,8 @@ einen Blick alles, was seit dem letzten Release passiert ist.
 | `/opt/zaehler/repo/` | Quellcode (per `git pull` aktuell halten) |
 | `/opt/zaehler/data/meters.db` | SQLite-Datenbank — **niemals löschen** |
 | `/opt/zaehler/data/meters.env` | Konfiguration (Secret-Key, Bind-Host, …) |
-| `/opt/zaehler/backups/` | Tägliche DB-Snapshots |
+| `/opt/zaehler/repo/data/media/photos/` | Fotos zu den Erfassungen — **niemals löschen** |
+| `/opt/zaehler/backups/` | Tägliche Sicherungen (Datenbank und Fotos) |
 
 ### Häufige Skript-Kommandos (alle als `sudo bash …`)
 
@@ -849,7 +852,7 @@ einen Blick alles, was seit dem letzten Release passiert ist.
 | `install` | Erstinstallation oder kompletter Re-Bootstrap (idempotent) |
 | `upgrade-app` | Code aktualisieren + neu bauen + Service-Neustart |
 | `upgrade-all` | System + Tools + App in einem Lauf |
-| `backup` | Sofort einen DB-Snapshot erzeugen |
+| `backup` | Sofort Datenbank und Fotos sichern |
 | `restore <datei.gz>` | Backup einspielen |
 | `rollback <tag>` | App auf eine ältere Tag/Commit-Version zurückrollen |
 | `reset-password` | Passwort eines Users (z. B. Admin) neu setzen |

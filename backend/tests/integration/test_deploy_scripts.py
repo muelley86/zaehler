@@ -1,0 +1,166 @@
+"""Führt die Deploy-Skripte in einer Wegwerf-Umgebung wirklich aus.
+
+``sudo``, ``systemctl``, ``id``, ``chown`` und ``uv`` sind durch Attrappen im
+``PATH`` ersetzt; Datenbanken, Archive und Verzeichnisse sind echt. So fallen
+falsche Pfade und verschluckte Fehler auf, die ein Textvergleich nicht sieht.
+"""
+
+from __future__ import annotations
+
+import gzip
+import os
+import shutil
+import sqlite3
+import subprocess
+import tarfile
+from dataclasses import dataclass
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[3]
+
+STUBS = {
+    "id": '[ "$1" = "-u" ] && { echo 0; exit 0; }; exec /usr/bin/id "$@"',
+    # sudo -u USER -H [bash -lc] BEFEHL → BEFEHL ohne Login-Shell ausführen,
+    # damit die Attrappen vorne im PATH bleiben.
+    "sudo": (
+        'while [ $# -gt 0 ]; do case "$1" in -u) shift 2 ;; -H) shift ;; *) break ;; esac; done\n'
+        'if [ "$1" = "bash" ]; then shift 2; exec bash -c "$1"; fi\nexec "$@"'
+    ),
+    "systemctl": 'echo "systemctl $*" >> "$CALLS"; exit 0',
+    "chown": "exit 0",
+    "sleep": "exit 0",
+    "uv": (
+        'echo "uv $*" >> "$CALLS"\n'
+        'case "$*" in *"alembic upgrade head"*) exit "${ALEMBIC_RC:-0}" ;; esac'
+    ),
+    "git": 'echo "git $*" >> "$CALLS"',
+    "pnpm": 'echo "${PNPM_FAKE:-12.0.0}"',
+    "node": "echo v24.0.0",
+}
+
+
+def _make_db(path: Path, marker: str) -> None:
+    con = sqlite3.connect(path)
+    con.execute("CREATE TABLE alembic_version (version_num TEXT)")
+    con.execute("CREATE TABLE marker (value TEXT)")
+    con.execute("INSERT INTO marker VALUES (?)", (marker,))
+    con.commit()
+    con.close()
+
+
+def _marker(path: Path) -> str:
+    con = sqlite3.connect(path)
+    try:
+        return str(con.execute("SELECT value FROM marker").fetchone()[0])
+    finally:
+        con.close()
+
+
+@dataclass(frozen=True)
+class Box:
+    app: Path
+    env: dict[str, str]
+
+    @property
+    def db(self) -> Path:
+        return self.app / "data" / "meters.db"
+
+    @property
+    def photos(self) -> Path:
+        return self.app / "repo" / "data" / "media" / "photos"
+
+    @property
+    def backups(self) -> Path:
+        return self.app / "backups"
+
+    @property
+    def calls(self) -> str:
+        path = Path(self.env["CALLS"])
+        return path.read_text(encoding="utf-8") if path.exists() else ""
+
+    def run(self, script: str, *args: str, **env: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            ["bash", str(self.app / "repo" / "deploy" / "lxc" / script), *args],
+            env={**self.env, **env},
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+
+
+@pytest.fixture
+def box(tmp_path: Path) -> Box:
+    app = tmp_path / "zaehler"
+    shutil.copytree(REPO / "deploy", app / "repo" / "deploy")
+    (app / "repo" / ".git").mkdir()
+    (app / "repo" / "backend").mkdir()
+    (app / "repo" / "frontend").mkdir()
+    (app / "data").mkdir()
+    _make_db(app / "data" / "meters.db", "aktuell")
+    stub_dir = tmp_path / "bin"
+    stub_dir.mkdir()
+    for name, body in STUBS.items():
+        stub = stub_dir / name
+        stub.write_text(f"#!/bin/bash\n{body}\n", encoding="utf-8")
+        stub.chmod(0o755)
+    env = {
+        "PATH": f"{stub_dir}{os.pathsep}{os.environ['PATH']}",
+        "HOME": str(tmp_path),
+        "CALLS": str(tmp_path / "calls.log"),
+        "APP_DIR": str(app),
+        "DB_FILE": str(app / "data" / "meters.db"),
+        "BACKUP_DIR": str(app / "backups"),
+    }
+    return Box(app=app, env=env)
+
+
+def _add_photo(box: Box) -> None:
+    box.photos.mkdir(parents=True)
+    (box.photos / "1.jpg").write_bytes(b"jpg")
+
+
+def _archive(tmp_path: Path, marker: str = "gesichert") -> Path:
+    raw = tmp_path / "quelle.db"
+    _make_db(raw, marker)
+    archive = tmp_path / "meters-20260101-000000.db.gz"
+    archive.write_bytes(gzip.compress(raw.read_bytes()))
+    return archive
+
+
+# --- backup.sh ---------------------------------------------------------------
+
+
+def test_backup_enthaelt_die_fotos_aus_dem_repo_datenverzeichnis(box: Box) -> None:
+    _add_photo(box)
+    result = box.run("backup.sh")
+    assert result.returncode == 0, result.stderr
+    (archive,) = box.backups.glob("photos-*.tar.gz")
+    with tarfile.open(archive) as tar:
+        assert "photos/1.jpg" in tar.getnames()
+    assert len(list(box.backups.glob("meters-*.db.gz"))) == 1
+
+
+def test_backup_warnt_wenn_das_fotoverzeichnis_fehlt(box: Box) -> None:
+    result = box.run("backup.sh")
+    assert result.returncode == 0
+    assert "ohne Fotos" in result.stderr
+    assert str(box.photos) in result.stderr
+
+
+def test_backup_behaelt_db_und_fotos_getrennt_begrenzt(box: Box) -> None:
+    _add_photo(box)
+    box.backups.mkdir()
+    for day in range(1, 10):
+        (box.backups / f"meters-202601{day:02d}-033000.db.gz").write_bytes(b"x")
+        (box.backups / f"photos-202601{day:02d}-033000.tar.gz").write_bytes(b"x")
+    result = box.run("backup.sh", KEEP="5", KEEP_PHOTOS="2")
+    assert result.returncode == 0, result.stderr
+    dbs = sorted(p.name for p in box.backups.glob("meters-*"))
+    photos = sorted(p.name for p in box.backups.glob("photos-*"))
+    assert len(dbs) == 5
+    assert "meters-20260109-033000.db.gz" in dbs
+    assert len(photos) == 2
+    assert "photos-20260109-033000.tar.gz" in photos
