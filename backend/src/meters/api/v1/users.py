@@ -9,7 +9,7 @@ Benutzer muss beim ersten Login ein eigenes Passwort vergeben.
 from __future__ import annotations
 
 from fastapi import APIRouter, Request, status
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from meters.api.deps import AdminUser, DbDep, client_ip
@@ -21,6 +21,7 @@ from meters.models import (
     Delivery,
     MeasuringPoint,
     MeasuringPointNote,
+    QrToken,
     Reading,
     User,
     UserMeasuringPointAccess,
@@ -134,6 +135,9 @@ def update_user(
     if payload.is_active is not None and payload.is_active != user.is_active:
         diff["is_active"] = {"from": user.is_active, "to": payload.is_active}
         user.is_active = payload.is_active
+        if deactivation_requested:
+            # Sonst gaelte ein altes Cookie nach dem Reaktivieren wieder.
+            auth_service.revoke_all_for_user(db, user_id=user.id, ip_address=client_ip(request))
     if (
         payload.can_assign_qr_tokens is not None
         and not (role_change_requested and payload.role is UserRole.READER)
@@ -222,8 +226,8 @@ def delete_user(
 ) -> None:
     """Hard-Delete eines Benutzers.
 
-    Lehnt 409 ab, wenn der User noch Daten erfasst hat (Readings, Lieferungen
-    oder als Erteiler von MP-Zugriffen). In dem Fall ist die einzige saubere
+    Lehnt 409 ab, wenn der User noch Daten erfasst hat (Readings, Lieferungen,
+    QR-Codes oder als Erteiler von MP-Zugriffen). In dem Fall ist die einzige saubere
     Aktion ``Deaktivieren`` (PATCH ``is_active=false``), damit die fachliche
     Zuordnung der bestehenden Eintraege erhalten bleibt.
 
@@ -258,13 +262,22 @@ def delete_user(
             )
         )
         or 0,
+        "qr_tokens": db.scalar(
+            select(func.count(QrToken.id)).where(
+                or_(
+                    QrToken.created_by_user_id == user.id,
+                    QrToken.assigned_by_user_id == user.id,
+                )
+            )
+        )
+        or 0,
     }
     if any(counts.values()):
         raise ProblemError(
             status_code=409,
             title="User has data references",
             detail=(
-                "Benutzer hat noch erfasste Daten oder erteilte Zugriffe. "
+                "Benutzer hat noch erfasste Daten, QR-Codes oder erteilte Zugriffe. "
                 "Bitte stattdessen deaktivieren."
             ),
             extra={"references": counts},

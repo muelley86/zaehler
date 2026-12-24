@@ -19,6 +19,7 @@ from meters.models import (
     AuditEntityType,
     AuditLog,
     MeasuringPoint,
+    QrToken,
     Reading,
     User,
     UserMeasuringPointAccess,
@@ -288,3 +289,23 @@ def test_role_change_emits_audit_diff(
     assert audit_entry is not None
     assert audit_entry.diff is not None
     assert audit_entry.diff["role"] == {"from": "recorder", "to": "admin"}
+
+
+def test_deaktivieren_beendet_sitzungen_dauerhaft(
+    admin_client: TestClient, recorder_client: TestClient, recorder_user: User
+) -> None:
+    """Nach dem Reaktivieren darf ein altes Cookie nicht wieder gelten."""
+    url = f"/api/v1/users/{recorder_user.id}"
+    for aktiv in (False, True):
+        assert admin_client.patch(url, json={"is_active": aktiv}).status_code == 200
+    assert recorder_client.get("/api/v1/auth/me").status_code == 401
+
+
+def test_benutzer_mit_qr_codes_ist_nicht_loeschbar(admin_client: TestClient, db: Session) -> None:
+    user_id = _create_user(admin_client, username="qr-admin", role="admin")
+    db.add(QrToken(token="ABCDEFGH", created_by_user_id=user_id))
+    db.commit()
+    db.rollback()
+    resp = admin_client.delete(f"/api/v1/users/{user_id}")
+    assert resp.status_code == 409, resp.text
+    assert resp.json()["references"]["qr_tokens"] == 1
