@@ -159,6 +159,8 @@ function entriesToItems(entries: EntryRead[], registerIndex: Map<number, Registe
 // Seitengröße der serverseitigen Pagination; „Weitere 50" lädt die nächste
 // Seite vom Server nach, „Alle" lädt alle Treffer.
 const PAGE_SIZE = 50;
+// Obergrenze des Servers je Abfrage (`limit` in api/v1/entries.py).
+const MAX_LIMIT = 5000;
 // Ab dieser Trefferzahl fragt „Alle anzeigen" vorher nach — das Laden UND
 // Rendern der vollen Menge (bei Firmen-Skala evtl. tausende) kann kurz haken.
 const ALL_CONFIRM_THRESHOLD = 500;
@@ -267,6 +269,7 @@ export function ReadingsListPage() {
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [deleting, setDeleting] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(search), 250);
@@ -298,8 +301,9 @@ export function ReadingsListPage() {
       typeFilter.forEach((t) => p.append('meter_type', t));
       obisFilter.forEach((code) => p.append('obis', code));
       kindFilter.forEach((k) => p.append('kind', k));
-      if (from) p.set('from_at', `${from}T00:00:00`);
-      if (to) p.set('to_at', `${to}T23:59:59`);
+      // Tagesgrenzen in Ortszeit; der Server liest Zeiten ohne Zone als UTC.
+      if (from) p.set('from_at', localInputToIso(`${from}T00:00:00`));
+      if (to) p.set('to_at', localInputToIso(`${to}T23:59:59.999`));
       const needle = debouncedSearch.trim();
       if (needle) p.set('search', needle);
       p.set('limit', String(limit));
@@ -308,6 +312,14 @@ export function ReadingsListPage() {
     },
     [mpFilter, locationFilter, typeFilter, obisFilter, kindFilter, from, to, debouncedSearch],
   );
+
+  // Andere Filter → andere Liste: eine Auswahl aus der alten würde sonst
+  // unsichtbar mitgelöscht (beim Rendern, nicht im Effekt).
+  const [selectionFor, setSelectionFor] = useState(() => buildEntriesQuery);
+  if (selectionFor !== buildEntriesQuery) {
+    setSelectionFor(() => buildEntriesQuery);
+    setSelected(new Set());
+  }
 
   // Erste Seite (neu) bei jeder Filter-/Such-/Datums-Änderung und nach Refresh.
   useEffect(() => {
@@ -443,8 +455,22 @@ export function ReadingsListPage() {
     return Array.from(groups.entries()).sort((a, b) => b[0].localeCompare(a[0]));
   }, [items]);
 
+  /** Alle Treffer der aktuellen Filter, in Blöcken bis zur Obergrenze des Servers. */
+  async function fetchAllEntries(): Promise<EntriesPage> {
+    const all: EntryRead[] = [];
+    for (;;) {
+      const page = await api.get<EntriesPage>(
+        `/entries?${buildEntriesQuery(all.length, MAX_LIMIT)}`,
+      );
+      all.push(...page.items);
+      if (page.items.length < MAX_LIMIT) return { items: all, total: page.total };
+    }
+  }
+
   // Nächste Seite serverseitig nachladen bzw. alle Treffer laden.
   async function loadMore(): Promise<void> {
+    if (loadingMore) return;
+    setLoadingMore(true);
     const gen = genRef.current;
     try {
       const page = await api.get<EntriesPage>(
@@ -455,10 +481,13 @@ export function ReadingsListPage() {
       setTotal(page.total);
     } catch (err) {
       window.alert(errorMessage(err, 'Weitere Einträge konnten nicht geladen werden.'));
+    } finally {
+      setLoadingMore(false);
     }
   }
 
   async function loadAll(): Promise<void> {
+    if (loadingMore) return;
     if (
       total > ALL_CONFIRM_THRESHOLD &&
       !window.confirm(
@@ -467,16 +496,17 @@ export function ReadingsListPage() {
     ) {
       return;
     }
+    setLoadingMore(true);
     const gen = genRef.current;
     try {
-      const page = await api.get<EntriesPage>(
-        `/entries?${buildEntriesQuery(0, Math.max(total, 1))}`,
-      );
+      const page = await fetchAllEntries();
       if (gen !== genRef.current) return;
       setEntries(page.items);
       setTotal(page.total);
     } catch (err) {
       window.alert(errorMessage(err, 'Weitere Einträge konnten nicht geladen werden.'));
+    } finally {
+      setLoadingMore(false);
     }
   }
 
@@ -501,9 +531,7 @@ export function ReadingsListPage() {
     // Seite) → einmalig alle Treffer vom Server holen.
     let csvItems: Item[];
     try {
-      const page = await api.get<EntriesPage>(
-        `/entries?${buildEntriesQuery(0, Math.max(total, 1))}`,
-      );
+      const page = await fetchAllEntries();
       csvItems = entriesToItems(page.items, registerIndex);
     } catch (err) {
       window.alert(errorMessage(err, 'Daten konnten nicht geladen werden.'));
@@ -804,10 +832,20 @@ export function ReadingsListPage() {
             {entries.length} von {total} angezeigt
           </div>
           <div className="flex gap-2">
-            <Button variant="bordered" size="sm" onClick={() => void loadMore()}>
+            <Button
+              variant="bordered"
+              size="sm"
+              onClick={() => void loadMore()}
+              disabled={loadingMore}
+            >
               Weitere {PAGE_SIZE} anzeigen
             </Button>
-            <Button variant="tinted" size="sm" onClick={() => void loadAll()}>
+            <Button
+              variant="tinted"
+              size="sm"
+              onClick={() => void loadAll()}
+              disabled={loadingMore}
+            >
               Alle anzeigen ({total})
             </Button>
           </div>
@@ -1166,19 +1204,29 @@ function EditForm({
 
   async function patchOnce(acknowledge: boolean) {
     const body: Record<string, unknown> = {
-      reading_at: localInputToIso(readingAt),
       note: note || null,
       acknowledge_warnings: acknowledge,
     };
+    // Nur bei Änderung senden: das Eingabefeld kennt keine Sekunden und würde
+    // z. B. ein Monatsende 23:59:59 auf 23:59:00 verschieben.
+    if (readingAt !== toInputDateTime(reading.reading_at)) {
+      body['reading_at'] = localInputToIso(readingAt);
+    }
     if (value !== reading.value.replace('.', ',')) {
       body['value'] = parseDe(value);
     }
     await api.patch(`/readings/${reading.id}`, body);
   }
 
+  // Erledigtes merken: bricht das Speichern mittendrin ab, darf der nächste
+  // Versuch weder erneut löschen (404) noch dieselben Fotos doppelt hochladen.
+  const removedPhotoIds = useRef(new Set<number>());
+
   async function applyPhotoChange(): Promise<void> {
     for (const pid of removeIds) {
+      if (removedPhotoIds.current.has(pid)) continue;
       await api.delete(`/readings/${reading.id}/photos/${pid}`);
+      removedPhotoIds.current.add(pid);
     }
     if (pendingPhotos.length > 0) {
       // Fallback fuer EXIF-Strip auf iOS: Browser-Position einmal holen.
@@ -1192,6 +1240,7 @@ function EditForm({
           fd.append('gps_lon', String(fallbackGps.lon));
         }
         await api.upload<ReadingRead>(`/readings/${reading.id}/photos`, fd, 'POST');
+        setPendingPhotos((prev) => prev.filter((p) => p !== file));
       }
     }
   }
@@ -1464,10 +1513,10 @@ function DeliveryEditForm({
     setBusy(true);
     setError(null);
     try {
-      const body: Record<string, unknown> = {
-        delivery_at: localInputToIso(deliveryAt),
-        note: note || null,
-      };
+      const body: Record<string, unknown> = { note: note || null };
+      if (deliveryAt !== toInputDateTime(delivery.delivery_at)) {
+        body['delivery_at'] = localInputToIso(deliveryAt);
+      }
       if (amount !== delivery.amount.replace('.', ',')) {
         body['amount'] = parseDe(amount);
       }
