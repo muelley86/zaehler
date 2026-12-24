@@ -1,7 +1,7 @@
 # Zählerstand-App
 
-Self-hosted Webapp zur Erfassung und Historisierung von Strom-, Gas-, Wasser-
-und Heizöl-Zählerständen für einen Privathaushalt. Läuft als einzelner
+Self-hosted Webapp zur Erfassung und Historisierung von Strom-, Wasser- und
+Heizungs-Zählerständen für einen Privathaushalt. Läuft als einzelner
 Python-Prozess (FastAPI + Uvicorn), Daten in SQLite, Frontend ist eine React-SPA,
 die direkt vom Backend ausgeliefert wird. Keine Cloud, keine externen
 Abhängigkeiten zur Laufzeit.
@@ -14,21 +14,24 @@ Die fachliche Spezifikation steht in [`CLAUDE.md`](./CLAUDE.md).
 
 ## Funktionsumfang (Stand: aktuell)
 
-- Mehrere Messstellen-Typen: **Strom** (mit HT/NT und bidirektional), **Gas**,
-  **Wasser**, **Ölheizung** (Tankstand + Betriebsstunden + Lieferungen).
+- Mehrere Messstellen-Typen: **Strom** (mit HT/NT und bidirektional),
+  **Wasser** und **Heizung** (Öl, Gas, Hackschnitzel, Holz, Fernwärme — mit
+  frei wählbaren Registern, z. B. Tankstand, Betriebsstunden, Lieferungen).
 - Mehrere **Erfassungen pro Tag** mit voller Plausibilitätsprüfung für
   kumulative Zähler (Wert darf nicht zurückgehen, auch bei Rückdatierung).
 - **Heizöl-Tank**: Bestand, Lieferungen erfassen, Bestandskorrektur,
   Tankvolumen + Prozent-Anzeige.
-- **Standorte** zentral verwalten, **Benutzerverwaltung** (admin / recorder)
-  mit erzwungenem Passwortwechsel beim ersten Login.
+- **Standorte** zentral verwalten, **Benutzerverwaltung** mit den Rollen
+  Admin, Erfasser und Leser (nur lesend, z. B. für die Buchhaltung) und
+  erzwungenem Passwortwechsel beim ersten Login.
 - **Zwei-Faktor-Authentisierung (TOTP)** pro Benutzer in den Einstellungen
   aktivierbar — kompatibel mit Google Authenticator / Authy / 1Password /
   Bitwarden, plus 10 single-use Backup-Codes.
 - **Audit-Log** über alle Änderungen, inkl. 2FA-Events.
 - **Dashboard** in einem Request: Verbrauchs-Kacheln je Zählerart mit
   Veränderung gegenüber dem gleich langen Vorzeitraum, Hinweise (Messstellen,
-  die nie oder seit über 45 Tagen nicht abgelesen wurden, Verbrauch mehr als
+  die nie oder länger als ihr Ableseintervall nicht abgelesen wurden — je
+  Messstelle einstellbar, Standard 35 Tage —, Verbrauch mehr als
   ±30 % vom Vorzeitraum abweichend — mit Direktlink zum Erfassen),
   Top-Verbraucher je Zählerart und Filter nach Hauptstandort, Eigentümer,
   Zählerstandort, Zählerart, Messstelle und verrechneter Messstelle. Auf dem
@@ -214,7 +217,7 @@ Alle Einstellungen via Umgebungsvariablen (Präfix `METERS_`). Im LXC-Setup
 liegen sie in `/opt/zaehler/data/meters.env`. Statt die Datei von Hand zu
 editieren, am besten geführt anpassen:
 
-- `sudo zaehler configure` — **alle** unten gelisteten Werte einzeln, je mit
+- `sudo zaehler configure` — die meisten der unten gelisteten Werte einzeln, je mit
   kurzer Erklärung (Session, Login-Limits, bcrypt, 2FA-Pflicht, Foto-Limit, …);
   startet den Dienst danach neu.
 - `sudo zaehler configure-network` — die **Netzwerk-/Proxy-Topologie** als
@@ -231,6 +234,15 @@ editieren, am besten geführt anpassen:
 | `METERS_MEDIA_DIR`              | `…/data/media/photos`        | Ablage der Reading-Fotos                                                                            |
 | `METERS_PHOTO_MAX_UPLOAD_BYTES` | `20971520` (20 MB)           | Max. Roh-Upload pro Foto (zusätzlich fest max. 64 Megapixel, geprüft vor dem Decode)               |
 | `METERS_REQUEST_MAX_BODY_BYTES` | `26214400` (25 MB)           | Max. Request-Body mit Login (mind. Foto-Limit + 1 MB; Restore hat eigenes Limit). Ohne Login: 64 KB |
+| `METERS_BACKUP_MAX_UPLOAD_BYTES` | `1073741824` (1 GB)         | Max. Größe eines Voll-Backups beim Wiederherstellen über die App; der Reverse-Proxy braucht ein passendes Limit |
+| `METERS_TIMEZONE`               | `Europe/Berlin`              | Zeitzone für reine Datumsangaben und Exporte (gespeichert wird UTC)                                  |
+
+**Abrechnung**
+
+| Variable                                       | Default | Bedeutung                                                                                          |
+| ---------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------- |
+| `METERS_BILLING_MAX_READING_GAP_DAYS`          | `3`     | Warnung, wenn der Monatsendstand weiter als so viele Tage von der nächsten Ablesung entfernt ist   |
+| `METERS_BILLING_CONSUMPTION_DEVIATION_PERCENT` | `50`    | Hinweis, wenn der Verbrauch einer Zeile um mehr als so viel Prozent vom Vormonat abweicht          |
 
 **Authentifizierung / Session**
 

@@ -1,6 +1,11 @@
 # API
 
-> Stub. Wird im Implementierungs-Schritt befüllt.
+Übersicht der Endpunkte mit den Besonderheiten, die man dem Schema nicht ansieht.
+Felder und Typen vollständig: `/docs` (nur bei `METERS_DEBUG=True`).
+
+Zugriff: Wo nichts anderes steht, darf jeder angemeldete Benutzer lesen; Erfasser
+sehen nur zugeordnete Messstellen, fremde antworten mit 404. „Admin“ und
+„Abrechnung“ (Admin oder Merkmal `can_billing`) sind genannt.
 
 Alle Endpoints unter `/api/v1`. Fehler im RFC-7807-Format
 (`application/problem+json`). Decimal-Werte als String.
@@ -9,6 +14,7 @@ Alle Endpoints unter `/api/v1`. Fehler im RFC-7807-Format
 
 - `POST /auth/login`
 - `POST /auth/logout`
+- `GET /auth/me`
 - `POST /auth/change-password`
 - `POST /auth/2fa/verify` — zweiter Login-Schritt (`{code}`)
 - `GET /auth/2fa/status`, `POST /auth/2fa/setup`, `POST /auth/2fa/activate`
@@ -27,7 +33,8 @@ Alle Endpoints unter `/api/v1`. Fehler im RFC-7807-Format
 
 - `GET /users`
 - `POST /users`
-- `PATCH /users/{id}`
+- `PATCH /users/{id}`, `DELETE /users/{id}`
+- `GET|PUT /users/{id}/measuring-points` — Zuordnung für Erfasser
 - `POST /users/{id}/reset-password`
 - `POST /users/{id}/sessions/revoke`
 
@@ -41,12 +48,47 @@ Alle Endpoints unter `/api/v1`. Fehler im RFC-7807-Format
 - `PATCH /measuring-points/{id}`
 - `DELETE /measuring-points/{id}`
 - `POST /measuring-points/{id}/replace-meter`
+- `GET /measuring-points/{id}/state` — letzter Stand je aktivem Register
+- `GET /measuring-points/{id}/consumption` — Verbrauchsreihe
+- `GET /measuring-points/{id}/users` (Admin) — zugeordnete Erfasser
+- Zeitlich gültige Zuordnungen (Admin): `owners`, `suppliers`, `mieters`,
+  `kostenstellen`, `bill-to`. Je Art gleich aufgebaut:
+  `GET|POST /measuring-points/{id}/<art>`,
+  `PATCH|DELETE /measuring-points/{id}/<art>/{assignment_id}` und
+  `POST /measuring-points/{id}/change-<art im Singular>`, das die laufende
+  Periode beendet und eine neue beginnt. Perioden dürfen sich nicht überlappen.
 - `GET /measuring-points/{id}/notes` — Notizen, neueste zuerst; jeder User mit
   Zugriff auf die MP (Recorder ohne Zuordnung → 404).
 - `POST /measuring-points/{id}/notes` — `{text}` (1–500 Zeichen, getrimmt);
   Ersteller und `created_at` setzt der Server. Admin + zugeordnete Recorder.
 - `DELETE /measuring-point-notes/{id}` — Ersteller oder Admin; fremde Notiz
   für Recorder → 404. Keine Bearbeitung vorgesehen.
+
+## Physical Meters und Register (Admin)
+
+- `PATCH /physical-meters/{id}`
+- `POST /physical-meters/{id}/registers`
+- `PATCH|DELETE /registers/{id}`
+
+## Virtual Measuring Points
+
+Verrechnete Messstellen (Summe/Differenz echter Messstellen).
+
+- `GET /virtual-measuring-points`, `GET /virtual-measuring-points/{id}`
+- `GET /virtual-measuring-points/{id}/consumption` und `…/breakdown`
+- `POST`, `PATCH`, `DELETE` (Admin)
+
+## Stammdaten
+
+- `/locations`, `/main-locations` — Lesen für alle Angemeldeten, Schreiben Admin
+- `/owners`, `/suppliers`, `/mieters` — Admin
+- Je Ressource `GET`, `POST`, `GET|PATCH|DELETE /{id}` und
+  `GET /{id}/measuring-points` (Letzteres für alle Angemeldeten, auf sichtbare
+  Messstellen begrenzt)
+
+## Search
+
+- `GET /search?q=&limit=` — Messstellen-Suche für Erfassung und Suchfeld
 
 ## Dashboard
 
@@ -109,7 +151,18 @@ Alle Endpoints unter `/api/v1`. Fehler im RFC-7807-Format
 - `GET /readings`
 - `POST /readings`
 - `PATCH /readings/{id}`
-- `DELETE /readings/{id}`
+- `DELETE /readings/{id}`, `POST /readings/bulk-delete`
+- `POST /readings/{id}/photos`, `GET|DELETE /readings/{id}/photos/{photo_id}`
+
+## Entries und Lieferungen
+
+- `GET /entries` — Ablesungen und Lieferungen gemeinsam, neueste zuerst; Filter
+  `measuring_point_id`, `location_id`, `location_none`, `meter_type`, `obis`,
+  `kind`, `from_at`, `to_at`, `search`; `limit` (max. 5000) und `offset`
+- `GET /deliveries`, `GET|POST /registers/{id}/deliveries`
+- `PATCH|DELETE /deliveries/{id}`, `POST /deliveries/bulk-delete` (Admin)
+
+## Schreibrechte der Rolle `reader`
 
 Schreib-Routen (`POST/PATCH/DELETE /readings`, `POST /readings/bulk-delete`,
 Foto-Upload/-Löschung, `POST /registers/{id}/deliveries`,
@@ -119,8 +172,45 @@ Foto-Upload/-Löschung, `POST /registers/{id}/deliveries`,
 ## Export
 
 - `GET /export/readings.csv`
-- `GET /export/dump.json`
+- `GET /export/dump.json` (Admin)
+- `GET /export/backup.zip` (Admin) — Voll-Backup aus Datenbank, Fotos und Manifest
 
-## Audit
+## Imports und Restore (Admin)
+
+- `POST /imports/readings/preview`, `POST /imports/readings/commit` — CSV-Import
+- `POST /restore/upload`, `POST /restore/{token}/commit`, `DELETE /restore/{token}`
+
+## QR-Tokens
+
+- `GET /qr-tokens/{token}/resolve` — alle Angemeldeten
+- `POST /qr-tokens/{token}/assign` — Admin oder Erfasser mit `can_assign_qr_tokens`
+- `GET|POST /qr-tokens`, `GET /qr-tokens/{token}/qr`,
+  `DELETE /qr-tokens/{token}/assign`, `DELETE /qr-tokens/{token}` (Admin)
+
+## Billing Circles (Abrechnung)
+
+Abrechnungskreise mit Positionen, Eingangsrechnungen und Monatsläufen; der
+fachliche Ablauf steht in `docs/features.md`.
+
+- `GET|POST /billing-circles`, `GET|PATCH|DELETE /billing-circles/{id}`
+- `POST /billing-circles/import` (Admin) — Stammdaten
+- `GET /billing-circles/overview`, `GET /billing-circles/unassigned-meters`
+- `GET /billing-circles/{id}/verlauf`, `…/check`, `…/readings`
+- `GET|POST /billing-circles/{id}/positions`, `PUT …/positions/order`,
+  `PATCH|DELETE …/positions/{position_id}`
+- `GET|POST /billing-circles/{id}/invoices`, `GET|DELETE …/invoices/{invoice_id}`,
+  `GET …/invoices/{invoice_id}/pdf`
+- `GET|POST /billing-circles/{id}/runs`, `GET …/runs/vergleich`,
+  `GET|PATCH|DELETE …/runs/{run_id}`, `PATCH …/runs/{run_id}/lines/{line_id}`
+- `POST …/runs/{run_id}/refresh`, `…/finalize`, `…/excel-import`
+- `GET …/runs/{run_id}/transfer`, `POST …/transfers`,
+  `DELETE …/transfers/{transfer_id}`
+- `GET …/runs/{run_id}/anhang`, `…/monats-json`, `…/vergleich`
+
+## Audit (Admin)
 
 - `GET /audit-log`
+
+## Health
+
+- `GET /health` — ohne Anmeldung

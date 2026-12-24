@@ -6,11 +6,15 @@
 Drei Ebenen: MeasuringPoint → PhysicalMeter → Register → Reading
 
 - MeasuringPoint (logische Messstelle, dauerhaft):
-  id, name, type (electricity|gas|water), location,
-  is_bidirectional, has_dual_tariff, created_at,
+  id, name, type (electricity|water|heating), location_id,
+  heating_source (oil|gas|wood_chips|wood|district_heat, nur bei heating),
+  tank_capacity (nur Tankheizungen), is_bidirectional, has_dual_tariff, created_at,
   reading_interval_days (int, 1–3650, Default 35; seit Migration 0043 — Bestand
   per `server_default` auf 35 gesetzt)
   Beispiel: "Hauptzähler Strom Keller"
+
+  Einen eigenen Typ „gas“ gibt es nicht: Gas ist ein Brennstoff der Heizung
+  (`type=heating`, `heating_source=gas`).
 
   **Fälligkeit** (nur echte Messstellen, berechnet im Frontend in
   `frontend/src/lib/readingDue.ts`): fällig ⇔ nie abgelesen oder
@@ -64,8 +68,11 @@ Strom (je nach Konfiguration der MeasuringPoint):
 - Wenn has_dual_tariff: 1.8.1 (HT) und 1.8.2 (NT) statt 1.8.0
 - Wenn has_dual_tariff und is_bidirectional: zusätzlich 2.8.1 und 2.8.2
 
-Gas: ein Register (interne Bezeichnung 7.8.0, Einheit m³)
-Wasser: ein Register (Einheit m³, kein OBIS-Standard)
+Wasser: ein Register (interne Bezeichnung `water`, Einheit m³, kein OBIS-Standard)
+
+Heizung: keine Vorgabe — die Register (Bezeichnung, Einheit, Lieferungen ja/nein)
+stellt der Anwender beim Anlegen zusammen, z. B. Tankstand und Betriebsstunden
+(`core/obis.py`, `MeasuringPointCreate.registers`).
 
 Bei der Erfassung werden ausschließlich die aktiven Register des
 aktuell gültigen PhysicalMeter abgefragt.
