@@ -10,7 +10,26 @@ import { enqueueGroup, getGroupPhotos, listItems, updateItem } from '@/lib/offli
 import { OnlineStatusContext } from './offline-context';
 import { PendingSyncPage } from './PendingSyncPage';
 
-const auth = { me: { id: 1, username: 'a', role: 'recorder' }, loading: false } as AuthState;
+const unused = () => Promise.reject(new Error('im Test nicht benutzt'));
+const auth: AuthState = {
+  me: {
+    id: 1,
+    username: 'a',
+    email: null,
+    role: 'recorder',
+    is_active: true,
+    force_password_change: false,
+    totp_enabled: false,
+    can_assign_qr_tokens: false,
+    can_billing: false,
+    last_login_at: null,
+  },
+  loading: false,
+  login: unused,
+  verifyTotp: unused,
+  logout: unused,
+  refresh: unused,
+};
 
 beforeEach(() => {
   globalThis.indexedDB = new IDBFactory();
