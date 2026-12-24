@@ -13,7 +13,7 @@ Invarianten einer Position (je Gueltigkeitszeitraum, halboffen ``[valid_from, va
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session, selectinload
@@ -179,6 +179,40 @@ def positions_at(db: Session, circle_id: int, stichtag: date | None) -> list[Bil
             or_(BillingPosition.valid_to.is_(None), BillingPosition.valid_to > stichtag),
         )
     return list(db.scalars(stmt.order_by(BillingPosition.sort_order, BillingPosition.label)))
+
+
+def _endet_im_monat(
+    db: Session, circle_id: int, aktive: list[BillingPosition], stichtag: date
+) -> list[BillingFinding]:
+    """Positionen, die im Monat des Stichtags noch galten, am Stichtag aber nicht mehr.
+
+    Abgerechnet wird der ganze Monat nach dem Stand am Monatsende - der Verbrauch solcher Positionen
+    fiele sonst unbemerkt in die Restposition. Fuehrt eine aktive Position dieselbe Messstelle
+    (bzw. den Rest) weiter, fehlt nichts.
+    """
+    monatserster = stichtag.replace(day=1)
+    folgemonat = (monatserster + timedelta(days=31)).replace(day=1)
+    fortgefuehrt = {(p.kind, p.measuring_point_id) for p in aktive}
+    beendet = db.scalars(
+        select(BillingPosition)
+        .where(
+            BillingPosition.circle_id == circle_id,
+            BillingPosition.valid_to > monatserster,
+            BillingPosition.valid_to <= stichtag,
+        )
+        .order_by(BillingPosition.sort_order, BillingPosition.label)
+    )
+    return [
+        BillingFinding(
+            position_id=p.id,
+            label=p.label,
+            code="position_endet_im_monat",
+            message=f"Position endet am {p.valid_to:%d.%m.%Y} und wird fuer diesen Monat nicht "
+            f"abgerechnet. Soll der Monat noch zaehlen: Gueltig bis {folgemonat:%d.%m.%Y}.",
+        )
+        for p in beendet
+        if (p.kind, p.measuring_point_id) not in fortgefuehrt
+    ]
 
 
 def invoice_line_for(
@@ -420,6 +454,7 @@ def check_circle(db: Session, circle: BillingCircle, stichtag: date) -> BillingC
             )
         )
     befunde += _gleichnamige_empfaenger(positionen, empfaenger_je_position)
+    befunde += _endet_im_monat(db, circle.id, positionen, stichtag)
     if not positionen:
         befunde.append(
             BillingFinding(

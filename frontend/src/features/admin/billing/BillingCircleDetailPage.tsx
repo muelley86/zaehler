@@ -480,6 +480,7 @@ function PositionForm({
           type="date"
           value={validTo}
           onChange={(e) => setValidTo(e.target.value)}
+          hint="Erster Tag, an dem die Position nicht mehr gilt. Zählt der Monat noch mit: der 1. des Folgemonats."
         />
       </div>
       {error ? <div className="text-caption text-danger">{error}</div> : null}

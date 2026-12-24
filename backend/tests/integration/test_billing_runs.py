@@ -818,3 +818,50 @@ def test_mieter_gleichnamig_mit_eigentuemer_eine_rechnung(
     extern = next(e for e in anhang["empfaenger"] if e["owner_name"] == "Muster A KG")
     assert [z["label"] for z in extern["lines"]] == ["Stall", "Pumpe", "Rest"]
     assert extern["eur"] == "225.00"
+
+
+def _ende_setzen(client: TestClient, cid: int, label: str, valid_to: str) -> None:
+    positionen = cast(list[dict[str, Any]], client.get(f"{BASE}/{cid}/positions").json())
+    pid = next(p["id"] for p in positionen if p["label"] == label)
+    _ok(client.patch(f"{BASE}/{cid}/positions/{pid}", json={"valid_to": valid_to}))
+
+
+@pytest.mark.parametrize("ende", ["2026-08-20", "2026-08-31"])
+def test_position_die_im_monat_endet_wird_gemeldet(
+    admin_client: TestClient, admin_user: User, db: Session, ende: str
+) -> None:
+    """Ohne Hinweis landete der Verbrauch des Monats still in der Restposition."""
+    cid, _ = _setup(admin_client, db, admin_user)
+    _ende_setzen(admin_client, cid, "Generator", ende)
+    run = _ok(admin_client.post(f"{BASE}/{cid}/runs", json={"monat": "2026-08"}), 201)
+    assert ("Generator", "position_endet_im_monat", False) in _codes(run)
+    meldung = next(b["message"] for b in run["befunde"] if b["label"] == "Generator")
+    assert "01.09.2026" in meldung
+
+
+@pytest.mark.parametrize("ende", ["2026-08-01", "2026-09-01"])
+def test_position_die_zur_monatsgrenze_endet_wird_nicht_gemeldet(
+    admin_client: TestClient, admin_user: User, db: Session, ende: str
+) -> None:
+    cid, _ = _setup(admin_client, db, admin_user)
+    _ende_setzen(admin_client, cid, "Generator", ende)
+    run = _ok(admin_client.post(f"{BASE}/{cid}/runs", json={"monat": "2026-08"}), 201)
+    assert "position_endet_im_monat" not in [code for _, code, _ in _codes(run)]
+
+
+def test_nachfolger_derselben_messstelle_braucht_keinen_hinweis(
+    admin_client: TestClient, admin_user: User, db: Session
+) -> None:
+    """Fuehrt eine neue Position die Messstelle weiter, zaehlt der ganze Monat dort."""
+    cid, mps = _setup(admin_client, db, admin_user)
+    _ende_setzen(admin_client, cid, "Generator", "2026-08-20")
+    _position(
+        admin_client,
+        cid,
+        label="Generator neu",
+        kind="meter",
+        measuring_point_id=mps["Generator"],
+        valid_from="2026-08-20",
+    )
+    run = _ok(admin_client.post(f"{BASE}/{cid}/runs", json={"monat": "2026-08"}), 201)
+    assert "position_endet_im_monat" not in [code for _, code, _ in _codes(run)]
