@@ -45,14 +45,21 @@ export function num(v: string | null | undefined): string {
   return v === null || v === undefined ? '' : formatDe(v);
 }
 
+/** Wie `num`, aber ohne Runden auf drei Stellen: für Eingabefelder und Abgleiche. */
+export function numGenau(v: string | null | undefined): string {
+  return v === null || v === undefined ? '' : formatDe(v, { maximumFractionDigits: 10 });
+}
+
 /** "5" -> "0.05" ohne Gleitkomma-Fehler (Backend erwartet den Anteil); wirft wie ``parseDe``. */
 export function prozentZuAnteil(prozent: string): string {
-  const [ganz = '0', bruch = ''] = parseDe(prozent).replace('-', '').split('.');
+  const zahl = parseDe(prozent);
+  const vorzeichen = zahl.startsWith('-') ? '-' : '';
+  const [ganz = '0', bruch = ''] = zahl.replace('-', '').split('.');
   const ziffern = ganz + bruch;
   const pos = ganz.length - 2;
   const text =
     pos <= 0 ? `0.${'0'.repeat(-pos)}${ziffern}` : `${ziffern.slice(0, pos)}.${ziffern.slice(pos)}`;
-  return text.replace(/^0+(?=\d)/, '');
+  return vorzeichen + text.replace(/^0+(?=\d)/, '');
 }
 
 /** "0.05" -> "5" (Anzeige) ohne Gleitkomma-Fehler. */

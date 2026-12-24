@@ -22,6 +22,7 @@ import {
   eur,
   eurDiff,
   num,
+  numGenau,
   kwhDiff,
   prozentDiff,
   prozentZuAnteil,
@@ -524,9 +525,9 @@ function ParameterSection({
   disabled: boolean;
   onSaved: (run: BillingRunRead) => void;
 }) {
-  const [zusatz, setZusatz] = useState(formatDe(run.zusatzkosten, { maximumFractionDigits: 2 }));
+  const [zusatz, setZusatz] = useState(numGenau(run.zusatzkosten));
   const [prozent, setProzent] = useState(anteilZuProzent(run.aufschlag_prozent));
-  const [ct, setCt] = useState(formatDe(run.aufschlag_ct, { maximumFractionDigits: 4 }));
+  const [ct, setCt] = useState(numGenau(run.aufschlag_ct));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -541,6 +542,10 @@ function ParameterSection({
       };
     } catch {
       setError('Bitte gültige Zahlen eingeben.');
+      return;
+    }
+    if (Number(body.aufschlag_prozent) < 0) {
+      setError('Der Aufschlag in Prozent darf nicht negativ sein.');
       return;
     }
     setBusy(true);
@@ -602,9 +607,9 @@ function LineForm({
   onSaved: (run: BillingRunRead) => void;
   onCancel: () => void;
 }) {
-  const [alt, setAlt] = useState(num(line.manual_stand_alt));
-  const [neu, setNeu] = useState(num(line.manual_stand_neu));
-  const [korrektur, setKorrektur] = useState(num(line.manual_korrektur_kwh));
+  const [alt, setAlt] = useState(numGenau(line.manual_stand_alt));
+  const [neu, setNeu] = useState(numGenau(line.manual_stand_neu));
+  const [korrektur, setKorrektur] = useState(numGenau(line.manual_korrektur_kwh));
   const [note, setNote] = useState(line.manual_note ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

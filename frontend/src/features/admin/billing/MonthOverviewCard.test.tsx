@@ -115,4 +115,22 @@ describe('MonthOverviewCard', () => {
     expect(monateVerschieben('2026-01', '2026-12', -12)).toEqual(['2025-01', '2025-12']);
     expect(monateVerschieben('2025-12', '2026-01', 12)).toEqual(['2026-12', '2027-01']);
   });
+
+  it('blendet einen Ladefehler nach dem nächsten Erfolg wieder aus', async () => {
+    let abrufe = 0;
+    server.use(
+      http.get('/api/v1/billing-circles/overview', () => {
+        abrufe += 1;
+        return abrufe === 2
+          ? HttpResponse.json({ title: 'Kaputt', status: 500 }, { status: 500 })
+          : HttpResponse.json(UEBERSICHT);
+      }),
+    );
+    renderWithRouter(<MonthOverviewCard />);
+    fireEvent.click(await screen.findByRole('button', { name: /Früher/ }));
+    expect(await screen.findByText('Kaputt')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Später/ }));
+    await waitFor(() => expect(screen.queryByText('Kaputt')).not.toBeInTheDocument());
+  });
 });

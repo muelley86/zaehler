@@ -64,7 +64,9 @@ export function MonthOverviewCard({ tick = 0 }: { tick?: number }) {
     api
       .get<BillingMonthOverview>(`/billing-circles/overview${frage}`)
       .then((d) => {
-        if (!cancelled) setData(d);
+        if (cancelled) return;
+        setData(d);
+        setError(null);
       })
       .catch((err: unknown) => {
         if (!cancelled) setError(errorText(err, 'Konnte die Monatsübersicht nicht laden.'));

@@ -137,7 +137,9 @@ export function InvoicesSection({ circleId }: { circleId: number }) {
                               {p.menge !== null ? formatDe(p.menge) : ''}
                             </td>
                             <td className="py-1 text-right tabular-nums">
-                              {p.preis_ct !== null ? formatDe(p.preis_ct) : ''}
+                              {p.preis_ct !== null
+                                ? formatDe(p.preis_ct, { maximumFractionDigits: 4 })
+                                : ''}
                             </td>
                             <td className="py-1 text-right tabular-nums">{eur(p.betrag)}</td>
                           </tr>

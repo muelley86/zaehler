@@ -509,3 +509,47 @@ describe('Folgekarten nach einer Änderung des Laufs', () => {
     expect(await screen.findByText('Stand 2')).toBeInTheDocument();
   });
 });
+
+describe('Eingaben im Entwurf', () => {
+  function entwurf(extra: Record<string, unknown>) {
+    const gesendet: unknown[] = [];
+    const merken = async ({ request }: { request: Request }) => {
+      gesendet.push(await request.json());
+      return HttpResponse.json(lauf('entwurf', extra));
+    };
+    server.use(
+      transferLeer(),
+      http.get('/api/v1/billing-circles/1/runs/7', () => HttpResponse.json(lauf('entwurf', extra))),
+      http.patch('/api/v1/billing-circles/1/runs/7', merken),
+      http.patch('/api/v1/billing-circles/1/runs/7/lines/70', merken),
+    );
+    renderWithRouter(<BillingRunDetailPage />);
+    return gesendet;
+  }
+
+  it('lehnt einen negativen Aufschlag ab, statt das Vorzeichen zu verschlucken', async () => {
+    const gesendet = entwurf({});
+    fireEvent.change(await screen.findByLabelText('Aufschlag %'), { target: { value: '-5' } });
+    fireEvent.click(screen.getByText('Übernehmen und neu rechnen'));
+    expect(
+      await screen.findByText('Der Aufschlag in Prozent darf nicht negativ sein.'),
+    ).toBeInTheDocument();
+    expect(gesendet).toEqual([]);
+  });
+
+  it('verändert beim Speichern keine Parameter durch Runden der Anzeige', async () => {
+    const gesendet = entwurf({ zusatzkosten: '20.125', aufschlag_ct: '0.12345' });
+    fireEvent.click(await screen.findByText('Übernehmen und neu rechnen'));
+    await waitFor(() => expect(gesendet).toHaveLength(1));
+    expect(gesendet[0]).toMatchObject({ zusatzkosten: '20.125', aufschlag_ct: '0.12345' });
+  });
+
+  it('verändert beim Speichern keine manuellen Werte durch Runden der Anzeige', async () => {
+    const zeile = { ...ZEILE, manual_stand_neu: '150.12345', manual_note: 'Foto' };
+    const gesendet = entwurf({ lines: [zeile] });
+    fireEvent.click(await screen.findByLabelText('Zeile Stall A manuell ändern'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expect(gesendet).toHaveLength(1));
+    expect(gesendet[0]).toMatchObject({ manual_stand_neu: '150.12345' });
+  });
+});

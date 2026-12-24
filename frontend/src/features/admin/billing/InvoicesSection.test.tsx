@@ -85,4 +85,16 @@ describe('InvoicesSection', () => {
     expect(await screen.findByText('Abnahmestelle passt nicht.')).toBeInTheDocument();
     await waitFor(() => expect(uploads).toBe(1));
   });
+
+  it('zeigt den Arbeitspreis mit allen vier Nachkommastellen', async () => {
+    const position = { ...INVOICE.positions[0], preis_ct: '8.1234' };
+    server.use(
+      http.get('/api/v1/billing-circles/1/invoices', () =>
+        HttpResponse.json([{ ...INVOICE, positions: [position] }]),
+      ),
+    );
+    renderWithRouter(<InvoicesSection circleId={1} />);
+    fireEvent.click(await screen.findByText(/1\.350,00 €/));
+    expect(await screen.findByText('8,1234')).toBeInTheDocument();
+  });
 });
