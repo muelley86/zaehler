@@ -857,6 +857,29 @@ cmd_backup() {
 # restore — DB aus Backup wiederherstellen
 # -----------------------------------------------------------------------------
 
+# Prüft ein Backup-Archiv und entpackt es nach $2. Läuft VOR dem Service-Stopp,
+# damit ein defektes oder falsches Archiv die laufende App nicht anfasst.
+_unpack_backup() {
+    local archive="$1" target="$2" check
+    case "$archive" in
+        *.gz) gunzip -c "$archive" > "$target" 2>/dev/null || return 1 ;;
+        *)    cp "$archive" "$target" || return 1 ;;
+    esac
+    check=$(sqlite3 "$target" 'PRAGMA integrity_check' 2>/dev/null) || return 1
+    [ "$check" = "ok" ] || return 1
+    sqlite3 "$target" 'SELECT version_num FROM alembic_version' >/dev/null 2>&1
+}
+
+# Verschiebt eine Datenbank samt WAL/SHM ($1 → $2). Die WAL-Datei kann noch
+# nicht übertragene Buchungen enthalten und darf deshalb nicht gelöscht werden;
+# SQLite findet sie nur, wenn sie genauso heißt wie die Datenbank.
+_move_db() {
+    local from="$1" to="$2" suffix
+    for suffix in "" -wal -shm; do
+        if [ -f "$from$suffix" ]; then mv "$from$suffix" "$to$suffix"; fi
+    done
+}
+
 cmd_restore() {
     require_root
     local archive="${1:-}"
@@ -870,21 +893,35 @@ cmd_restore() {
     local broken
     broken="$DATA_DIR/meters.db.broken-$(date +%Y%m%d-%H%M%S)"
 
+    step "Backup prüfen"
+    local staged
+    staged=$(mktemp "$DATA_DIR/.restore-XXXXXX")
+    if ! _unpack_backup "$archive" "$staged"; then
+        rm -f "$staged" "$staged-wal" "$staged-shm"
+        die "Kein brauchbares Datenbank-Backup: $archive — es wurde nichts verändert, die App läuft weiter."
+    fi
+    ok "Archiv ist vollständig und lesbar"
+
     step "Service stoppen"
     systemctl stop "$SERVICE_NAME"
 
     step "Aktuelle DB beiseite legen → $broken"
-    if [ -f "$db" ]; then
-        mv "$db" "$broken"
-        rm -f "$DATA_DIR/meters.db-shm" "$DATA_DIR/meters.db-wal" || true
-    fi
+    _move_db "$db" "$broken"
 
     step "Backup einspielen"
-    case "$archive" in
-        *.gz) gunzip -c "$archive" > "$db" ;;
-        *)    cp "$archive" "$db" ;;
-    esac
+    _move_db "$staged" "$db"
     chown "$APP_USER:$APP_USER" "$db"
+
+    # Ein Backup aus einer älteren Version braucht das aktuelle Schema; danach
+    # den Monats-Cache auffüllen (siehe upgrade-app, Schritt 5/8).
+    step "Datenbank-Migrationen + Monats-Cache"
+    if ! as_user "cd '$REPO_DIR/backend' && uv run alembic upgrade head && uv run python -m meters.cli recompute-monthly"; then
+        warn "Migration des Backups gescheitert — die bisherige Datenbank wird zurückgeholt."
+        rm -f "$db" "$db-wal" "$db-shm"
+        _move_db "$broken" "$db"
+        systemctl start "$SERVICE_NAME"
+        die "Backup nicht eingespielt. Stammt es aus einer neueren App-Version? Dann zuerst 'upgrade-app' ausführen."
+    fi
 
     step "Service wieder starten"
     systemctl start "$SERVICE_NAME"
@@ -1425,8 +1462,7 @@ cmd_fix_database() {
     if [ -f "$db_file" ]; then
         local broken  # declare + assign getrennt (SC2155)
         broken="$DATA_DIR/meters.db.broken-$(date +%Y%m%d-%H%M%S)"
-        mv "$db_file" "$broken"
-        rm -f "$DATA_DIR/meters.db-shm" "$DATA_DIR/meters.db-wal" || true
+        _move_db "$db_file" "$broken"
         ok "DB nach $broken verschoben (kann manuell wiederhergestellt werden)"
     else
         ok "Keine bestehende DB — direkt frisch anlegen"

@@ -164,3 +164,52 @@ def test_backup_behaelt_db_und_fotos_getrennt_begrenzt(box: Box) -> None:
     assert "meters-20260109-033000.db.gz" in dbs
     assert len(photos) == 2
     assert "photos-20260109-033000.tar.gz" in photos
+
+
+# --- restore -----------------------------------------------------------------
+
+
+def test_restore_spielt_ein_und_zieht_das_schema_nach(box: Box, tmp_path: Path) -> None:
+    result = box.run("zaehler.sh", "restore", str(_archive(tmp_path)))
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert _marker(box.db) == "gesichert"
+    calls = box.calls
+    order = [
+        calls.index("systemctl stop"),
+        calls.index("alembic upgrade head"),
+        calls.index("recompute-monthly"),
+        calls.index("systemctl start"),
+    ]
+    assert order == sorted(order)
+
+
+@pytest.mark.parametrize("content", [b"kein gzip", gzip.compress(b"keine Datenbank" * 100)])
+def test_restore_prueft_das_archiv_vor_dem_stopp(box: Box, tmp_path: Path, content: bytes) -> None:
+    archive = tmp_path / "kaputt.db.gz"
+    archive.write_bytes(content)
+    result = box.run("zaehler.sh", "restore", str(archive))
+    assert result.returncode != 0
+    assert "systemctl stop" not in box.calls
+    assert _marker(box.db) == "aktuell"
+    assert [p.name for p in box.db.parent.iterdir()] == ["meters.db"]
+
+
+def test_restore_holt_die_alte_db_zurueck_wenn_die_migration_scheitert(
+    box: Box, tmp_path: Path
+) -> None:
+    result = box.run("zaehler.sh", "restore", str(_archive(tmp_path)), ALEMBIC_RC="1")
+    assert result.returncode != 0
+    assert _marker(box.db) == "aktuell"
+    assert "systemctl start" in box.calls
+
+
+@pytest.mark.parametrize("wal_name", ["meters.db-wal"])
+def test_restore_bewahrt_die_wal_datei_der_alten_db(
+    box: Box, tmp_path: Path, wal_name: str
+) -> None:
+    (box.db.parent / wal_name).write_bytes(b"wal")
+    result = box.run("zaehler.sh", "restore", str(_archive(tmp_path)))
+    assert result.returncode == 0, result.stdout + result.stderr
+    (kept,) = box.db.parent.glob("meters.db.broken-*-wal")
+    assert kept.read_bytes() == b"wal"
+    assert not (box.db.parent / wal_name).exists()
