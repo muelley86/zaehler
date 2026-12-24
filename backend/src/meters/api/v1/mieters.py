@@ -31,6 +31,8 @@ from meters.services.mieter_assignment import select_measuring_points_for_mieter
 
 router = APIRouter(prefix="/mieters", tags=["mieters"])
 
+_REQUIRED_FIELDS = ("last_name", "is_company")
+
 # Stammdaten-Felder fuer Anlegen/Aendern (Reihenfolge = Audit-Diff-Reihenfolge).
 _MIETER_FIELDS = (
     "is_company",
@@ -116,9 +118,9 @@ def update_mieter(
     diff: dict[str, object] = {}
     for field_name in _MIETER_FIELDS:
         new_value = getattr(payload, field_name)
-        # null leert die Notiz; bei den uebrigen Feldern heisst es "unveraendert".
-        clears_note = field_name == "note" and "note" in payload.model_fields_set
-        if (new_value is not None or clears_note) and new_value != getattr(obj, field_name):
+        # Ausdruecklich gesendetes null leert ein Feld; Pflichtfelder bleiben unveraendert.
+        clears = field_name in payload.model_fields_set and field_name not in _REQUIRED_FIELDS
+        if (new_value is not None or clears) and new_value != getattr(obj, field_name):
             diff[field_name] = {"from": getattr(obj, field_name), "to": new_value}
             setattr(obj, field_name, new_value)
     if obj.is_company and obj.first_name is not None:

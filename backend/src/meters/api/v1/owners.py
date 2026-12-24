@@ -30,6 +30,8 @@ from meters.services.owner_assignment import select_measuring_points_for_owner
 
 router = APIRouter(prefix="/owners", tags=["owners"])
 
+_REQUIRED_FIELDS = ("name", "internal_allocation")
+
 
 @router.get("", response_model=list[OwnerRead])
 def list_owners(db: DbDep, _admin: AdminUser) -> list[OwnerRead]:
@@ -113,9 +115,9 @@ def update_owner(
         "internal_allocation",
     ):
         new_value = getattr(payload, field_name)
-        # null leert die Notiz; bei den uebrigen Feldern heisst es "unveraendert".
-        clears_note = field_name == "note" and "note" in payload.model_fields_set
-        if (new_value is not None or clears_note) and new_value != getattr(obj, field_name):
+        # Ausdruecklich gesendetes null leert ein Feld; Pflichtfelder bleiben unveraendert.
+        clears = field_name in payload.model_fields_set and field_name not in _REQUIRED_FIELDS
+        if (new_value is not None or clears) and new_value != getattr(obj, field_name):
             diff[field_name] = {"from": getattr(obj, field_name), "to": new_value}
             setattr(obj, field_name, new_value)
     if diff:
