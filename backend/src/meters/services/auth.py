@@ -1,8 +1,9 @@
 """Auth-Logik: Anmeldung, Sessions ausstellen/auflösen/widerrufen.
 
 Sessions werden serverseitig in der DB gehalten; das Cookie enthält nur das
-Token. ``resolve_session`` führt automatisch die rolling expiration durch —
-bei jedem Aufruf läuft die Session-Frist neu an.
+Token. ``resolve_session`` verlängert die Session-Frist; gespeichert wird das nur,
+wenn der Request selbst schreibt (committet). Das Cookie behält seine feste Laufzeit
+ab der Anmeldung, spätestens dann ist eine neue Anmeldung nötig.
 """
 
 from __future__ import annotations
@@ -13,7 +14,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
 from meters.core.config import settings
-from meters.core.problem import ProblemError
 from meters.core.security import (
     generate_session_token,
     hash_session_token,
@@ -145,14 +145,3 @@ def revoke_all_for_user(db: DbSession, *, user_id: int, ip_address: str | None) 
             ip_address=ip_address,
         )
     return len(sessions)
-
-
-def require_admin(user: User) -> None:
-    from meters.models import UserRole
-
-    if user.role is not UserRole.ADMIN:
-        raise ProblemError(
-            status_code=403,
-            title="Forbidden",
-            detail="Diese Aktion erfordert Admin-Rechte.",
-        )
