@@ -15,7 +15,7 @@
  * oder `/locations`-Request); dazu kommt nur das Kachel-Layout.
  */
 
-import { useCallback, useMemo } from 'react';
+import { useCallback, useContext, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import {
   DndContext,
@@ -38,6 +38,7 @@ import { Button, Card, EmptyState, LargeTitle, Section } from '@/components/ui';
 import { GlobalDateRange } from '@/components/GlobalDateRange';
 import { StaleDataHint } from '@/components/StaleDataHint';
 import { formatDateDe } from '@/lib/format';
+import { AuthContext } from '@/features/auth/auth-context';
 import { useFilterPrefs } from '@/features/prefs/filter-prefs-context';
 import { DashboardFilters } from './DashboardFilters';
 import { DashboardSkeleton } from './DashboardSkeletons';
@@ -118,6 +119,7 @@ function EmptyTileText({ children }: { children: ReactNode }) {
 }
 
 export function DashboardPage() {
+  const isAdmin = useContext(AuthContext)?.me?.role === 'admin';
   const { dateRange } = useFilterPrefs();
   const { from, to } = dateRange;
 
@@ -249,13 +251,19 @@ export function DashboardPage() {
         <EmptyState
           icon={<Plus size={32} />}
           title="Noch keine Messstellen"
-          description="Lege deine erste Strom-, Gas- oder Wasser-Messstelle an."
+          description={
+            isAdmin
+              ? 'Lege deine erste Strom-, Gas- oder Wasser-Messstelle an.'
+              : 'Für dich ist noch keine Messstelle freigegeben. Bitte wende dich an einen Admin.'
+          }
           action={
-            <Link to="/admin/messstellen">
-              <Button variant="filled" leftIcon={<Plus size={16} />}>
-                Messstelle anlegen
-              </Button>
-            </Link>
+            isAdmin ? (
+              <Link to="/admin/messstellen">
+                <Button variant="filled" leftIcon={<Plus size={16} />}>
+                  Messstelle anlegen
+                </Button>
+              </Link>
+            ) : undefined
           }
         />
       ) : null}

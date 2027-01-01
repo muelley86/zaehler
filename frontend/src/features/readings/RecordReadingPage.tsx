@@ -1,6 +1,6 @@
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { useSearchParams } from 'react-router';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { Camera, Check, Gauge, ImageIcon, ImageOff, QrCode, X } from 'lucide-react';
 
 import {
@@ -105,6 +105,11 @@ function submitErrorText(err: unknown): string {
  * Promise-Kette des Token-Effekts, ohne dass ein Request abgeht. */
 class InvalidQrTokenError extends Error {}
 
+function rememberedMp(state: unknown): number | null {
+  if (typeof state !== 'object' || state === null || !('mpId' in state)) return null;
+  return typeof state.mpId === 'number' ? state.mpId : null;
+}
+
 export function RecordReadingPage() {
   const { me } = useAuth();
   const [points, setPoints] = useState<MeasuringPointRead[] | null>(null);
@@ -117,7 +122,12 @@ export function RecordReadingPage() {
   const [servedAt, setServedAt] = useState<Date | null>(null);
   const [fromCache, setFromCache] = useState(false);
 
-  const [mpId, setMpId] = useState<number | null>(null);
+  const location = useLocation();
+  const navigate = useNavigate();
+  // Auswahl aus dem Verlaufseintrag: Nach einem App-Update lädt der Service Worker
+  // die Seite neu, sonst stünde dann still die erste Messstelle da.
+  const rememberedMpId = rememberedMp(location.state);
+  const [mpId, setMpId] = useState<number | null>(rememberedMpId);
   const [mode, setMode] = useState<Mode>('reading');
   // QR-/URL-Param-Hinweis ("?mp=42 nicht gefunden" oder Token-Probleme).
   // Einmaliger Toast, der nach Anzeige automatisch verworfen wird.
@@ -350,6 +360,14 @@ export function RecordReadingPage() {
     setSearchParams(next, { replace: true });
   }, [points, mpParam, searchParams, setSearchParams]);
 
+  // Erst merken, wenn die Parameter verarbeitet und aus der Adresse entfernt sind.
+  const paramsPending = mpParam !== null || searchParams.has('token');
+  const { search } = location;
+  useEffect(() => {
+    if (!points || paramsPending || mpId === null || mpId === rememberedMpId) return;
+    void navigate({ search }, { replace: true, state: { mpId } });
+  }, [points, paramsPending, mpId, rememberedMpId, search, navigate]);
+
   // Stabiler Close-Callback — verhindert, dass der QrScanSheet-Effect bei
   // jedem Parent-Re-Render neu startet (sonst neuer getUserMedia-Aufruf
   // und damit neuer Permission-Prompt).
@@ -390,7 +408,11 @@ export function RecordReadingPage() {
         <EmptyState
           icon={<Gauge size={32} />}
           title="Keine aktiven Register"
-          description="Lege zuerst eine Messstelle an."
+          description={
+            me?.role === 'admin'
+              ? 'Lege zuerst eine Messstelle an.'
+              : 'Für dich ist noch keine Messstelle freigegeben. Bitte wende dich an einen Admin.'
+          }
         />
       </PageContainer>
     );
