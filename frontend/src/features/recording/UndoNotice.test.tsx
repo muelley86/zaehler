@@ -11,9 +11,15 @@ import { resetOfflineDbForTests } from '@/lib/offline/db';
 import { claimItem, enqueueGroup } from '@/lib/offline/outbox';
 import { server } from '@/tests/server';
 
+import * as formStore from './formStore';
 import type { SavedGroup } from './RecordPanel';
-import { UndoNotice } from './UndoNotice';
+import { UndoNotices } from './UndoNotice';
 import { READINGS_CHANGED_EVENT } from './useRecordData';
+import { useUndoNotices } from './useUndoNotices';
+
+vi.mock('@/features/auth/auth-context', () => ({
+  useAuth: () => ({ me: { id: 1 } }),
+}));
 
 const group = (patch: Partial<SavedGroup> = {}): SavedGroup => ({
   mpId: 1,
@@ -34,17 +40,28 @@ const READING = {
   note: null,
 };
 
-function show(saved = group(), message = '2 Stände gespeichert.') {
-  const onUndone = vi.fn();
-  const onExpire = vi.fn();
-  const view = render(
+/** Seite im Kleinen: ein Knopf speichert, darunter die Meldungen. */
+function Page({ saved, message }: { saved: SavedGroup; message: string }) {
+  const notices = useUndoNotices();
+  return (
     <main>
       <button type="button">davor</button>
-      <UndoNotice group={saved} message={message} onUndone={onUndone} onExpire={onExpire} />
-    </main>,
+      <button type="button" onClick={() => notices.onSaved(saved, message)}>
+        merken
+      </button>
+      <UndoNotices {...notices} />
+    </main>
   );
-  return { ...view, onUndone, onExpire };
 }
+
+function show(saved = group(), message = '2 Stände gespeichert.') {
+  const view = render(<Page saved={saved} message={message} />);
+  fireEvent.click(screen.getByRole('button', { name: 'merken' }));
+  return view;
+}
+
+const gone = () => expect(screen.queryByTestId('undo-notice')).not.toBeInTheDocument();
+const there = () => expect(screen.getByTestId('undo-notice')).toBeInTheDocument();
 
 const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const undoButton = () => screen.getByRole('button', { name: 'Rückgängig' });
@@ -69,12 +86,15 @@ function mockDelete(status: (id: string) => number = () => 204) {
 }
 
 let refresh: ReturnType<typeof vi.spyOn>;
+let forget: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
   globalThis.indexedDB = new IDBFactory();
   resetOfflineDbForTests();
   refresh = vi.spyOn(overviewStore, 'refreshOverview').mockResolvedValue();
+  forget = vi.spyOn(formStore, 'forgetReport');
+  formStore.resetRecordFormsForTests();
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -83,16 +103,16 @@ afterEach(() => {
 
 describe('UndoNotice — Frist', () => {
   it('verschwindet nach 8 Sekunden', async () => {
-    const { onExpire } = show();
+    show();
     expect(screen.getByRole('status')).toHaveTextContent('2 Stände gespeichert.');
     await pass(7999);
-    expect(onExpire).not.toHaveBeenCalled();
+    there();
     await pass(1);
-    expect(onExpire).toHaveBeenCalledTimes(1);
+    gone();
   });
 
   it('wartet, solange Zeiger oder Fokus darauf liegt', async () => {
-    const { onExpire } = show();
+    show();
     expect(document.activeElement).toBe(document.body);
     await pass(3000);
     fireEvent.pointerEnter(notice());
@@ -100,23 +120,23 @@ describe('UndoNotice — Frist', () => {
     act(() => undoButton().focus());
     fireEvent.pointerLeave(notice());
     await pass(60_000);
-    expect(onExpire).not.toHaveBeenCalled();
+    there();
     act(() => undoButton().blur());
     await pass(4999);
-    expect(onExpire).not.toHaveBeenCalled();
+    there();
     await pass(1);
-    expect(onExpire).toHaveBeenCalledTimes(1);
+    gone();
   });
 
   it('läuft nach dem Anhalten mindestens noch 2 Sekunden', async () => {
-    const { onExpire } = show();
+    show();
     await pass(7500);
     fireEvent.pointerEnter(notice());
     fireEvent.pointerLeave(notice());
     await pass(1999);
-    expect(onExpire).not.toHaveBeenCalled();
+    there();
     await pass(1);
-    expect(onExpire).toHaveBeenCalledTimes(1);
+    gone();
   });
 });
 
@@ -125,20 +145,20 @@ describe('UndoNotice — Rückgängig', () => {
     const deleted = mockDelete();
     const changed = vi.fn();
     window.addEventListener(READINGS_CHANGED_EVENT, changed);
-    const saved = group();
-    const { onUndone, onExpire } = show(saved);
+    show();
     fireEvent.click(undoButton());
     await settled('Rückgängig gemacht.');
     window.removeEventListener(READINGS_CHANGED_EVENT, changed);
 
     expect(deleted).toEqual(['7', '8']);
-    expect(onUndone.mock.calls).toEqual([[saved]]);
+    expect(forget).toHaveBeenCalledTimes(1);
+    expect(forget).toHaveBeenCalledWith({ userId: 1, mpId: 1 });
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(changed).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('button', { name: 'Rückgängig' })).not.toBeInTheDocument();
     expect(screen.queryByText(/gespeichert/)).not.toBeInTheDocument();
     await pass(8000);
-    expect(onExpire).toHaveBeenCalledTimes(1);
+    gone();
   });
 
   it('während des Löschens gesperrt und ohne Frist', async () => {
@@ -154,49 +174,61 @@ describe('UndoNotice — Rückgängig', () => {
         return new HttpResponse(null, { status: 204 });
       }),
     );
-    const { onExpire } = show(group({ readingIds: [7] }));
+    show(group({ readingIds: [7] }));
     const button = undoButton();
     fireEvent.click(button);
     fireEvent.click(button);
     expect(button).toBeDisabled();
     await pass(60_000);
-    expect(onExpire).not.toHaveBeenCalled();
+    there();
     release();
     await settled('Rückgängig gemacht.');
     expect(calls).toBe(1);
   });
 
-  it('teilweise gescheitert', async () => {
+  it('teilweise gescheitert: bleibt bis zum Schließen, Foto-Hinweis bleibt', async () => {
     mockDelete((id) => (id === '8' ? 403 : 204));
-    const { onUndone, onExpire } = show();
+    show();
     fireEvent.click(undoButton());
     await settled('1 von 2 Ständen ließ sich nicht löschen. Prüfe die Erfassungen.');
-    expect(onUndone).toHaveBeenCalledTimes(1);
     expect(refresh).toHaveBeenCalledTimes(1);
+    expect(forget).not.toHaveBeenCalled();
     await pass(60_000);
-    expect(onExpire).not.toHaveBeenCalled();
+    there();
     fireEvent.click(screen.getByRole('button', { name: 'Hinweis schließen' }));
-    expect(onExpire).toHaveBeenCalledTimes(1);
+    gone();
   });
 
   it.each([
     [[7, 8], '2 von 2 Ständen ließen sich nicht löschen. Prüfe die Erfassungen.'],
     [[7], 'Der Stand ließ sich nicht löschen. Prüfe die Erfassungen.'],
-  ])('ganz gescheitert (%s): kein onUndone', async (readingIds, text) => {
+  ])('ganz gescheitert (%s): nichts neu laden', async (readingIds, text) => {
     mockDelete(() => 403);
-    const { onUndone } = show(group({ readingIds }));
+    show(group({ readingIds }));
     fireEvent.click(undoButton());
     await settled(text);
-    expect(onUndone).not.toHaveBeenCalled();
+    expect(forget).not.toHaveBeenCalled();
     expect(refresh).not.toHaveBeenCalled();
   });
 
-  it('schon übertragen', async () => {
-    const { itemIds } = await enqueueGroup({ userId: 1, readings: [READING], photos: [] });
-    await claimItem(itemIds[0] ?? '');
+  /** Reiht Stände ein und beansprucht die ersten `claimed`, als würden sie gesendet. */
+  async function queued(count: number, claimed: number) {
+    const readings = Array.from({ length: count }, (_, i) => ({ ...READING, registerId: i + 1 }));
+    const { itemIds } = await enqueueGroup({ userId: 1, readings, photos: [] });
+    for (const id of itemIds.slice(0, claimed)) await claimItem(id);
+    return itemIds;
+  }
+
+  it.each([
+    [1, 1, 'Der Eintrag wird schon übertragen. Lösche ihn in den Erfassungen.'],
+    [2, 2, 'Die Einträge werden schon übertragen. Lösche sie in den Erfassungen.'],
+    [2, 1, '1 von 2 Ständen ließ sich nicht löschen. Prüfe die Erfassungen.'],
+    [3, 2, '2 von 3 Ständen ließen sich nicht löschen. Prüfe die Erfassungen.'],
+  ])('%s offline, davon %s schon unterwegs', async (count, claimed, text) => {
+    const itemIds = await queued(count, claimed);
     show(group({ readingIds: [], itemIds }));
     fireEvent.click(undoButton());
-    await settled('Der Eintrag wird schon übertragen. Lösche ihn in den Erfassungen.');
+    await settled(text);
   });
 
   it('Lieferung bekommt kein Rückgängig', () => {
@@ -205,9 +237,22 @@ describe('UndoNotice — Rückgängig', () => {
     expect(screen.queryByRole('button', { name: 'Rückgängig' })).not.toBeInTheDocument();
   });
 
+  it('nennt die Messstelle einzeilig, mit vollem Namen im Text', () => {
+    const mpName = 'Wärmepumpe im Nebengebäude hinter der großen Scheune';
+    show(group({ mpName }));
+    const name = screen.getByText(mpName);
+    expect(name).toHaveClass('truncate');
+    expect(screen.getByRole('status')).toContainElement(name);
+  });
+
+  it('der Statusbereich steht schon vor der ersten Meldung da', () => {
+    render(<Page saved={group()} message="x" />);
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+
   it('der Fokus geht beim Löschen und Verschwinden nicht verloren', async () => {
     mockDelete();
-    const { onExpire } = show();
+    show();
     const before = screen.getByRole('button', { name: 'davor' });
     act(() => before.focus());
     act(() => undoButton().focus());
@@ -215,7 +260,7 @@ describe('UndoNotice — Rückgängig', () => {
     expect(notice()).toHaveFocus();
     await settled('Rückgängig gemacht.');
     await pass(8000);
-    expect(onExpire).toHaveBeenCalledTimes(1);
+    gone();
     expect(before).toHaveFocus();
   });
 });

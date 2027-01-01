@@ -1,6 +1,6 @@
 /**
- * Meldung nach dem Speichern mit „Rückgängig“. Sie gehört der Seite, nicht dem
- * Formular, und übersteht so den Wechsel der Messstelle.
+ * Die Meldungen nach dem Speichern mit „Rückgängig“. Sie gehören der Seite, nicht
+ * dem Formular, und überstehen so den Wechsel der Messstelle.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -8,37 +8,15 @@ import type { FocusEvent, RefObject } from 'react';
 import { X } from 'lucide-react';
 
 import { Button, cx } from '@/components/ui';
-import { refreshOverview } from '@/features/overview/overviewStore';
 
-import type { SavedGroup } from './RecordPanel';
-import { undoSave } from './undoSave';
-import { READINGS_CHANGED_EVENT } from './useRecordData';
+import type { Notice, useUndoNotices } from './useUndoNotices';
 
 const VISIBLE_MS = 8000;
 /** So lange bleibt die Meldung nach dem Anhalten mindestens noch stehen. */
 const MIN_REST_MS = 2000;
 
-type Phase = 'offer' | 'busy' | 'done' | 'failed';
-
-interface Result {
-  removed: number;
-  failed: number;
-  sending: number;
-}
-
-function resultText({ removed, failed, sending }: Result): string {
-  if (failed === 0) return 'Rückgängig gemacht.';
-  if (sending === failed) {
-    return 'Der Eintrag wird schon übertragen. Lösche ihn in den Erfassungen.';
-  }
-  const total = removed + failed;
-  if (total === 1) return 'Der Stand ließ sich nicht löschen. Prüfe die Erfassungen.';
-  const verb = failed === 1 ? 'ließ' : 'ließen';
-  return `${failed} von ${total} Ständen ${verb} sich nicht löschen. Prüfe die Erfassungen.`;
-}
-
 /** Frist ab Erscheinen; angehalten läuft danach die Restzeit weiter. */
-function useExpiry(phase: Phase, held: boolean, expire: () => void): void {
+function useExpiry(phase: Notice['phase'], held: boolean, expire: () => void): void {
   const rest = useRef(VISIBLE_MS);
   // Jedes Ergebnis bekommt eine neue Frist.
   useEffect(() => {
@@ -91,51 +69,37 @@ function useHold(box: RefObject<HTMLDivElement | null>, onExpire: () => void) {
   return { hovered, focused, dismiss, handlers };
 }
 
-interface UndoNoticeProps {
-  group: SavedGroup;
-  /** Erfolgsmeldung des Speicherns. */
-  message: string;
-  /** Mindestens ein Stand ist entfernt. */
-  onUndone: (group: SavedGroup) => void;
-  onExpire: () => void;
+type UndoNoticesProps = Pick<ReturnType<typeof useUndoNotices>, 'notices' | 'undo' | 'dismiss'>;
+
+/** Der Statusbereich steht immer da, sonst sagen Vorleseprogramme Neues nicht an. */
+export function UndoNotices({ notices, undo, dismiss }: UndoNoticesProps) {
+  return (
+    <div
+      role="status"
+      aria-atomic="false"
+      className="fixed inset-x-4 bottom-[calc(var(--app-bottom)+var(--save-bar,5rem)+0.5rem)] z-20 space-y-2 md:sticky md:inset-x-auto md:bottom-4 md:mt-3"
+    >
+      {notices.map((notice) => (
+        <Card key={notice.nr} notice={notice} undo={undo} dismiss={dismiss} />
+      ))}
+    </div>
+  );
 }
 
-/** Eine Lieferung (leere Listen) lässt sich nicht zurücknehmen. */
-export function UndoNotice(props: UndoNoticeProps) {
-  const { readingIds, itemIds } = props.group;
-  return readingIds.length + itemIds.length > 0 ? <Notice {...props} /> : null;
-}
+type CardProps = Pick<UndoNoticesProps, 'undo' | 'dismiss'> & { notice: Notice };
 
-function useUndo({ group, onUndone }: UndoNoticeProps) {
-  const [phase, setPhase] = useState<Phase>('offer');
-  const [result, setResult] = useState<string | null>(null);
-  const started = useRef(false);
-  async function run() {
-    if (started.current) return;
-    started.current = true;
-    setPhase('busy');
-    const outcome = await undoSave(group);
-    setResult(resultText(outcome));
-    setPhase(outcome.failed === 0 ? 'done' : 'failed');
-    if (outcome.removed === 0) return;
-    onUndone(group);
-    window.dispatchEvent(new Event(READINGS_CHANGED_EVENT));
-    await refreshOverview();
-  }
-  return { phase, result, run };
-}
-
-function Notice(props: UndoNoticeProps) {
-  const { phase, result, run } = useUndo(props);
+function Card({ notice, undo, dismiss }: CardProps) {
+  const { nr, phase, result } = notice;
   const box = useRef<HTMLDivElement>(null);
-  const { hovered, focused, dismiss, handlers } = useHold(box, props.onExpire);
+  const expire = useCallback(() => dismiss(nr), [dismiss, nr]);
+  const hold = useHold(box, expire);
   // Nach dem Löschen hält der Fokus nicht mehr: Am Handy bliebe er sonst liegen.
-  useExpiry(phase, hovered || (focused && phase === 'offer'), dismiss);
+  useExpiry(phase, hold.hovered || (hold.focused && phase === 'offer'), hold.dismiss);
 
-  function undo() {
+  function handleUndo() {
     // Der gesperrte Knopf verlöre den Fokus.
     if (box.current?.contains(document.activeElement)) box.current.focus();
-    void run();
+    void undo(notice);
   }
 
   return (
@@ -143,40 +107,37 @@ function Notice(props: UndoNoticeProps) {
       ref={box}
       tabIndex={-1}
       data-testid="undo-notice"
-      {...handlers}
+      {...hold.handlers}
       className={cx(
-        'fixed inset-x-4 bottom-[calc(var(--app-bottom)+var(--save-bar,5rem)+0.5rem)] z-20',
         'flex items-center gap-3 rounded-card border-hairline bg-surface-high p-3 shadow-float',
-        'md:sticky md:inset-x-auto md:bottom-4 md:mt-3',
         phase === 'failed' ? 'border-danger' : 'border-border-strong',
       )}
     >
-      <NoticeText result={result} message={props.message} failed={phase === 'failed'} />
+      <NoticeText notice={notice} />
       {result === null ? (
-        <Button variant="bordered" disabled={phase === 'busy'} onClick={undo}>
+        <Button variant="bordered" disabled={phase === 'busy'} onClick={handleUndo}>
           Rückgängig
         </Button>
       ) : null}
-      {phase === 'failed' ? <CloseButton onClick={dismiss} /> : null}
+      {phase === 'failed' ? <CloseButton onClick={hold.dismiss} /> : null}
     </div>
   );
 }
 
-interface NoticeTextProps {
-  result: string | null;
-  message: string;
-  failed: boolean;
-}
-
-function NoticeText({ result, message, failed }: NoticeTextProps) {
+function NoticeText({ notice }: { notice: Notice }) {
+  const { group, message, result, phase } = notice;
   return (
-    <p
-      role="status"
-      data-testid={result === null ? 'record-success' : 'undo-result'}
-      className={cx('min-w-0 flex-1 text-body-sm', failed ? 'text-danger' : 'text-label')}
-    >
-      {result ?? message}
-    </p>
+    <div className="min-w-0 flex-1 text-body-sm">
+      <p className="truncate text-caption text-tertiary" title={group.mpName}>
+        {group.mpName}
+      </p>
+      <p
+        data-testid={result === null ? 'record-success' : 'undo-result'}
+        className={phase === 'failed' ? 'text-danger' : 'text-label'}
+      >
+        {result ?? message}
+      </p>
+    </div>
   );
 }
 

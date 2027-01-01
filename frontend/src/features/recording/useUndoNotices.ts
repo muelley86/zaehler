@@ -1,0 +1,104 @@
+/**
+ * Meldungen nach dem Speichern samt „Rückgängig“, gehalten von der Seite: Der
+ * Ausgang des Löschens hängt nicht daran, ob seine Meldung noch zu sehen ist.
+ */
+
+import { useCallback, useState } from 'react';
+
+import { useAuth } from '@/features/auth/auth-context';
+import { refreshOverview } from '@/features/overview/overviewStore';
+
+import { forgetReport, saveCount, userGuard } from './formStore';
+import type { SavedGroup } from './RecordPanel';
+import { undoSave } from './undoSave';
+import type { UndoResult } from './undoSave';
+import { READINGS_CHANGED_EVENT } from './useRecordData';
+
+export interface Notice {
+  /** Zählt die Meldungen: IDs taugen nicht, SQLite vergibt gelöschte neu. */
+  nr: number;
+  userId: number | null;
+  group: SavedGroup;
+  message: string;
+  /** Stand von `saveCount`, um ein späteres Speichern zu erkennen. */
+  saves: number;
+  phase: 'offer' | 'busy' | 'done' | 'failed';
+  result: string | null;
+}
+
+interface State {
+  nr: number;
+  current: Notice | null;
+  /** Fehlschläge, deren Meldung schon ersetzt war; sie bleiben bis zum Schließen. */
+  late: Notice[];
+}
+
+function resultText({ removed, failed, sending }: UndoResult): string {
+  if (failed === 0) return 'Rückgängig gemacht.';
+  if (removed === 0 && sending === failed) {
+    return failed === 1
+      ? 'Der Eintrag wird schon übertragen. Lösche ihn in den Erfassungen.'
+      : 'Die Einträge werden schon übertragen. Lösche sie in den Erfassungen.';
+  }
+  const total = removed + failed;
+  if (total === 1) return 'Der Stand ließ sich nicht löschen. Prüfe die Erfassungen.';
+  const verb = failed === 1 ? 'ließ' : 'ließen';
+  return `${failed} von ${total} Ständen ${verb} sich nicht löschen. Prüfe die Erfassungen.`;
+}
+
+/** Ist die Meldung ersetzt, zählt nur noch ein Fehlschlag. */
+function settle(state: State, notice: Notice): State {
+  if (state.current?.nr === notice.nr) return { ...state, current: notice };
+  return notice.phase === 'failed' ? { ...state, late: [...state.late, notice] } : state;
+}
+
+/** Ein Rest am Server behält seinen Hinweis, ein späteres Speichern seine eigenen. */
+function reload({ userId, group, saves }: Notice, { removed, failed }: UndoResult): void {
+  if (removed === 0) return;
+  const key = { userId, mpId: group.mpId };
+  if (failed === 0 && saveCount(key) === saves) forgetReport(key);
+  window.dispatchEvent(new Event(READINGS_CHANGED_EVENT));
+  void refreshOverview();
+}
+
+export function useUndoNotices() {
+  const userId = useAuth().me?.id ?? null;
+  const [state, setState] = useState<State>({ nr: 0, current: null, late: [] });
+
+  /** Eine Lieferung (leere Listen) lässt sich nicht zurücknehmen. */
+  const onSaved = useCallback(
+    (group: SavedGroup, message: string) => {
+      const saves = saveCount({ userId, mpId: group.mpId });
+      const empty = group.readingIds.length + group.itemIds.length === 0;
+      setState((last) => {
+        const nr = last.nr + 1;
+        const fresh = { nr, userId, group, message, saves, phase: 'offer', result: null } as const;
+        return { ...last, nr, current: empty ? null : fresh };
+      });
+    },
+    [userId],
+  );
+
+  const undo = useCallback(async (notice: Notice) => {
+    const isCurrent = userGuard(notice.userId);
+    setState((last) => settle(last, { ...notice, phase: 'busy' }));
+    const outcome = await undoSave(notice.group, isCurrent);
+    if (!isCurrent()) return;
+    const phase = outcome.failed === 0 ? 'done' : 'failed';
+    setState((last) => settle(last, { ...notice, phase, result: resultText(outcome) }));
+    reload(notice, outcome);
+  }, []);
+
+  const dismiss = useCallback((nr: number) => {
+    setState((last) => ({
+      ...last,
+      current: last.current?.nr === nr ? null : last.current,
+      late: last.late.filter((notice) => notice.nr !== nr),
+    }));
+  }, []);
+
+  const { current, late } = state;
+  const all = current ? [...late, current] : late;
+  const notices = all.filter((notice) => notice.userId === userId);
+  return { notices, onSaved, undo, dismiss };
+}

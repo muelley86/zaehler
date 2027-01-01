@@ -27,7 +27,7 @@ import { SYNCED_EVENT } from '@/lib/offline/syncEngine';
 import { renderWithRouter } from '@/tests/render';
 import { server } from '@/tests/server';
 
-import { resetRecordFormsForTests } from './formStore';
+import { endSavesOfOthers, resetRecordFormsForTests } from './formStore';
 import { readDraft } from './recordDraft';
 import { RecordPage } from './RecordPage';
 
@@ -1392,6 +1392,85 @@ describe('RecordPage — Rückgängig', () => {
     authState.id = 2;
     try {
       view.rerender(<RecordPage />);
+      expect(screen.queryByTestId('undo-notice')).not.toBeInTheDocument();
+    } finally {
+      authState.id = 1;
+    }
+  });
+
+  /** Das erste DELETE hängt, bis `answer` kommt; Fotos lassen sich nicht hochladen. */
+  function holdDelete() {
+    let answer = (_: Response) => {};
+    const response = new Promise<Response>((resolve) => {
+      answer = resolve;
+    });
+    mockServer();
+    server.use(
+      http.delete('/api/v1/readings/:id', () => response),
+      http.post('/api/v1/readings/:id/photos', () =>
+        HttpResponse.json({ title: 'Zu groß', status: 413 }, { status: 413 }),
+      ),
+    );
+    return (value: Response) => answer(value);
+  }
+
+  /** Speichern, „Rückgängig“, sofort der richtige Wert samt Foto. */
+  async function saveUndoSave() {
+    const user = userEvent.setup();
+    renderWithRouter(<RecordPage />);
+    await screen.findByText('Bezug');
+    await saveValue(user, '510');
+    await user.click(await screen.findByRole('button', { name: 'Rückgängig' }));
+    openRow('Foto');
+    await user.upload(
+      screen.getByTestId('record-photo-gallery-input'),
+      new File(['x'], 'z.jpg', { type: 'image/jpeg' }),
+    );
+    await saveValue(user, '150');
+    await screen.findByTestId('record-photo-warning');
+    return user;
+  }
+
+  it('späterer Fehlschlag erscheint neben der neuen Meldung und bleibt bis zum Schließen', async () => {
+    const answer = holdDelete();
+    const user = await saveUndoSave();
+    answer(HttpResponse.json({ title: 'x', status: 403 }, { status: 403 }));
+    const failure = await screen.findByText(/Der Stand ließ sich nicht löschen/);
+    expect(screen.getAllByText('Strom Hauptzähler', { selector: 'p' })).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Rückgängig' })).toBeEnabled();
+
+    await saveValue(user, '160');
+    await waitFor(() => expect(field()).toHaveValue(''));
+    expect(failure).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Hinweis schließen' }));
+    expect(screen.queryByText(/ließ sich nicht löschen/)).not.toBeInTheDocument();
+  });
+
+  it('späterer Erfolg lädt neu und lässt den Foto-Hinweis des neuen Speicherns stehen', async () => {
+    const answer = holdDelete();
+    await saveUndoSave();
+    const refresh = vi.spyOn(overviewStore, 'refreshOverview').mockResolvedValue();
+    answer(new HttpResponse(null, { status: 204 }));
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId('record-photo-warning')).toHaveTextContent(/Zu groß/);
+    expect(screen.queryByText('Rückgängig gemacht.')).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('undo-notice')).toHaveLength(1);
+    refresh.mockRestore();
+  });
+
+  it('nach einem Benutzerwechsel erscheint auch der späte Fehlschlag nicht', async () => {
+    const answer = holdDelete();
+    const user = userEvent.setup();
+    const view = renderWithRouter(<RecordPage />);
+    await screen.findByText('Bezug');
+    await saveValue(user, '150');
+    await user.click(await screen.findByRole('button', { name: 'Rückgängig' }));
+    authState.id = 2;
+    try {
+      view.rerender(<RecordPage />);
+      endSavesOfOthers(2); // so ruft es der AuthProvider
+      answer(HttpResponse.json({ title: 'x', status: 403 }, { status: 403 }));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
       expect(screen.queryByTestId('undo-notice')).not.toBeInTheDocument();
     } finally {
       authState.id = 1;

@@ -64,6 +64,10 @@ const watchers = new Map<string, number>();
 /** Laufende Speichervorgänge. */
 const runs = new Map<string, SaveRun & { userId: number }>();
 const listeners = new Set<() => void>();
+/** Begonnene Speichervorgänge je Formular, auch nachdem es verworfen wurde. */
+const saveCounts = new Map<string, number>();
+/** Laufende „Rückgängig“. */
+const guards = new Set<{ userId: number | null }>();
 
 const idOf = ({ userId, mpId }: FormKey): string => `${userId}:${mpId}`;
 
@@ -157,6 +161,15 @@ export function showMessages(key: FormKey, messages: Messages): void {
   write(key, { ...readForm(key), messages });
 }
 
+export const saveCount = (key: FormKey): number => saveCounts.get(idOf(key)) ?? 0;
+
+/** Wie `SaveRun.isCurrent`: `false` nach Abmelden oder Benutzerwechsel. */
+export function userGuard(userId: number | null): () => boolean {
+  const guard = { userId };
+  guards.add(guard);
+  return () => guards.has(guard);
+}
+
 /** Sperrt das Formular; der feste Zeitpunkt steht danach im Entwurf. */
 export function beginSave(key: FormKey & { userId: number }, sentInput: string): SaveRun {
   const id = idOf(key);
@@ -173,6 +186,7 @@ export function beginSave(key: FormKey & { userId: number }, sentInput: string):
   };
   const run = { userId: key.userId, isCurrent, update, finish };
   runs.set(id, run);
+  saveCounts.set(id, saveCount(key) + 1);
   update(() => ({ saving: true, sentInput, messages: NO_MESSAGES }));
   return run;
 }
@@ -186,6 +200,9 @@ export function endSavesOfOthers(userId: number | null): void {
     if (run.userId === userId) continue;
     runs.delete(id);
     forms.delete(id);
+  }
+  for (const guard of guards) {
+    if (guard.userId !== userId) guards.delete(guard);
   }
 }
 
@@ -293,9 +310,12 @@ export function clearRecordForms(userId: number): void {
       if (id.startsWith(`${userId}:`)) entries.delete(id);
     }
   }
+  for (const guard of guards) {
+    if (guard.userId === userId) guards.delete(guard);
+  }
   clearRecordSession(userId);
 }
 
 export function resetRecordFormsForTests(): void {
-  for (const entries of [forms, watchers, runs]) entries.clear();
+  for (const entries of [forms, watchers, runs, saveCounts, guards]) entries.clear();
 }

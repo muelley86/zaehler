@@ -75,4 +75,17 @@ describe('undoSave', () => {
     });
     expect((await listItems(1)).map((item) => item.id)).toEqual([itemIds[0]]);
   });
+
+  it('bricht vor dem nächsten DELETE ab, wenn der Lauf überholt ist', async () => {
+    const deleted: string[] = [];
+    server.use(
+      http.delete('/api/v1/readings/:id', ({ params }) => {
+        deleted.push(String(params['id']));
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const isCurrent = () => deleted.length === 0;
+    await undoSave({ readingIds: [7, 8], itemIds: [] }, isCurrent);
+    expect(deleted).toEqual(['7']);
+  });
 });

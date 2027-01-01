@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { todayIso } from '@/lib/format';
 
 import {
+  userGuard,
   beginSave,
   clearRecordForms,
   editForm,
@@ -109,4 +110,16 @@ it('eine neue Eingabe löscht die alte Erfolgsmeldung', () => {
   showMessages(key, { ...NO_MESSAGES, success: '1 Stand gespeichert.' });
   editForm(key, () => ({ note: 'x' }));
   expect(readForm(key).messages.success).toBeNull();
+});
+
+it('ein Löschlauf ist nach Abmelden oder Benutzerwechsel überholt', () => {
+  const other = userGuard(1);
+  endSavesOfOthers(1);
+  expect(other()).toBe(true);
+  endSavesOfOthers(2);
+  expect(other()).toBe(false);
+
+  const loggedOut = userGuard(1);
+  clearRecordForms(1);
+  expect(loggedOut()).toBe(false);
 });

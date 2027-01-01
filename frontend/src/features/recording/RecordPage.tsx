@@ -9,12 +9,11 @@ import { useAuth } from '@/features/auth/auth-context';
 import { isMeasuringPointReadable } from '@/lib/readingDue';
 import type { MeasuringPointRead } from '@/lib/types';
 
-import { forgetReport } from './formStore';
 import { RecordPanel } from './RecordPanel';
-import type { SavedGroup } from './RecordPanel';
-import { UndoNotice } from './UndoNotice';
+import { UndoNotices } from './UndoNotice';
 import { useQrToken } from './useQrToken';
 import { useRecordData } from './useRecordData';
+import { useUndoNotices } from './useUndoNotices';
 
 // Lazy-Load: der QR-Scanner zieht ``html5-qrcode`` nach (~70 KB) und wird
 // nur beim ersten Tap auf "Scannen" tatsächlich geladen.
@@ -24,39 +23,6 @@ const QrScanSheet = lazy(() =>
 const TokenAssignSheet = lazy(() =>
   import('@/features/scanner/TokenAssignSheet').then((m) => ({ default: m.TokenAssignSheet })),
 );
-
-interface Saved {
-  /** Zählt die Meldungen: IDs taugen nicht, SQLite vergibt gelöschte neu. */
-  nr: number;
-  userId: number | null;
-  group: SavedGroup;
-  message: string;
-}
-
-/** Die Meldung zum letzten Speichern; sie gilt nur dem, der gespeichert hat. */
-function useSavedNotice() {
-  const userId = useAuth().me?.id ?? null;
-  const [saved, setSaved] = useState<Saved | null>(null);
-  const onSaved = useCallback(
-    (group: SavedGroup, message: string) =>
-      setSaved((last) => ({ nr: (last?.nr ?? 0) + 1, userId, group, message })),
-    [userId],
-  );
-  const onExpire = useCallback(() => setSaved(null), []);
-  const onUndone = useCallback(({ mpId }: SavedGroup) => forgetReport({ userId, mpId }), [userId]);
-  const shown = saved?.userId === userId ? saved : null;
-  // Jede Gruppe beginnt mit neuer Frist und ohne altes Ergebnis.
-  const notice = shown ? (
-    <UndoNotice
-      key={shown.nr}
-      group={shown.group}
-      message={shown.message}
-      onUndone={onUndone}
-      onExpire={onExpire}
-    />
-  ) : null;
-  return { notice, onSaved };
-}
 
 function rememberedMp(state: unknown): number | null {
   if (typeof state !== 'object' || state === null || !('mpId' in state)) return null;
@@ -135,7 +101,7 @@ export function RecordPage() {
   const [assignToken, setAssignToken] = useState<string | null>(null);
   const data = useRecordData(null); // nur für die Auswahl, Stände lädt `RecordPanel`
   const { points } = data;
-  const { notice, onSaved } = useSavedNotice();
+  const undoNotices = useUndoNotices();
 
   useQrToken({ onResolved: setMpId, onAssign: setAssignToken, onWarning: setParamWarning });
   useMpParam({ points, mpId, setMpId, onWarning: setParamWarning });
@@ -162,9 +128,9 @@ export function RecordPage() {
           onScan={openScanner}
         />
         {selected ? (
-          <RecordPanel mpId={selected.id} suggestedMonth={null} onSaved={onSaved} />
+          <RecordPanel mpId={selected.id} suggestedMonth={null} onSaved={undoNotices.onSaved} />
         ) : null}
-        {notice}
+        <UndoNotices {...undoNotices} />
         <RecordSheets
           scannerOpen={scannerOpen}
           onCloseScanner={closeScanner}
