@@ -10,7 +10,7 @@
 
 import { todayIso } from '@/lib/format';
 
-import { clearRecordSession, readDraft, writeDraft } from './recordDraft';
+import { clearRecordSession, isBlank, readDraft, writeDraft } from './recordDraft';
 import type { ReadingTime } from './recordDraft';
 import { NO_MESSAGES, storedMessage } from './saveMessages';
 import type { Messages, StoredReading } from './saveMessages';
@@ -38,7 +38,9 @@ export interface FormState {
   warnings: OpenWarning[];
   /** In diesem Erfassen schon gesichert, über alle Durchgänge. */
   stored: StoredReading[];
-  /** Fertiges Erfassen, das noch keine Ansicht abgeholt hat (`takeFinished`). */
+  /** Fotos, die in diesem Erfassen schon an einem Stand hängen. */
+  attached: File[];
+  /** Fertiges Erfassen, bis die Ansicht es abholt (`takeFinished`). */
   finished: StoredReading[];
   /** Gesendeter Zeitpunkt, solange gespeichert wird. */
   sentInput: string | null;
@@ -88,15 +90,11 @@ function openForm({ userId, mpId }: FormKey): FormState {
     messages: NO_MESSAGES,
     warnings: [],
     stored: [],
+    attached: [],
     finished: [],
     sentInput: null,
     saving: false,
   };
-}
-
-/** Neuer Tag: Eingaben, Fotos und Warnungen verfallen, Gesichertes nicht. */
-function reopenForm(key: FormKey, { stored, finished }: FormState): FormState {
-  return { ...openForm(key), stored, finished };
 }
 
 /**
@@ -126,7 +124,7 @@ export function readForm(key: FormKey): FormState {
   const known = forms.get(id);
   // Ein angezeigtes Formular vom Vortag erneuert erst `renewForm` oder eine Eingabe.
   if (known && (watchers.has(id) || !isOutdated(known))) return known;
-  const form = known ? reopenForm(key, known) : openForm(key);
+  const form = openForm(key);
   forms.set(id, form);
   return form;
 }
@@ -139,12 +137,19 @@ function validWarnings(before: FormState, after: FormState): OpenWarning[] {
   );
 }
 
-/** Eingabe des Benutzers. Die erste an einem neuen Tag verwirft die gestrigen. */
+/**
+ * Eingabe des Benutzers; die alte Erfolgsmeldung gilt ihr nicht mehr. Die erste
+ * an einem neuen Tag verwirft das gestrige Erfassen.
+ */
 export function editForm(key: FormKey, change: Change): void {
   const current = readForm(key);
-  const form = isOutdated(current) ? reopenForm(key, current) : current;
+  const form = isOutdated(current) ? openForm(key) : current;
   const next = { ...form, ...change(form) };
-  write(key, { ...next, warnings: validWarnings(form, next) });
+  write(key, {
+    ...next,
+    messages: { ...next.messages, success: null },
+    warnings: validWarnings(form, next),
+  });
 }
 
 /** Meldung ohne Speichern; lässt auch gestrige Eingaben stehen. */
@@ -186,36 +191,46 @@ export function endSavesOfOthers(userId: number | null): void {
 
 /** Tab über Nacht offen: Die Eingabe von gestern gilt nicht mehr. `true`, wenn sie verfiel. */
 export function renewForm(key: FormKey): boolean {
-  const form = readForm(key);
-  if (!isOutdated(form)) return false;
-  write(key, reopenForm(key, form));
+  if (!isOutdated(readForm(key))) return false;
+  write(key, openForm(key));
   return true;
 }
 
-/**
- * Beendet ein Erfassen, von dem etwas gesichert und in keinem der Register mehr
- * ein Wert offen ist. Das nächste beginnt leer und mit „jetzt“.
- */
-export function finishIfDone(key: FormKey, registerIds: number[]): boolean {
-  const form = readForm(key);
-  const open = registerIds.some((id) => (form.values[id] ?? '').trim() !== '');
-  if (form.saving || form.stored.length === 0 || open) return false;
-  write(key, {
+/** Beginnt leer und mit „jetzt“; nur die Meldung bleibt stehen. */
+function completeForm(form: FormState, finished: StoredReading[]): FormState {
+  const { messages, stored, attached } = form;
+  return {
     ...form,
+    day: todayIso(),
     values: {},
     time: { kind: 'now' },
     note: '',
     photos: [],
     // Ein Fehlschlag am geleerten Feld ist erledigt.
     messages: {
-      ...form.messages,
+      ...messages,
       error: null,
-      success: form.messages.success ?? storedMessage(form.stored),
+      success: messages.success ?? storedMessage(stored, attached.length),
     },
     warnings: [],
     stored: [],
-    finished: [...form.finished, ...form.stored],
-  });
+    attached: [],
+    finished,
+  };
+}
+
+/**
+ * Beendet ein Erfassen, von dem etwas gesichert und in keinem der Register mehr
+ * ein Wert offen ist. Abgeholt wird es nur von einer offenen Ansicht und am
+ * selben Tag: Ein spätes `onSaved` ließe den Rundgang die Messstelle gleich
+ * wieder verlassen.
+ */
+export function finishIfDone(key: FormKey, registerIds: number[]): boolean {
+  const form = readForm(key);
+  const open = registerIds.some((id) => (form.values[id] ?? '').trim() !== '');
+  if (form.saving || form.stored.length === 0 || open) return false;
+  const seen = watchers.has(idOf(key)) && !isOutdated(form);
+  write(key, completeForm(form, seen ? form.stored : []));
   return true;
 }
 
@@ -226,13 +241,22 @@ export function takeFinished(key: FormKey): StoredReading[] {
   return form.finished;
 }
 
-const isPending = ({ warnings, stored, finished }: FormState): boolean =>
-  warnings.length + stored.length + finished.length > 0;
-
 /**
- * Meldet eine Ansicht an. Mit der letzten geht das Formular, außer es speichert
- * noch oder wartet auf eine Entscheidung; sonst gilt wieder der Entwurf.
+ * Die letzte Ansicht ist weg: Nur ein Erfassen, von dem noch etwas offen ist,
+ * bleibt stehen. Sonst gilt wieder der Entwurf.
  */
+function releaseForm(key: FormKey): void {
+  const id = idOf(key);
+  const form = forms.get(id);
+  if (!form || runs.has(id)) return;
+  const halfDone = form.stored.length > 0;
+  if (form.warnings.length > 0 || (halfDone && !isBlank(form.values))) return;
+  // Feld geleert und gegangen: still abschließen, auch Notiz und Entwurf.
+  if (halfDone) write(key, completeForm(form, []));
+  forms.delete(id);
+}
+
+/** Meldet eine Ansicht an. */
 export function watchForm(key: FormKey): () => void {
   const id = idOf(key);
   watchers.set(id, (watchers.get(id) ?? 0) + 1);
@@ -243,8 +267,7 @@ export function watchForm(key: FormKey): () => void {
       return;
     }
     watchers.delete(id);
-    const form = forms.get(id);
-    if (!runs.has(id) && form && !isPending(form)) forms.delete(id);
+    releaseForm(key);
   };
 }
 

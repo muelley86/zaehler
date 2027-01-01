@@ -40,9 +40,11 @@ function PhotoThumb({ file, onRemove }: { file: File; onRemove: () => void }) {
         type="button"
         onClick={onRemove}
         aria-label="Foto entfernen"
-        className="absolute -top-1.5 -right-1.5 inline-flex h-6 w-6 items-center justify-center rounded-full bg-danger-fill text-white shadow-sm"
+        className="absolute -top-3.5 -right-3.5 flex h-10 w-10 items-center justify-center rounded-full"
       >
-        <X size={13} />
+        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-danger-fill text-white">
+          <X size={13} aria-hidden />
+        </span>
       </button>
     </div>
   );
@@ -102,7 +104,7 @@ export function PhotoPicker({ photos, onAdd, onRemove }: PhotoPickerProps) {
   return (
     <div className="space-y-3">
       {photos.length > 0 ? (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-3.5 pt-3.5">
           {photos.map((file, idx) => (
             <PhotoThumb key={idx} file={file} onRemove={() => onRemove(file)} />
           ))}

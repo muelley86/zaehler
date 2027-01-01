@@ -112,9 +112,12 @@ async function save(
   const added = storedBy(outcome, pass);
   if (added.length > 0) void refreshOverview();
   const stored = [...form.stored, ...added];
+  // Beim ersten Stand gehen die Fotos der Reihe nach hinaus.
+  const attached = [...new Set([...form.attached, ...photos.slice(0, outcome.photoCount)])];
   const sent = new Set(entries.map(({ registerId }) => registerId));
   return {
     stored,
+    attached,
     warnings: [
       ...form.warnings.filter(({ registerId }) => !sent.has(registerId)),
       ...outcome.warnings.map((warning) => ({ ...warning, input })),
@@ -123,7 +126,7 @@ async function save(
       outcome,
       stored,
       earlierPhotoWarning: form.stored.length > 0 ? form.messages.photoWarning : null,
-      photosSent: photos.length,
+      photosAttached: attached.length,
     }),
   };
 }
@@ -150,19 +153,18 @@ async function send(submit: FormSubmit, pass: Pass): Promise<void> {
 export async function submitForm(submit: FormSubmit): Promise<void> {
   const key = keyOf(submit);
   const { registers } = submit;
-  if (readForm(key).saving) return;
-  if (renewForm(key)) {
+  const before = readForm(key);
+  const registerIds = registers.map(({ id }) => id);
+  if (before.saving) return;
+  const filled = registerIds.some((id) => isFilled(before, id));
+  if (renewForm(key) && filled) {
     const text = 'Ein neuer Tag hat begonnen. Bitte den Stand noch einmal eingeben.';
     showMessages(key, errorOnly(text));
     return;
   }
   // Das zurückgehaltene Feld ist geleert: Das Übrige ist schon gesichert.
-  const registerIds = registers.map(({ id }) => id);
   if (finishIfDone(key, registerIds)) return;
   const form = readForm(key);
-  const { success, error } = form.messages;
-  // Gerade fertig geworden (Feld verlassen oder zweimal getippt): Die Meldung steht schon da.
-  if (success && !error && !registerIds.some((id) => isFilled(form, id))) return;
   const entries = entriesOf(registers, form);
   if (typeof entries === 'string') {
     showMessages(key, errorOnly(entries));

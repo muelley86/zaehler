@@ -29,7 +29,10 @@ interface RecordPanelProps {
   /** 'YYYY-MM' aus der angetippten Lücke. */
   suggestedMonth: string | null;
   saveLabel?: string;
-  /** Genau einmal je Erfassen, sobald keine Warnung und kein Fehlschlag mehr offen ist. */
+  /**
+   * Genau einmal je Erfassen, sobald keine Warnung und kein Fehlschlag mehr offen
+   * ist. Wird es ohne Ansicht oder erst am nächsten Tag fertig, kommt nichts.
+   */
   onSaved: (group: SavedGroup) => void;
 }
 

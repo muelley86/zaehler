@@ -69,7 +69,7 @@ export function readDraft(userId: number, mpId: number, today: string): RecordDr
   return values && time && typeof note === 'string' ? { values, time, note } : null;
 }
 
-const isBlank = (values: Record<number, string>): boolean =>
+export const isBlank = (values: Record<number, string>): boolean =>
   Object.values(values).every((raw) => raw.trim() === '');
 
 /** Der Zeitpunkt allein zählt nicht als Eingabe. */

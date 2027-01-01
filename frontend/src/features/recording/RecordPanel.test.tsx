@@ -2,7 +2,7 @@
 
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -163,7 +163,7 @@ describe('RecordPanel — Angaben und Meldungen am Feld', () => {
     await open();
     expect(screen.getByText(/Keller · Zählerschrank links/)).toBeInTheDocument();
     expect(screen.getByText('Letzte Ablesung 22.12.2026')).toBeInTheDocument();
-    expect(field(HT)).toHaveAccessibleDescription('zuletzt 22.12.2026 100 kWh');
+    expect(field(HT)).toHaveAccessibleDescription(/^zuletzt 22\.12\.2026 100 kWh\s*$/);
   });
 
   it('kennzeichnet einen Offline-Stand als ausstehend', async () => {
@@ -186,7 +186,9 @@ describe('RecordPanel — Angaben und Meldungen am Feld', () => {
     });
     await open();
     await waitFor(() =>
-      expect(field(HT)).toHaveAccessibleDescription('zuletzt 30.12.2026, ausstehend 120 kWh'),
+      expect(field(HT)).toHaveAccessibleDescription(
+        /^zuletzt 30\.12\.2026, ausstehend 120 kWh\s*$/,
+      ),
     );
   });
 
@@ -524,7 +526,7 @@ describe('RecordPanel — Warnungen und Abschluss', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('unbeobachtet fertig geworden: onSaved kommt beim Zurückkommen, einmal', async () => {
+  it('unbeobachtet fertig geworden: beim Zurückkommen nur die Meldung, kein onSaved', async () => {
     mockPoints([HT]);
     let answer: () => void = () => {};
     const held = new Promise<void>((resolve) => (answer = resolve));
@@ -542,12 +544,175 @@ describe('RecordPanel — Warnungen und Abschluss', () => {
     await waitFor(() => expect(sessionStorage.getItem('app.record.1')).toBeNull());
 
     const second = await open();
+    expect(screen.getByTestId('record-success')).toHaveTextContent('1 Stand gespeichert.');
+    expect(row('Zeitpunkt')).toHaveTextContent('Jetzt');
+    await second.user.type(field(HT), '120');
+    await second.user.click(save());
     await waitFor(() => expect(second.onSaved).toHaveBeenCalledTimes(1));
     expect(second.onSaved.mock.calls[0]?.[0].readingIds).toEqual([7]);
     expect(first.onSaved).not.toHaveBeenCalled();
-    second.unmount();
-    const third = await open();
-    expect(third.onSaved).not.toHaveBeenCalled();
+  });
+
+  it('während des Speicherns zurückgekommen: onSaved kommt bei der neuen Ansicht', async () => {
+    mockPoints([HT]);
+    let answer: () => void = () => {};
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    server.use(
+      http.post('/api/v1/readings', async () => {
+        await held;
+        return HttpResponse.json({ id: 7 }, { status: 201 });
+      }),
+    );
+    const first = await open();
+    await first.user.type(field(HT), '110');
+    await first.user.click(save());
+    first.unmount();
+    const second = await open();
+    answer();
+    await waitFor(() => expect(second.onSaved).toHaveBeenCalledTimes(1));
+    expect(first.onSaved).not.toHaveBeenCalled();
+  });
+
+  const nextDay = () => vi.setSystemTime(new Date(2027, 0, 2, 0, 5));
+
+  it.each(['offen, Tab kommt zurück', 'offen, gleich getippt', 'verlassen'])(
+    'Tageswechsel bei offener Warnung verwirft das gestrige Erfassen: %s',
+    async (way) => {
+      const { onSaved } = await (async () => {
+        const warned = await openWarned();
+        nextDay();
+        if (way === 'verlassen') {
+          warned.unmount();
+          return open();
+        }
+        if (way === 'offen, Tab kommt zurück') {
+          fireEvent(document, new Event('visibilitychange'));
+          expect(screen.queryByText('gespeichert')).not.toBeInTheDocument();
+        }
+        return warned;
+      })();
+      const user = userEvent.setup();
+      if (way !== 'offen, gleich getippt') {
+        await user.click(save());
+        expect(screen.getByTestId('record-error')).toHaveTextContent('mindestens einen Wert');
+        expect(screen.queryByTestId('record-success')).not.toBeInTheDocument();
+        expect(onSaved).not.toHaveBeenCalled();
+      }
+      mockReadings();
+      await user.type(field(HT), '130');
+      expect(screen.queryByRole('button', { name: 'Trotzdem speichern' })).not.toBeInTheDocument();
+      expect(field(NT)).toHaveValue('');
+      await user.clear(field(HT));
+      await user.type(field(NT), '140');
+      expect(screen.queryByText('gespeichert')).not.toBeInTheDocument();
+      await user.click(save());
+      await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+      expect(onSaved.mock.calls[0]?.[0].readingIds).toEqual([1101]);
+    },
+  );
+
+  it('„Trotzdem speichern“ nach Mitternacht: erster Zeitpunkt, kein onSaved', async () => {
+    const { user, posted, onSaved } = await openWarned();
+    nextDay();
+    await user.click(confirm());
+    await waitFor(() =>
+      expect(screen.getByTestId('record-success')).toHaveTextContent('2 Stände gespeichert'),
+    );
+    expect(posted[2]).toMatchObject({
+      register_id: 101,
+      acknowledge_warnings: true,
+      reading_at: isoAt(12),
+    });
+    expect(onSaved).not.toHaveBeenCalled();
+    await user.click(save());
+    expect(screen.getByTestId('record-error')).toHaveTextContent('mindestens einen Wert');
+  });
+
+  it('geleertes Feld und ohne blur abgebaut: beim Wiederkommen steht nichts Halbes da', async () => {
+    const { user, unmount, onSaved } = await openWarned();
+    await user.click(row('Notiz'));
+    await user.type(screen.getByLabelText(/^Notiz/), 'Siegel');
+    // Ohne echten Fokus gibt es beim Abbau auch kein blur.
+    fireEvent.change(field(NT), { target: { value: '' } });
+    unmount();
+    const again = await open();
+    expect(screen.queryByText('gespeichert')).not.toBeInTheDocument();
+    expect(row('Notiz')).toHaveTextContent('Keine');
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(again.onSaved).not.toHaveBeenCalled();
+  });
+
+  it('neue Eingabe löscht die alte Erfolgsmeldung; „Speichern“ ohne Wert erklärt, was fehlt', async () => {
+    mockPoints([HT]);
+    mockReadings();
+    const { user } = await open();
+    await user.type(field(HT), '110');
+    await user.click(save());
+    await screen.findByTestId('record-success');
+    await user.click(save());
+    expect(screen.getByTestId('record-error')).toHaveTextContent('mindestens einen Wert');
+
+    await user.type(field(HT), '120');
+    await user.click(save());
+    await screen.findByTestId('record-success');
+    await user.type(field(HT), '1');
+    expect(screen.queryByTestId('record-success')).not.toBeInTheDocument();
+  });
+
+  it('Safari (Knopf bekommt keinen Fokus): geleertes Feld und „Speichern“ ohne Fehlermeldung', async () => {
+    const { user, onSaved } = await openWarned();
+    await user.clear(field(NT));
+    fireEvent.pointerDown(save());
+    act(() => field(NT).blur());
+    fireEvent.click(save());
+    expect(onSaved).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('record-error')).not.toBeInTheDocument();
+  });
+
+  it('Schlussmeldung zählt die Fotos aller Durchgänge', async () => {
+    mockPoints([HT, NT]);
+    mockReadings(warnFor(101));
+    server.use(
+      http.post('/api/v1/readings/:id/photos', () => HttpResponse.json({ id: 1 }, { status: 201 })),
+    );
+    const { user } = await open();
+    await user.type(field(HT), '110');
+    await user.type(field(NT), '120');
+    await user.click(row('Foto'));
+    const input = screen.getByTestId('record-photo-gallery-input');
+    const photo = (name: string) => new File([name], name, { type: 'image/jpeg' });
+    await user.upload(input, [photo('a.jpg'), photo('b.jpg')]);
+    await user.click(save());
+    await user.click(await screen.findByRole('button', { name: 'Korrigieren' }));
+    const [first] = screen.getAllByRole('button', { name: 'Foto entfernen' });
+    await user.click(first!);
+    await user.upload(input, photo('c.jpg'));
+    await user.click(confirm());
+    await waitFor(() =>
+      expect(screen.getByTestId('record-success')).toHaveTextContent(/2 Stände.*3 Fotos angehängt/),
+    );
+  });
+
+  it('das Feld verweist auf Hinweis und Warnung und ist nach der Serverwarnung ungültig', async () => {
+    const { user } = await openWarned();
+    expect(field(NT)).toHaveAccessibleDescription(/zuletzt 22.12.2026 100 kWh Wert ist kleiner\./);
+    expect(field(NT)).toBeInvalid();
+    expect(field(HT)).toBeValid();
+    await user.clear(field(NT));
+    await user.type(field(NT), '90');
+    expect(field(NT)).toBeValid();
+    expect(field(NT)).toHaveAccessibleDescription(/Kleiner als der letzte Stand/);
+  });
+
+  it('„Foto entfernen“ hat am Handy mindestens 40 px Fläche', async () => {
+    mockPoints([HT]);
+    const { user } = await open();
+    await user.click(row('Foto'));
+    await user.upload(
+      screen.getByTestId('record-photo-gallery-input'),
+      new File(['a'], 'a.jpg', { type: 'image/jpeg' }),
+    );
+    expect(screen.getByRole('button', { name: 'Foto entfernen' })).toHaveClass('h-10', 'w-10');
   });
 });
 

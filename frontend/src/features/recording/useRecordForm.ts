@@ -39,7 +39,7 @@ export type FormActions = ReturnType<typeof actionsFor>;
 interface FormEvents {
   /** Ein Speichern ist zu Ende, auch eines, das eine frühere Instanz begonnen hat. */
   onSettled: () => void;
-  /** Das Erfassen ist fertig; genau einmal, notfalls beim nächsten Öffnen. */
+  /** Das Erfassen ist vor dieser Ansicht fertig geworden; genau einmal. */
   onFinished: (stored: StoredReading[]) => void;
 }
 

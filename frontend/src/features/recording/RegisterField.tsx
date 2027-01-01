@@ -36,6 +36,7 @@ export const RegisterField = memo(function RegisterField(props: RegisterFieldPro
   const inputRef = useRef<HTMLInputElement>(null);
   const inputId = useId();
   const lastId = useId();
+  const noticeId = useId(); // Hinweis oder Warnung, nie beides
   return (
     <div className="space-y-1">
       <div className="flex flex-wrap items-baseline gap-x-2">
@@ -50,7 +51,8 @@ export const RegisterField = memo(function RegisterField(props: RegisterFieldPro
       <TextField
         ref={inputRef}
         id={inputId}
-        aria-describedby={lastId}
+        aria-describedby={`${lastId} ${noticeId}`}
+        aria-invalid={warning?.source === 'server' || undefined}
         type="text"
         inputMode="decimal"
         pattern="[0-9.,]+"
@@ -61,11 +63,16 @@ export const RegisterField = memo(function RegisterField(props: RegisterFieldPro
         numeric
         inputClassName="text-right text-headline"
       />
-      <p role="status" className="px-3.5 text-right text-caption text-secondary">
+      <p
+        role="status"
+        id={warning ? undefined : noticeId}
+        className="px-3.5 text-right text-caption text-secondary"
+      >
         {warning ? null : <FieldMessage {...props} />}
       </p>
       {warning ? (
         <ServerWarning
+          textId={noticeId}
           warning={warning}
           inputRef={inputRef}
           onConfirm={() => onConfirm(register.id)}
@@ -127,14 +134,14 @@ function FieldMessage(props: RegisterFieldProps) {
 }
 
 interface ServerWarningProps {
+  textId: string;
   warning: OpenWarning;
   inputRef: RefObject<HTMLInputElement | null>;
   onConfirm: () => void;
 }
 
 /** Zurückgehaltener Stand: Die Entscheidung fällt hier am Register. */
-function ServerWarning({ warning, inputRef, onConfirm }: ServerWarningProps) {
-  const textId = useId();
+function ServerWarning({ textId, warning, inputRef, onConfirm }: ServerWarningProps) {
   return (
     <div
       role="alert"

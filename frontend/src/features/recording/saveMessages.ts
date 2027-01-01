@@ -56,7 +56,8 @@ interface SaveSummary {
   stored: StoredReading[];
   /** Foto-Hinweis aus den Durchgängen davor. */
   earlierPhotoWarning: string | null;
-  photosSent: number;
+  /** Fotos, die in diesem Erfassen an einem Stand hängen. */
+  photosAttached: number;
 }
 
 /** Ein Erfassen besteht aus einem Durchgang und je Warnung oder Fehlschlag einem weiteren. */
@@ -76,6 +77,5 @@ export function messagesOf(summary: SaveSummary): Messages {
       ? NO_MESSAGES
       : { ...NO_MESSAGES, error: 'Nichts gespeichert.' };
   }
-  const photosAttached = outcome.photoCount > 0 ? summary.photosSent : 0;
-  return { error: null, success: storedMessage(stored, photosAttached), photoWarning };
+  return { error: null, success: storedMessage(stored, summary.photosAttached), photoWarning };
 }

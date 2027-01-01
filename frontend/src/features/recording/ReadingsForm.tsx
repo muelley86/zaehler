@@ -1,5 +1,5 @@
-import { useCallback, useMemo } from 'react';
-import type { FocusEvent, FormEvent } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
+import type { FocusEvent, FormEvent, PointerEvent } from 'react';
 import { Camera, NotebookPen } from 'lucide-react';
 
 import { TextField } from '@/components/ui';
@@ -47,10 +47,36 @@ function heldBack(registers: RegisterRead[], { warnings }: FormState): string | 
     : null;
 }
 
+const SUBMIT = 'button[type="submit"]';
+const within = (target: EventTarget | null, selector: string): boolean =>
+  target instanceof Element && target.closest(selector) !== null;
+
+/**
+ * Ein geleertes zurückgehaltenes Feld schließt das Erfassen erst beim Verlassen
+ * der Felder ab: Oft folgt gleich der richtige Wert. Auf dem Weg zu „Speichern“
+ * entscheidet das Absenden; Safari gibt dem Knopf keinen Fokus, dort zählt das
+ * Antippen. Wechselt nur die App, bleibt das Feld das aktive Element.
+ */
+function useFinishOnLeave(registers: RegisterRead[], actions: FormActions) {
+  const submitPressed = useRef(false);
+  return {
+    onPointerDownCapture: ({ target }: PointerEvent) => {
+      submitPressed.current = within(target, SUBMIT);
+    },
+    onBlur: ({ relatedTarget }: FocusEvent) => {
+      const stays = [relatedTarget, document.activeElement].some((element) =>
+        within(element, `[data-register-fields], ${SUBMIT}`),
+      );
+      if (!stays && !submitPressed.current) actions.finishIfDone(registers.map(({ id }) => id));
+    },
+  };
+}
+
 /** Alle aktiven Register einer Messstelle gleichzeitig erfassen. */
 export function ReadingsForm(props: ReadingsFormProps) {
-  const { userId, mp, registers, states, form, saveLabel } = props;
+  const { userId, mp, registers, states, form, actions, saveLabel } = props;
   const { saving, messages } = form;
+  const finishOnLeave = useFinishOnLeave(registers, actions);
 
   const onConfirm = useCallback(
     (registerId: number) => {
@@ -70,7 +96,7 @@ export function ReadingsForm(props: ReadingsFormProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4 pb-44 md:pb-8">
+    <form {...finishOnLeave} onSubmit={handleSubmit} className="space-y-4 pb-44 md:pb-8">
       <fieldset disabled={saving} className="min-w-0 space-y-4">
         <RegisterFields {...props} onConfirm={onConfirm} />
         <FormRows {...props} />
@@ -112,17 +138,8 @@ function RegisterFields(props: RegisterFieldsProps) {
   const scale = useScale(mp.id, registers);
   const anyFilled = registers.some(({ id }) => (form.values[id] ?? '').trim() !== '');
 
-  // Erst beim Verlassen: Nach dem Leeren folgt oft gleich der richtige Wert.
-  // Wechselt nur die App, bleibt das Feld das aktive Element.
-  function handleBlur({ currentTarget, relatedTarget }: FocusEvent) {
-    const stays = [relatedTarget, document.activeElement].some((element) =>
-      currentTarget.contains(element),
-    );
-    if (!stays) actions.finishIfDone(registers.map(({ id }) => id));
-  }
-
   return (
-    <div onBlur={handleBlur} className="space-y-4">
+    <div data-register-fields className="space-y-4">
       {registers.map((register) => (
         <RegisterField
           key={register.id}
