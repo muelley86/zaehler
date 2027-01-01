@@ -869,6 +869,25 @@ describe('MeasuringPointDetailPage Verbrauchskurve — Summen', () => {
     expect(screen.getByText('⌀ 210 L pro Periode')).toBeInTheDocument();
   });
 
+  it('zählt HT und NT im Durchschnitt als eine Periode, auch bei versetzter Ablesung', async () => {
+    _mockMp(_strom);
+    server.use(
+      http.get('/api/v1/measuring-points/1/consumption', () =>
+        HttpResponse.json([
+          point('1.8.1', 'kWh', '2026-12-01', '200'),
+          point('1.8.2', 'kWh', '2026-12-02', '100'),
+          point('1.8.1', 'kWh', '2026-12-31', '220'),
+          point('1.8.2', 'kWh', '2026-12-31', '80'),
+        ]),
+      ),
+    );
+    renderWithRouter(<MeasuringPointDetailPage />, {
+      initialEntries: ['/admin/messstellen/1'],
+    });
+
+    expect(await screen.findByText(/pro Periode$/)).toHaveTextContent('⌀ 300 kWh pro Periode');
+  });
+
   it('trennt Einspeisung vom Bezug und fasst HT und NT zusammen', async () => {
     _mockMp(_strom);
     server.use(

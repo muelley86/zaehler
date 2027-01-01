@@ -1199,11 +1199,12 @@ interface ConsumptionTotal {
   unit: string;
   isFeedIn: boolean;
   total: number;
-  count: number;
+  /** Anzahl Werte je Register (OBIS-Code). */
+  counts: ReadonlyMap<string, number>;
 }
 
 /**
- * Summe und Anzahl Perioden je Einheit und Richtung: Betriebsstunden und Liter
+ * Summe und Anzahl Werte je Einheit und Richtung: Betriebsstunden und Liter
  * nie addieren, Einspeisung (OBIS 2.8.x) nie mit Bezug (wie im Backend).
  */
 function consumptionTotals(consumption: ConsumptionPoint[]): ConsumptionTotal[] {
@@ -1217,10 +1218,15 @@ function consumptionTotals(consumption: ConsumptionPoint[]): ConsumptionTotal[] 
       unit,
       isFeedIn,
       total: (prev?.total ?? 0) + Number(value),
-      count: (prev?.count ?? 0) + 1,
+      counts: new Map(prev?.counts).set(obis_code, (prev?.counts.get(obis_code) ?? 0) + 1),
     });
   }
   return [...totals.values()];
+}
+
+/** HT und NT derselben Ablesung sind eine Periode: es zählt das Register mit den meisten Werten. */
+function averagePerPeriod({ total, counts }: ConsumptionTotal): number {
+  return total / Math.max(...counts.values());
 }
 
 function ConsumptionChart({
@@ -1311,16 +1317,16 @@ function ConsumptionChart({
     <Section header={`Verbrauchskurve · ${consumption.length} Punkte`}>
       <div className="p-5">
         <div className="mb-3 flex flex-wrap items-baseline gap-x-8 gap-y-3">
-          {totals.map(({ key, unit, isFeedIn, total, count }) => (
-            <div key={key}>
+          {totals.map((t) => (
+            <div key={t.key}>
               <div className="num text-headline text-label">
-                {formatDe(total)}{' '}
+                {formatDe(t.total)}{' '}
                 <span className="text-tertiary">
-                  {unit} {isFeedIn ? 'Einspeisung' : hasFeedIn ? 'Bezug' : 'gesamt'}
+                  {t.unit} {t.isFeedIn ? 'Einspeisung' : hasFeedIn ? 'Bezug' : 'gesamt'}
                 </span>
               </div>
               <div className="num text-caption text-tertiary">
-                ⌀ {formatDe(total / count)} {unit} pro Periode
+                ⌀ {formatDe(averagePerPeriod(t))} {t.unit} pro Periode
               </div>
             </div>
           ))}
