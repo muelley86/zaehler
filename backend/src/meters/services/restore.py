@@ -32,14 +32,21 @@ from typing import BinaryIO
 
 from alembic import command
 from fastapi import UploadFile
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.pool import QueuePool
 
 from meters.core.config import settings
 from meters.core.maintenance import restore_in_progress, restore_lock
 from meters.core.problem import ProblemError
 from meters.db import SessionLocal, engine
-from meters.models import AuditAction, AuditEntityType, Session, User, UserRole
+from meters.models import (
+    AuditAction,
+    AuditEntityType,
+    PendingTotpChallenge,
+    Session,
+    User,
+    UserRole,
+)
 from meters.schemas.backup import (
     BackupManifest,
     RestoreCommitResponse,
@@ -625,7 +632,7 @@ def _replace_everything(
     if migrations_applied:
         monthly_recomputed = _recompute_monthly_safe()
 
-    relogin_required = not _reinsert_session(session_keep)
+    relogin_required = not _replace_sessions(session_keep)
     _write_restore_audit(preview, session_keep, ip, migrations_applied)
 
     # 6) Erfolg → Staging, Safety-Kopie und Foto-Backup aufräumen.
@@ -668,14 +675,19 @@ def _recompute_monthly_safe() -> bool:
     return True
 
 
-def _reinsert_session(keep: SessionKeepInfo) -> bool:
-    """Die Session des ausführenden Admins in die restaurierte DB übernehmen.
+def _replace_sessions(keep: SessionKeepInfo) -> bool:
+    """Alle Sessions aus dem Backup verwerfen, nur die des ausführenden Admins
+    übernehmen.
 
-    Nur wenn dort ein aktiver Admin mit gleichem Username existiert — sonst
-    muss er sich neu anmelden (mit den Zugangsdaten aus dem Backup-Stand).
+    Sonst gälten Sessions wieder, die nach dem Backup per Abmelden,
+    Passwortwechsel oder Deaktivieren beendet wurden. Übernommen wird nur, wenn
+    dort ein aktiver Admin mit gleichem Username existiert — sonst muss er sich
+    neu anmelden (mit den Zugangsdaten aus dem Backup-Stand).
     """
     try:
         with SessionLocal() as db:
+            db.execute(delete(Session))
+            db.execute(delete(PendingTotpChallenge))
             user = db.scalar(
                 select(User).where(
                     User.username == keep.username,
@@ -683,10 +695,7 @@ def _reinsert_session(keep: SessionKeepInfo) -> bool:
                     User.is_active.is_(True),
                 )
             )
-            if user is None:
-                return False
-            existing = db.scalar(select(Session).where(Session.token_hash == keep.token_hash))
-            if existing is None:
+            if user is not None:
                 db.add(
                     Session(
                         user_id=user.id,
@@ -698,7 +707,7 @@ def _reinsert_session(keep: SessionKeepInfo) -> bool:
                     )
                 )
             db.commit()
-            return True
+            return user is not None
     except Exception:
         logger.exception("Session-Übernahme nach Restore fehlgeschlagen")
         return False
