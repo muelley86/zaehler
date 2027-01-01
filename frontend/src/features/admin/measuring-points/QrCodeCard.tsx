@@ -15,7 +15,7 @@ import { Link } from 'react-router';
 import { ExternalLink, Printer, QrCode, Unlink } from 'lucide-react';
 
 import { Button, Card } from '@/components/ui';
-import { ApiError, api } from '@/lib/api';
+import { ApiError, api, errorMessage } from '@/lib/api';
 import type { MeasuringPointRead, QrTokenRead } from '@/lib/types';
 
 interface QrCodeCardProps {
@@ -50,7 +50,7 @@ export function QrCodeCard({ mp }: QrCodeCardProps) {
       await api.delete(`/qr-tokens/${token}/assign`);
       setTick((t) => t + 1);
     } catch (err) {
-      if (err instanceof ApiError) window.alert(err.problem.detail ?? err.problem.title);
+      window.alert(errorMessage(err, 'Zuordnung konnte nicht gelöst werden.'));
     }
   }
 

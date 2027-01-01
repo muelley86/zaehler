@@ -64,9 +64,14 @@ import { useDashboardFilters } from './useDashboardFilters';
 import { useDashboardLayout } from './useDashboardLayout';
 
 /** „01.06.2026 – 31.07.2026" für die Vergleichs-Fußzeile der KPI-Kacheln. */
-function comparePeriodLabel(from: string | null, to: string | null): string | null {
+function comparePeriodLabel(
+  from: string | null,
+  to: string | null,
+  shortened: boolean,
+): string | null {
   if (!from || !to) return null;
-  return `${formatDateDe(from)} – ${formatDateDe(to)}`;
+  const range = `${formatDateDe(from)} – ${formatDateDe(to)}`;
+  return shortened ? `${range}, davon nur so viele Tage, wie aktuell abgelesen sind` : range;
 }
 
 // Gleicher Sachverhalt/Wortlaut wie bei `/reports/aggregate` (siehe
@@ -116,7 +121,10 @@ export function DashboardPage() {
   const { dateRange } = useFilterPrefs();
   const { from, to } = dateRange;
 
-  const { data, servedAt, loading, refreshing, error, retry } = useDashboardData(from, to);
+  const { data, servedAt, fromCache, loading, refreshing, error, retry } = useDashboardData(
+    from,
+    to,
+  );
   const { filters, setFilters, reset, activeCount } = useDashboardFilters();
   const { layout, ready: layoutReady, move, reorder, toggle } = useDashboardLayout();
 
@@ -165,6 +173,9 @@ export function DashboardPage() {
   const compareLabel = comparePeriodLabel(
     data?.previous_from_date ?? null,
     data?.previous_to_date ?? null,
+    [...filteredItems, ...filteredVirtual].some((item) =>
+      item.totals.some((t) => t.previous_shortened),
+    ),
   );
   const isEmptySetup = data !== null && items.length === 0 && virtualItems.length === 0;
   const isFilteredEmpty =
@@ -191,7 +202,7 @@ export function DashboardPage() {
   return (
     <PageContainer>
       <LargeTitle title="Dashboard" />
-      <StaleDataHint servedAt={servedAt} />
+      <StaleDataHint servedAt={servedAt} fromCache={fromCache} />
 
       {/* Cache-Hit mit Hintergrund-Refetch (z. B. Monatswechsel per ◀/▶): die
           alten Zahlen bleiben stehen, das Feedback zeigt, dass neue kommen. */}

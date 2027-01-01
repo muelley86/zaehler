@@ -172,7 +172,7 @@ export function VirtualPointDetailPage() {
                       <tr key={`${c.component_id}-${c.unit}`} className="border-b border-border/50">
                         <td
                           className={`num p-2 text-center font-semibold ${
-                            c.sign < 0 ? 'text-danger' : 'text-primary'
+                            c.sign < 0 ? 'text-danger' : 'text-primary-deep'
                           }`}
                         >
                           {c.sign < 0 ? '−' : '+'}
@@ -249,7 +249,7 @@ function BackLink() {
   return (
     <Link
       to={isAdmin ? '/admin/verrechnung' : '/auswertungen'}
-      className="inline-flex items-center gap-1 text-caption font-semibold text-primary-deep transition-colors hover:text-primary"
+      className="inline-flex items-center gap-1 text-caption font-semibold text-primary-deep transition-colors hover:text-primary-deep"
     >
       <ArrowLeft size={14} />
       {isAdmin ? 'Verrechnete Messstellen' : 'Auswertungen'}

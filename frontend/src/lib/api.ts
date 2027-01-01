@@ -7,7 +7,9 @@
  */
 
 import { reportUnauthorized } from './authEvents';
+import { FROM_CACHE_HEADER } from './offline/apiCache';
 import { reportOffline, reportOnline } from './offline/connectivity';
+import { problemTitleDe } from './problemTitles';
 import type { ProblemDetails } from './types';
 
 const API_BASE = '/api/v1';
@@ -20,10 +22,11 @@ export class ApiError extends Error {
   problem: ProblemDetails;
 
   constructor(problem: ProblemDetails) {
-    super(problem.detail ?? problem.title);
+    const title = problemTitleDe(problem.title);
+    super(problem.detail ?? title);
     this.name = 'ApiError';
     this.status = problem.status;
-    this.problem = problem;
+    this.problem = { ...problem, title };
   }
 }
 
@@ -43,13 +46,43 @@ export class NetworkError extends Error {
   }
 }
 
+/**
+ * Fehlertext für die Oberfläche: Klartext des Servers, sonst `fallback` (ganzer
+ * Satz) — bei Netzfehlern ergänzt um den Grund.
+ */
+export function errorMessage(err: unknown, fallback: string): string {
+  if (err instanceof ApiError) return err.problem.detail ?? err.problem.title;
+  if (err instanceof NetworkError) return `${fallback} Server nicht erreichbar.`;
+  return fallback;
+}
+
 function isAbortError(err: unknown): boolean {
   return err instanceof DOMException && (err.name === 'AbortError' || err.name === 'TimeoutError');
 }
 
+/** Statuscodes, mit denen ein Reverse-Proxy den Ausfall des Servers meldet. */
+const GATEWAY_STATUSES: readonly number[] = [502, 503, 504];
+
 /**
- * fetch mit Offline-Erkennung: jede erhaltene Response (auch 4xx/5xx) meldet
- * "online", jede Netz-Rejection meldet "offline" und wird zum `NetworkError`.
+ * Fehlerseite eines Proxys — der Server selbst antwortet immer mit JSON, auch
+ * bei seinem eigenen 503 (Datenbank beschäftigt).
+ */
+function isGatewayError(resp: Response): boolean {
+  return (
+    GATEWAY_STATUSES.includes(resp.status) &&
+    !(resp.headers.get('content-type') ?? '').includes('json')
+  );
+}
+
+function isFromCache(resp: Response): boolean {
+  return resp.headers.has(FROM_CACHE_HEADER);
+}
+
+/**
+ * fetch mit Offline-Erkennung: jede Antwort des Servers (auch 4xx/5xx) meldet
+ * "online"; Netz-Rejections und Proxy-Fehlerseiten melden "offline" und werden
+ * zum `NetworkError`. Liefert der Service Worker aus seinem Cache, hat der
+ * Server nicht (rechtzeitig) geantwortet — das meldet ebenfalls "offline".
  */
 async function fetchWithConnectivity(input: string, init: RequestInit): Promise<Response> {
   let resp: Response;
@@ -62,7 +95,12 @@ async function fetchWithConnectivity(input: string, init: RequestInit): Promise<
     reportOffline();
     throw new NetworkError(err);
   }
-  reportOnline();
+  if (isGatewayError(resp)) {
+    reportOffline();
+    throw new NetworkError(new Error(`HTTP ${resp.status}`));
+  }
+  if (isFromCache(resp)) reportOffline();
+  else reportOnline();
   return resp;
 }
 
@@ -72,10 +110,19 @@ interface RequestOptions {
   signal?: AbortSignal;
 }
 
+/** `undefined`, wenn der Text kein JSON ist. */
+function tryParseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Gemeinsames Response-Handling für ``request`` und ``upload``: 204 → undefined,
  * sonst JSON parsen; Fehler-Responses werden zur typisierten ``ApiError``
- * (RFC-7807, Fallback aus statusText/status). Ein 401 außerhalb der
+ * (RFC-7807, Fallback aus dem Statuscode). Ein 401 außerhalb der
  * Auth-Endpunkte meldet zusätzlich die verlorene Sitzung (`authEvents`).
  */
 async function parseJsonResponse<T>(resp: Response, path: string): Promise<T> {
@@ -83,16 +130,22 @@ async function parseJsonResponse<T>(resp: Response, path: string): Promise<T> {
     return undefined as T;
   }
   const text = await resp.text();
-  const data: unknown = text ? JSON.parse(text) : null;
+  const data: unknown = text ? tryParseJson(text) : null;
   if (!resp.ok) {
     const problem: ProblemDetails =
       data && typeof data === 'object'
         ? (data as ProblemDetails)
-        : { title: resp.statusText, status: resp.status };
+        : { title: `Serverfehler (HTTP ${resp.status})`, status: resp.status };
     if (resp.status === 401 && !path.startsWith(AUTH_PATH_PREFIX)) {
       reportUnauthorized();
     }
     throw new ApiError(problem);
+  }
+  if (data === undefined) {
+    // 200 ohne JSON kommt nicht vom Server, sondern z. B. von der
+    // Anmeldeseite eines fremden WLANs.
+    reportOffline();
+    throw new NetworkError(new Error('Antwort ist kein JSON'));
   }
   return data as T;
 }
@@ -138,6 +191,8 @@ async function upload<T>(path: string, method: 'PUT' | 'POST', formData: FormDat
 export interface WithMeta<T> {
   data: T;
   servedAt: Date | null;
+  /** Vom Service Worker aus dem Cache geliefert, nicht vom Server. */
+  fromCache: boolean;
 }
 
 async function getWithMeta<T>(path: string, signal?: AbortSignal): Promise<WithMeta<T>> {
@@ -149,7 +204,7 @@ async function getWithMeta<T>(path: string, signal?: AbortSignal): Promise<WithM
   const parsed = dateHeader ? new Date(dateHeader) : null;
   const servedAt = parsed !== null && !Number.isNaN(parsed.getTime()) ? parsed : null;
   const data = await parseJsonResponse<T>(resp, path);
-  return { data, servedAt };
+  return { data, servedAt, fromCache: isFromCache(resp) };
 }
 
 export const api = {

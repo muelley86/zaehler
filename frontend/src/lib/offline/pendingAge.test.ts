@@ -44,8 +44,8 @@ describe('pendingAgeLevel', () => {
 
 describe('pendingBadgeClass', () => {
   it('mappt das Alters-Level auf die Badge-Hintergrundklasse', () => {
-    expect(pendingBadgeClass('none')).toBe('bg-primary');
-    expect(pendingBadgeClass('warn')).toBe('bg-warning');
-    expect(pendingBadgeClass('critical')).toBe('bg-danger');
+    expect(pendingBadgeClass('none')).toBe('bg-primary-fill');
+    expect(pendingBadgeClass('warn')).toBe('bg-warning-fill');
+    expect(pendingBadgeClass('critical')).toBe('bg-danger-fill');
   });
 });

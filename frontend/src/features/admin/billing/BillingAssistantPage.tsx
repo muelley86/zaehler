@@ -14,6 +14,7 @@ import { ArrowLeft, Check, Circle } from 'lucide-react';
 import { Button, LargeTitle, Section, TextField } from '@/components/ui';
 import { api } from '@/lib/api';
 import { formatDateDe, formatDe } from '@/lib/format';
+import { useLatestRef } from '@/lib/useLatestRef';
 import type {
   BillingCircleRead,
   BillingInvoiceRead,
@@ -25,7 +26,9 @@ import type {
 import { errorText, lastDayOfPreviousMonth } from './circleForm';
 import { InvoiceUpload } from './InvoiceUpload';
 import { MonthReadingsView } from './MonthReadingsView';
-import { eur, eurDiff, kwhDiff, mitProzent } from './runFormat';
+import { eur, eurDiff, kwhDiff, mitProzent, monatKurz } from './runFormat';
+
+const MONAT = /^\d{4}-\d{2}$/;
 
 /** Kopfzeile eines Schritts: Nummer, Titel, Haken wenn erledigt. */
 function Schritt({
@@ -71,6 +74,11 @@ export function BillingAssistantPage() {
   const [run, setRun] = useState<BillingRunRead | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Erst wenn der Monat geladen ist, steht fest, ob Rechnung bzw. Lauf fehlen. */
+  const [geladen, setGeladen] = useState(false);
+  /** Hinweis nach dem Import einer Rechnung, die zu einem anderen Monat gehört. */
+  const [andererMonat, setAndererMonat] = useState<string | null>(null);
+  const gewaehlterMonat = useLatestRef(monat);
   /** Laufende Nummer des Ladevorgangs: ein Monatswechsel macht ältere Antworten ungültig. */
   const anfrage = useRef(0);
 
@@ -92,6 +100,7 @@ export function BillingAssistantPage() {
     setCircle(kreis);
     setInvoice(rechnungen.find((i) => i.period_month === monat) ?? null);
     setRun(detail);
+    setGeladen(true);
   }, [basis, monat]);
 
   /** Stände getrennt laden: ein Fehler dort darf Rechnung, Entwurf und Kopf nicht verdecken. */
@@ -113,18 +122,31 @@ export function BillingAssistantPage() {
       );
   }, [basis, monat]);
 
-  // Monats-/Kreiswechsel: alten Fehler beim Rendern verwerfen, nicht im Effekt.
+  // Monats-/Kreiswechsel: alten Stand beim Rendern verwerfen, nicht im Effekt. Sonst ließe sich
+  // nach einem Ladefehler noch der Lauf des vorigen Monats festschreiben.
   const ladeKey = `${basis}|${monat}`;
   const [geladenKey, setGeladenKey] = useState(ladeKey);
   if (ladeKey !== geladenKey) {
     setGeladenKey(ladeKey);
     setError(null);
+    setGeladen(false);
+    setAndererMonat(null);
+    setInvoice(null);
+    setReadings(null);
+    setReadingsError(null);
+    setRun(null);
   }
 
   useEffect(() => {
-    if (!/^\d{4}-\d{2}$/.test(monat)) return;
-    laden().catch((err: unknown) => setError(errorText(err, 'Konnte den Monat nicht laden.')));
+    if (!MONAT.test(monat)) return;
+    let cancelled = false;
+    laden().catch((err: unknown) => {
+      if (!cancelled) setError(errorText(err, 'Konnte den Monat nicht laden.'));
+    });
     void staendeLaden();
+    return () => {
+      cancelled = true;
+    };
   }, [laden, staendeLaden, monat]);
 
   /**
@@ -147,6 +169,29 @@ export function BillingAssistantPage() {
     [laden, staendeLaden],
   );
 
+  function rechnungImportiert(neu: BillingInvoiceRead) {
+    const passt = neu.period_month === gewaehlterMonat.current;
+    if (passt) setInvoice(neu);
+    setAndererMonat(
+      passt
+        ? null
+        : `Rechnung ${neu.nummer} gehört zu ${monatKurz(neu.period_month)} und wurde dort gespeichert.`,
+    );
+  }
+
+  function festschreiben(runId: number) {
+    if (!window.confirm('Lauf festschreiben? Danach sind keine Änderungen mehr möglich.')) return;
+    void aktion(
+      () => api.post(`${basis}/runs/${runId}/finalize`, {}),
+      'Festschreiben fehlgeschlagen.',
+    );
+  }
+
+  const ladehinweis = !MONAT.test(monat)
+    ? 'Bitte einen Abrechnungsmonat wählen.'
+    : error
+      ? 'Nicht geladen.'
+      : 'Lade…';
   const blockierend = run?.befunde.filter((b) => b.blocking) ?? [];
   const hinweise = run?.befunde.filter((b) => !b.blocking) ?? [];
   const festgeschrieben = run?.status === 'festgeschrieben';
@@ -156,7 +201,7 @@ export function BillingAssistantPage() {
     <>
       <Link
         to={`/admin/abrechnungskreise/${circleId}`}
-        className="mb-2 inline-flex items-center gap-1 text-body text-primary"
+        className="mb-2 inline-flex items-center gap-1 text-body text-primary-deep"
       >
         <ArrowLeft size={16} /> Abrechnungskreis
       </Link>
@@ -175,6 +220,7 @@ export function BillingAssistantPage() {
           label="Abrechnungsmonat"
           type="month"
           value={monat}
+          disabled={busy}
           onChange={(e) => {
             const naechste = new URLSearchParams(search);
             naechste.set('monat', e.target.value);
@@ -200,12 +246,17 @@ export function BillingAssistantPage() {
               </ul>
             ) : null}
           </div>
+        ) : geladen ? (
+          <>
+            <InvoiceUpload
+              circleId={circleId}
+              onImported={rechnungImportiert}
+              label={`Rechnung für ${monat} importieren (PDF)`}
+            />
+            {andererMonat ? <div className="text-caption text-danger">{andererMonat}</div> : null}
+          </>
         ) : (
-          <InvoiceUpload
-            circleId={circleId}
-            onImported={(neu) => setInvoice(neu)}
-            label={`Rechnung für ${monat} importieren (PDF)`}
-          />
+          <div className="text-caption text-tertiary">{ladehinweis}</div>
         )}
       </Schritt>
 
@@ -219,12 +270,14 @@ export function BillingAssistantPage() {
         ) : readings ? (
           <MonthReadingsView report={readings} />
         ) : (
-          <div className="text-caption text-tertiary">Lade…</div>
+          <div className="text-caption text-tertiary">{ladehinweis}</div>
         )}
       </Schritt>
 
       <Schritt nummer={3} titel="Entwurf berechnen" erledigt={ergebnis !== null}>
-        {run === null ? (
+        {!geladen ? (
+          <div className="text-caption text-tertiary">{ladehinweis}</div>
+        ) : run === null ? (
           <>
             <p className="text-caption text-secondary">
               Der Entwurf friert Empfänger, Kostenstellen und Zählerstände des Monats ein und
@@ -311,7 +364,7 @@ export function BillingAssistantPage() {
               ) : null}
               <Link
                 to={`/admin/abrechnungskreise/${circleId}/laeufe/${run.id}`}
-                className="text-body text-primary"
+                className="text-body text-primary-deep"
               >
                 Zeilen und manuelle Werte bearbeiten
               </Link>
@@ -331,13 +384,13 @@ export function BillingAssistantPage() {
             <div className="flex flex-wrap gap-4">
               <Link
                 to={`/admin/abrechnungskreise/${circleId}/laeufe/${run.id}/anhang`}
-                className="text-body text-primary"
+                className="text-body text-primary-deep"
               >
                 Rechnungsanhang drucken
               </Link>
               <Link
                 to={`/admin/abrechnungskreise/${circleId}/laeufe/${run.id}`}
-                className="text-body text-primary"
+                className="text-body text-primary-deep"
               >
                 Nach Agrarmonitor übertragen
               </Link>
@@ -352,12 +405,7 @@ export function BillingAssistantPage() {
             <Button
               variant="filled"
               disabled={busy || blockierend.length > 0 || ergebnis === null}
-              onClick={() =>
-                void aktion(
-                  () => api.post(`${basis}/runs/${run.id}/finalize`, {}),
-                  'Festschreiben fehlgeschlagen.',
-                )
-              }
+              onClick={() => festschreiben(run.id)}
             >
               Festschreiben
             </Button>

@@ -161,7 +161,7 @@ export function Dropdown({
       >
         <span className={isField ? 'min-w-0 flex-1 truncate text-left' : undefined}>{label}</span>
         {!isField && active ? (
-          <span className="num inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-primary px-1.5 text-caption font-semibold text-white">
+          <span className="num inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-primary-fill px-1.5 text-caption font-semibold text-white">
             {badge}
           </span>
         ) : null}
@@ -188,7 +188,7 @@ export function Dropdown({
                 width: pos.width,
                 maxHeight: pos.maxHeight,
               }}
-              className="glass z-50 max-w-[calc(100vw-1rem)] overflow-hidden rounded-card border-hairline border-border bg-surface-high shadow-glass dark:shadow-glass-dark"
+              className="z-50 max-w-[calc(100vw-1rem)] overflow-hidden rounded-card border-hairline border-border bg-surface-high shadow-glass glass dark:shadow-glass-dark"
             >
               {content}
             </div>,

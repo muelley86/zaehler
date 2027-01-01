@@ -4,6 +4,7 @@ import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { server } from '@/tests/server';
+import { FROM_CACHE_HEADER } from './apiCache';
 import { resetOfflineDbForTests } from './db';
 import {
   loadMasterDataSnapshot,
@@ -68,6 +69,24 @@ describe('masterData — aktiver Stammdaten-Snapshot', () => {
     expect(fetches).toBe(2);
   });
 
+  it('Antwort aus dem Browser-Cache macht den Snapshot nicht frischer', async () => {
+    server.use(
+      http.get('/api/v1/measuring-points', () => HttpResponse.json([MP])),
+      http.get('/api/v1/measuring-points/42/state', () => HttpResponse.json([STATE])),
+    );
+    await refreshMasterDataSnapshot(1);
+    const before = await loadMasterDataSnapshot(1);
+
+    server.use(
+      http.get('/api/v1/measuring-points', () =>
+        HttpResponse.json([], { headers: { [FROM_CACHE_HEADER]: '1' } }),
+      ),
+    );
+    await refreshMasterDataSnapshot(1);
+
+    expect(await loadMasterDataSnapshot(1)).toEqual(before);
+  });
+
   it('Netzfehler beim Refresh wird geschluckt — alter Snapshot bleibt', async () => {
     server.use(
       http.get('/api/v1/measuring-points', () => HttpResponse.json([MP])),
@@ -80,5 +99,39 @@ describe('masterData — aktiver Stammdaten-Snapshot', () => {
 
     const snapshot = await loadMasterDataSnapshot(1);
     expect(snapshot?.points).toEqual([MP]);
+  });
+
+  it('Netzabbruch beim Nachladen der Stände behält den vollständigen alten Snapshot', async () => {
+    server.use(
+      http.get('/api/v1/measuring-points', () => HttpResponse.json([MP])),
+      http.get('/api/v1/measuring-points/42/state', () => HttpResponse.json([STATE])),
+    );
+    await refreshMasterDataSnapshot(1);
+    const before = await loadMasterDataSnapshot(1);
+
+    server.use(http.get('/api/v1/measuring-points/42/state', () => HttpResponse.error()));
+    await refreshMasterDataSnapshot(1);
+
+    expect(await loadMasterDataSnapshot(1)).toEqual(before);
+  });
+
+  it('Serverfehler einer Messstelle: deren letzter Stand bleibt, der Rest wird erneuert', async () => {
+    server.use(
+      http.get('/api/v1/measuring-points', () => HttpResponse.json([MP])),
+      http.get('/api/v1/measuring-points/42/state', () => HttpResponse.json([STATE])),
+    );
+    await refreshMasterDataSnapshot(1);
+
+    const other = { register_id: 13, current_value: '1' };
+    server.use(
+      http.get('/api/v1/measuring-points', () => HttpResponse.json([MP, { id: 43, name: 'Neu' }])),
+      http.get('/api/v1/measuring-points/42/state', () =>
+        HttpResponse.json({ title: 'Fehler', status: 500 }, { status: 500 }),
+      ),
+      http.get('/api/v1/measuring-points/43/state', () => HttpResponse.json([other])),
+    );
+    await refreshMasterDataSnapshot(1);
+
+    expect((await loadMasterDataSnapshot(1))?.statesByMpId).toEqual({ 42: [STATE], 43: [other] });
   });
 });

@@ -114,6 +114,14 @@ def assign_mieter(
                 f"({open_assignment.valid_from.isoformat()}) liegen."
             ),
         )
+    # Ohne offene Periode kann eine spaetere geschlossene Periode im Weg liegen.
+    _reject_overlap(
+        db,
+        mp_id=mp_id,
+        valid_from=valid_from,
+        valid_to=None,
+        exclude_id=open_assignment.id if open_assignment is not None else None,
+    )
     old_mieter_id = open_assignment.mieter_id if open_assignment is not None else None
     if open_assignment is not None:
         open_assignment.valid_to = valid_from
@@ -190,6 +198,19 @@ def _validate_period(
             title="Invalid period",
             detail="valid_to muss nach valid_from liegen.",
         )
+    _reject_overlap(
+        db, mp_id=mp_id, valid_from=valid_from, valid_to=valid_to, exclude_id=exclude_id
+    )
+
+
+def _reject_overlap(
+    db: Session,
+    *,
+    mp_id: int,
+    valid_from: date,
+    valid_to: date | None,
+    exclude_id: int | None,
+) -> None:
     stmt = select(MieterAssignment).where(
         MieterAssignment.measuring_point_id == mp_id,
         or_(MieterAssignment.valid_to.is_(None), MieterAssignment.valid_to > valid_from),
@@ -205,7 +226,7 @@ def _validate_period(
             status_code=422,
             title="Period overlaps existing assignment",
             detail=(
-                "Die Periode ueberschneidet sich mit einer bestehenden "
+                "Die Periode überschneidet sich mit einer bestehenden "
                 f"Mieter-Periode (ab {conflict.valid_from.isoformat()}, bis {until})."
             ),
         )

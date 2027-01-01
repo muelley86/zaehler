@@ -16,7 +16,7 @@ import {
 } from '@/components/ui';
 import { PageGlows } from '@/components/PageGlows';
 import { isValidToken } from '@/features/scanner/parseScannedUrl';
-import { ApiError, NetworkError, api, isPlausibilityWarning } from '@/lib/api';
+import { ApiError, NetworkError, api, errorMessage, isPlausibilityWarning } from '@/lib/api';
 import { StaleDataHint } from '@/components/StaleDataHint';
 import { useAuth } from '@/features/auth/auth-context';
 import { MeasuringPointNotes } from '@/features/measuring-point-notes/MeasuringPointNotes';
@@ -28,7 +28,7 @@ import { loadMasterDataSnapshot } from '@/lib/offline/masterData';
 import { enqueueGroup, latestPendingByRegister, subscribeOutbox } from '@/lib/offline/outbox';
 import type { PendingRegisterValue } from '@/lib/offline/outbox';
 import { SYNCED_EVENT } from '@/lib/offline/syncEngine';
-import { describeMeterType } from '@/lib/meterLabels';
+import { describeMeterType, isObisCode } from '@/lib/meterLabels';
 import { useObjectUrl } from '@/lib/useObjectUrl';
 import type {
   DeliveryRead,
@@ -50,6 +50,11 @@ const TokenAssignSheet = lazy(() =>
 );
 
 type Mode = 'reading' | 'delivery';
+
+interface ParsedEntry {
+  ar: ActiveRegister;
+  numeric: string;
+}
 
 interface ActiveRegister {
   meterId: number;
@@ -79,6 +84,24 @@ function monthEndInput(month: string): string {
   return `${y}-${pad(m)}-${pad(lastDay)}T23:59:59`;
 }
 
+/** Letzter abgeschlossener Monat "YYYY-MM" — Vorbelegung und Obergrenze für
+ * historische Monatswerte (ein laufender Monat endet in der Zukunft, das lehnt
+ * der Server ab). */
+function lastCompletedMonth(): string {
+  const now = new Date();
+  const d = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/** Gleiche Toleranz wie der Server (`_FUTURE_TOLERANCE` in schemas/reading.py). */
+const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
+
+/** Fehlertext beim Speichern; eigene Prüfungen werfen `Error` mit Klartext. */
+function submitErrorText(err: unknown): string {
+  if (err instanceof Error && !(err instanceof ApiError)) return err.message;
+  return errorMessage(err, 'Konnte Eintrag nicht speichern.');
+}
+
 /** ``?token=`` mit ungültigem Format — läuft wie ein Resolve-Fehler durch die
  * Promise-Kette des Token-Effekts, ohne dass ein Request abgeht. */
 class InvalidQrTokenError extends Error {}
@@ -93,6 +116,7 @@ export function RecordReadingPage() {
   // Zeitpunkt der (ggf. aus dem SW-Cache stammenden) Messstellen-Antwort —
   // offline als "Stand von <Datum>" angezeigt.
   const [servedAt, setServedAt] = useState<Date | null>(null);
+  const [fromCache, setFromCache] = useState(false);
 
   const [mpId, setMpId] = useState<number | null>(null);
   const [mode, setMode] = useState<Mode>('reading');
@@ -109,9 +133,10 @@ export function RecordReadingPage() {
   useEffect(() => {
     api
       .getWithMeta<MeasuringPointRead[]>('/measuring-points')
-      .then(({ data, servedAt: responseServedAt }) => {
+      .then(({ data, servedAt: responseServedAt, fromCache: responseFromCache }) => {
         setPoints(data);
         setServedAt(responseServedAt);
+        setFromCache(responseFromCache);
       })
       .catch(async (err: unknown) => {
         if (err instanceof ApiError) {
@@ -126,6 +151,7 @@ export function RecordReadingPage() {
         if (snapshot) {
           setPoints(snapshot.points);
           setServedAt(new Date(snapshot.fetchedAt));
+          setFromCache(true);
           setStateByRegister((prev) => {
             const next = new Map(prev);
             for (const states of Object.values(snapshot.statesByMpId)) {
@@ -376,7 +402,7 @@ export function RecordReadingPage() {
       <div className="space-y-5">
         <LargeTitle title="Erfassen" />
 
-        <StaleDataHint servedAt={servedAt} />
+        <StaleDataHint servedAt={servedAt} fromCache={fromCache} />
 
         {paramWarning ? (
           <div
@@ -508,7 +534,7 @@ function ReadingsForm({
   // historischer Monatswert (z. B. im Digitalzähler gespeicherter Monatsend-
   // Stand) -> reading_at wird ans Monatsende gelegt.
   const [readingMode, setReadingMode] = useState<'current' | 'historical'>('current');
-  const [historicalMonth, setHistoricalMonth] = useState(() => nowForInput().slice(0, 7));
+  const [historicalMonth, setHistoricalMonth] = useState(lastCompletedMonth);
   const [note, setNote] = useState('');
   const [photos, setPhotos] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
@@ -524,7 +550,7 @@ function ReadingsForm({
     setValues({});
     setReadingAt(nowForInput());
     setReadingMode('current');
-    setHistoricalMonth(nowForInput().slice(0, 7));
+    setHistoricalMonth(lastCompletedMonth());
     setNote('');
     setPhotos([]);
     setSuccess(null);
@@ -542,6 +568,28 @@ function ReadingsForm({
   // der letzte Tag des gewählten Monats (12:00 lokal), sonst die freie Eingabe.
   const effectiveReadingInput =
     readingMode === 'historical' ? monthEndInput(historicalMonth) : readingAt;
+
+  /** Prüft den Zeitpunkt vor dem Absenden — offline würde ein Eintrag in der
+   * Zukunft sonst erst beim Synchronisieren abgelehnt. */
+  function readingTimeError(): string | null {
+    if (readingMode === 'historical') {
+      const valid = /^\d{4}-\d{2}$/.test(historicalMonth);
+      return valid && historicalMonth <= lastCompletedMonth()
+        ? null
+        : 'Bitte einen abgeschlossenen Monat wählen (JJJJ-MM).';
+    }
+    return new Date(readingAt).getTime() > Date.now() + FUTURE_TOLERANCE_MS
+      ? 'Das Ablesedatum darf nicht in der Zukunft liegen.'
+      : null;
+  }
+
+  /** Gespeicherte Werte aus dem Formular nehmen — ein zweiter Versuch darf sie
+   * nicht noch einmal senden (Duplikat). */
+  function forgetValues(registerIds: number[]): void {
+    setValues((prev) =>
+      Object.fromEntries(Object.entries(prev).filter(([id]) => !registerIds.includes(Number(id)))),
+    );
+  }
 
   async function postOne(
     registerId: number,
@@ -562,10 +610,7 @@ function ReadingsForm({
    * Submits (inkl. Fotos) in die Offline-Queue legen. Der Sync spielt sie
    * ab, sobald der Server wieder antwortet; Konflikte landen auf /sync.
    */
-  async function enqueueRemaining(
-    rest: { ar: ActiveRegister; numeric: string }[],
-    alreadySavedOnline: number,
-  ): Promise<void> {
+  async function enqueueRemaining(rest: ParsedEntry[], alreadySavedOnline: number): Promise<void> {
     if (!me) {
       setError('Keine Anmeldung — Eintrag kann nicht offline gespeichert werden.');
       return;
@@ -573,7 +618,7 @@ function ReadingsForm({
     // Soft-Plausibilitätscheck gegen den letzten bekannten Stand — offline
     // kann der Server nicht warnen. acknowledge_warnings bleibt trotzdem
     // false: beim Sync ist das Server-Urteil maßgeblich (Konflikt-UI).
-    const toQueue: { ar: ActiveRegister; numeric: string }[] = [];
+    const toQueue: ParsedEntry[] = [];
     for (const entry of rest) {
       const state = stateByRegister.get(entry.ar.register.id);
       const last = state?.current_value != null ? Number(state.current_value) : Number.NaN;
@@ -627,9 +672,66 @@ function ReadingsForm({
         'Fotos werden an die offline gespeicherten Einträge angehängt — bei den bereits online gespeicherten ggf. im Bearbeiten-Dialog nachreichen.',
       );
     }
-    setValues({});
+    forgetValues(toQueue.map(({ ar }) => ar.register.id));
     setNote('');
     setPhotos([]);
+  }
+
+  /** Hängt die Fotos an alle gespeicherten Readings; Rückgabe: Anzahl. Läuft
+   * NACH den Reading-POSTs: scheitert ein Foto, bleibt der Stand erhalten. */
+  async function uploadPhotos(readingIds: number[]): Promise<number> {
+    if (photos.length === 0 || readingIds.length === 0) return 0;
+    // Browser-Position einmalig als Fallback holen — Backend bevorzugt
+    // EXIF-GPS und nutzt diese Werte nur, wenn das Foto keine GPS-Tags hat
+    // (typisch fuer iOS-capture-Aufnahmen).
+    const fallbackGps = await tryGetDeviceLocation();
+    // Client-side komprimieren — iPhone-Original ist oft 4–6 MB, im Keller mit
+    // schwachem LTE ein Upload-Killer. Schlaegt Decode fehl (Desktop-HEIC),
+    // bleibt das Original und Pillow uebernimmt.
+    const uploadFiles = await Promise.all(photos.map((p) => compressImage(p)));
+    let uploaded = 0;
+    for (const id of readingIds) {
+      for (const file of uploadFiles) {
+        const fd = new FormData();
+        fd.append('photo', file);
+        if (fallbackGps) {
+          fd.append('gps_lat', String(fallbackGps.lat));
+          fd.append('gps_lon', String(fallbackGps.lon));
+        }
+        try {
+          await api.upload<ReadingRead>(`/readings/${id}/photos`, fd, 'POST');
+          uploaded += 1;
+        } catch (err) {
+          const reason = errorMessage(err, 'Übertragung fehlgeschlagen.');
+          setPhotoWarning(
+            `Foto konnte nicht hochgeladen werden (${reason}). Du kannst es später im Bearbeiten-Dialog nachreichen.`,
+          );
+          return uploaded;
+        }
+      }
+    }
+    // Hinweis, wenn der Standort weder per EXIF noch ueber das Geraet bestimmt
+    // werden konnte — z.B. weil der User Standort-Zugriff verweigert hat.
+    if (!fallbackGps) {
+      setPhotoWarning(
+        'Foto hochgeladen, aber kein Standort verfügbar (Browser-Standort verweigert oder kein GPS im Foto).',
+      );
+    }
+    return uploaded;
+  }
+
+  /** Speichert einen Stand; `null`, wenn der Nutzer die Warnung nicht bestätigt. */
+  async function saveOne({ ar, numeric }: ParsedEntry): Promise<ReadingRead | null> {
+    try {
+      return await postOne(ar.register.id, numeric, false);
+    } catch (err) {
+      if (!(err instanceof ApiError && isPlausibilityWarning(err))) throw err;
+      const detail = err.problem.detail ?? err.problem.title;
+      const ok = window.confirm(
+        `${ar.register.label} (${ar.register.obis_code}): ${detail}\n\nTrotzdem speichern?`,
+      );
+      return ok ? postOne(ar.register.id, numeric, true) : null;
+    }
   }
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
@@ -647,13 +749,16 @@ function ReadingsForm({
       setError('Bitte mindestens einen Wert eingeben.');
       return;
     }
+    const timeError = readingTimeError();
+    if (timeError) {
+      setError(timeError);
+      return;
+    }
     setBusy(true);
-    let savedCount = 0;
-    const savedIds: number[] = [];
     try {
       // Erst ALLE Werte parsen — geht der Server mitten im Submit verloren,
       // muss der Rest der Gruppe fertig geparst in die Offline-Queue können.
-      const parsed: { ar: ActiveRegister; numeric: string }[] = [];
+      const parsed: ParsedEntry[] = [];
       for (const { ar, raw } of filled) {
         try {
           parsed.push({ ar, numeric: parseDe(raw) });
@@ -665,108 +770,50 @@ function ReadingsForm({
         }
       }
 
-      for (let index = 0; index < parsed.length; index += 1) {
-        const entry = parsed[index];
-        if (!entry) continue;
-        const { ar, numeric } = entry;
-        let saved: ReadingRead | null = null;
+      const saved: { ar: ActiveRegister; id: number }[] = [];
+      let failure: { err: unknown } | null = null;
+      for (const [index, entry] of parsed.entries()) {
         try {
-          saved = await postOne(ar.register.id, numeric, false);
+          const reading = await saveOne(entry);
+          if (reading !== null) saved.push({ ar: entry.ar, id: reading.id });
         } catch (err) {
+          forgetValues(saved.map(({ ar }) => ar.register.id));
           if (err instanceof NetworkError) {
-            await enqueueRemaining(parsed.slice(index), savedCount);
+            await enqueueRemaining(parsed.slice(index), saved.length);
             return;
           }
-          if (err instanceof ApiError && isPlausibilityWarning(err)) {
-            const detail = err.problem.detail ?? err.problem.title;
-            const ok = window.confirm(
-              `${ar.register.label} (${ar.register.obis_code}): ${detail}\n\nTrotzdem speichern?`,
-            );
-            if (!ok) continue;
-            try {
-              saved = await postOne(ar.register.id, numeric, true);
-            } catch (retryErr) {
-              if (retryErr instanceof NetworkError) {
-                await enqueueRemaining(parsed.slice(index), savedCount);
-                return;
-              }
-              throw retryErr;
-            }
-          } else {
-            throw err;
-          }
-        }
-        if (saved !== null) {
-          savedCount += 1;
-          savedIds.push(saved.id);
+          failure = { err };
+          break;
         }
       }
-      // Foto-Upload für alle erfolgreich gespeicherten Readings dieses
-      // Submits. Läuft NACH den Reading-POSTs (CLAUDE.md: "Foto-Uploads
-      // NICHT in der DB-Transaktion"), und blockt nicht den Erfolgs-Toast:
-      // wenn das Foto scheitert, bleibt der Stand erhalten, der User
-      // bekommt eine separate Warnung.
-      let photoUploaded = 0;
-      let gpsWasMissing = false;
-      if (photos.length > 0 && savedIds.length > 0) {
-        // Browser-Position einmalig als Fallback holen — Backend
-        // bevorzugt EXIF-GPS und nutzt diese Werte nur, wenn das Foto
-        // keine GPS-Tags hat (typisch fuer iOS-capture-Aufnahmen).
-        const fallbackGps = await tryGetDeviceLocation();
-        if (!fallbackGps) gpsWasMissing = true;
-        // Client-side komprimieren — iPhone-Original ist oft 4–6 MB, im
-        // Keller mit schwachem LTE ein Upload-Killer. Schlaegt Decode
-        // fehl (Desktop-HEIC), bleibt das Original und Pillow uebernimmt.
-        const uploadFiles = await Promise.all(photos.map((p) => compressImage(p)));
-        outer: for (const id of savedIds) {
-          for (const file of uploadFiles) {
-            const fd = new FormData();
-            fd.append('photo', file);
-            if (fallbackGps) {
-              fd.append('gps_lat', String(fallbackGps.lat));
-              fd.append('gps_lon', String(fallbackGps.lon));
-            }
-            try {
-              await api.upload<ReadingRead>(`/readings/${id}/photos`, fd, 'POST');
-              photoUploaded += 1;
-            } catch (err) {
-              const reason =
-                err instanceof ApiError ? (err.problem.detail ?? err.problem.title) : 'unbekannt';
-              setPhotoWarning(
-                `Foto konnte nicht hochgeladen werden (${reason}). Du kannst es später im Bearbeiten-Dialog nachreichen.`,
-              );
-              break outer;
-            }
-          }
-        }
+
+      const photoCount = await uploadPhotos(saved.map(({ id }) => id));
+      if (saved.length > 0) onSaved();
+      if (failure !== null) {
+        const reason = submitErrorText(failure.err);
+        setError(
+          saved.length > 0
+            ? `${reason} — Bereits gespeichert: ${saved.map(({ ar }) => ar.register.label).join(', ')}.`
+            : reason,
+        );
+        return;
       }
-      if (savedCount > 0) {
+      if (saved.length > 0) {
         const baseMsg =
-          savedCount === 1
+          saved.length === 1
             ? '1 Stand gespeichert.'
-            : `${savedCount} Stände gespeichert (${formatDateTimeDe(effectiveReadingInput)}).`;
+            : `${saved.length} Stände gespeichert (${formatDateTimeDe(effectiveReadingInput)}).`;
         setSuccess(
-          photoUploaded > 0
+          photoCount > 0
             ? `${baseMsg} ${photos.length === 1 ? 'Foto' : `${photos.length} Fotos`} angehängt.`
             : baseMsg,
         );
-        // Hinweis, wenn der Standort weder per EXIF noch ueber das Geraet
-        // bestimmt werden konnte — z.B. weil der User Standort-Zugriff
-        // verweigert hat. Der Upload selbst war erfolgreich.
-        if (photoUploaded > 0 && gpsWasMissing) {
-          setPhotoWarning(
-            'Foto hochgeladen, aber kein Standort verfügbar (Browser-Standort verweigert oder kein GPS im Foto).',
-          );
-        }
-        setValues({});
+        forgetValues(saved.map(({ ar }) => ar.register.id));
         setNote('');
         setPhotos([]);
-        onSaved();
       }
     } catch (err) {
-      if (err instanceof ApiError) setError(err.problem.detail ?? err.problem.title);
-      else if (err instanceof Error) setError(err.message);
-      else setError('Konnte Eintrag nicht speichern.');
+      setError(submitErrorText(err));
     } finally {
       setBusy(false);
     }
@@ -804,7 +851,7 @@ function ReadingsForm({
                 className={cx(
                   'flex-1 rounded-pill border-hairline px-3 py-2 text-body-sm font-semibold',
                   readingMode === 'current'
-                    ? 'border-primary bg-primary text-white'
+                    ? 'border-primary bg-primary-fill text-white'
                     : 'border-border bg-fill text-secondary',
                 )}
               >
@@ -816,7 +863,7 @@ function ReadingsForm({
                 className={cx(
                   'flex-1 rounded-pill border-hairline px-3 py-2 text-body-sm font-semibold',
                   readingMode === 'historical'
-                    ? 'border-primary bg-primary text-white'
+                    ? 'border-primary bg-primary-fill text-white'
                     : 'border-border bg-fill text-secondary',
                 )}
               >
@@ -837,6 +884,7 @@ function ReadingsForm({
               label="Abrechnungsmonat"
               type="month"
               value={historicalMonth}
+              max={lastCompletedMonth()}
               onChange={(e) => setHistoricalMonth(e.target.value)}
               hint="Im Zähler gespeicherter Monatsend-Stand — wird dem Monatsende zugeordnet."
               required
@@ -858,33 +906,13 @@ function ReadingsForm({
         </div>
       </Section>
 
-      {error ? (
-        <div
-          data-testid="record-error"
-          className="rounded-card border-hairline border-danger/40 bg-danger/10 p-3 text-caption text-danger"
-        >
-          {error}
-        </div>
-      ) : null}
-      {photoWarning ? (
-        <div
-          data-testid="record-photo-warning"
-          className="rounded-card border-hairline border-warning/40 bg-warning/10 p-3 text-caption text-secondary"
-          style={{ borderColor: 'var(--gas)' }}
-        >
-          {photoWarning}
-        </div>
-      ) : null}
-      {success ? (
-        <div
-          data-testid="record-success"
-          className="rounded-card border-hairline border-success/40 bg-success/10 p-3 text-caption text-success"
-        >
-          {success}
-        </div>
-      ) : null}
-
-      <StickySave busy={busy} disabled={registers.length === 0} />
+      <StickySave
+        busy={busy}
+        disabled={registers.length === 0}
+        error={error}
+        warning={photoWarning}
+        success={success}
+      />
     </form>
   );
 }
@@ -923,7 +951,7 @@ function PhotoThumb({ file, onRemove }: { file: File; onRemove: () => void }) {
         type="button"
         onClick={onRemove}
         aria-label="Foto entfernen"
-        className="absolute -top-1.5 -right-1.5 inline-flex h-6 w-6 items-center justify-center rounded-full bg-danger text-white shadow-sm"
+        className="absolute -top-1.5 -right-1.5 inline-flex h-6 w-6 items-center justify-center rounded-full bg-danger-fill text-white shadow-sm"
       >
         <X size={13} />
       </button>
@@ -1055,9 +1083,11 @@ const RegisterRow = memo(function RegisterRow({
     <div className="space-y-1.5">
       <div className="flex flex-wrap items-baseline gap-2">
         <span className="text-body font-semibold text-label">{register.label}</span>
-        <code className="num rounded-badge bg-fill px-1.5 py-0.5 text-caption text-tertiary">
-          {register.obis_code}
-        </code>
+        {isObisCode(register.obis_code) ? (
+          <code className="num rounded-badge bg-fill px-1.5 py-0.5 text-caption text-tertiary">
+            {register.obis_code}
+          </code>
+        ) : null}
         <span className="text-caption text-tertiary">
           letzter Stand:{' '}
           {state?.last_reading_value
@@ -1069,7 +1099,7 @@ const RegisterRow = memo(function RegisterRow({
       </div>
       <div className="flex items-stretch gap-2">
         <TextField
-          label={register.unit}
+          label={<span className="normal-case">{register.unit}</span>}
           type="text"
           inputMode="decimal"
           pattern="[0-9.,]+"
@@ -1194,31 +1224,62 @@ function DeliveryForm({
         </div>
       </Section>
 
+      <StickySave busy={busy} disabled={registerId === null} error={error} success={success} />
+    </form>
+  );
+}
+
+/**
+ * Speichern-Leiste samt Rückmeldung. Die Meldungen stehen bewusst hier und
+ * nicht am Formularende: auf dem Smartphone klebt die Leiste im Sichtbereich,
+ * das Formularende liegt weit darunter.
+ */
+function StickySave({
+  busy,
+  disabled,
+  error,
+  warning = null,
+  success,
+}: {
+  busy: boolean;
+  disabled: boolean;
+  error: string | null;
+  warning?: string | null;
+  success: string | null;
+}) {
+  return (
+    <div
+      data-testid="save-bar"
+      className="fixed right-0 bottom-[calc(env(safe-area-inset-bottom)+72px)] left-0 z-30 space-y-2 border-t-hairline border-border bg-surface-high px-4 py-3 glass md:static md:bottom-auto md:border-0 md:bg-transparent md:p-0 md:pt-2"
+    >
       {error ? (
         <div
+          role="alert"
           data-testid="record-error"
           className="rounded-card border-hairline border-danger/40 bg-danger/10 p-3 text-caption text-danger"
         >
           {error}
         </div>
       ) : null}
+      {warning ? (
+        <div
+          role="status"
+          data-testid="record-photo-warning"
+          className="rounded-card border-hairline border-warning/40 bg-warning/10 p-3 text-caption text-secondary"
+          style={{ borderColor: 'var(--gas)' }}
+        >
+          {warning}
+        </div>
+      ) : null}
       {success ? (
         <div
+          role="status"
           data-testid="record-success"
           className="rounded-card border-hairline border-success/40 bg-success/10 p-3 text-caption text-success"
         >
           {success}
         </div>
       ) : null}
-
-      <StickySave busy={busy} disabled={registerId === null} />
-    </form>
-  );
-}
-
-function StickySave({ busy, disabled }: { busy: boolean; disabled: boolean }) {
-  return (
-    <div className="glass fixed right-0 bottom-[calc(env(safe-area-inset-bottom)+72px)] left-0 z-30 border-t-hairline border-border bg-surface-high px-4 py-3 md:static md:bottom-auto md:border-0 md:bg-transparent md:p-0 md:pt-2">
       <Button
         type="submit"
         variant="filled"

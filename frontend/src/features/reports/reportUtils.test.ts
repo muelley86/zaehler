@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { csvLine } from '@/lib/csv';
 import type { ReportRow } from '@/lib/types';
 
 import {
@@ -65,7 +66,7 @@ describe('Vergleichsperioden', () => {
 });
 
 describe('comparisonCsvRows', () => {
-  it('Kopf trägt die Zeitraum-Labels, Werte mit Komma-Dezimal', () => {
+  it('Kopf trägt die Zeitraum-Labels, Werte bleiben Zahlen', () => {
     const rows = diffRows(
       [
         {
@@ -92,8 +93,9 @@ describe('comparisonCsvRows', () => {
         'Gesamter Zeitraum',
         'Differenz',
       ],
-      ['Halle', 'Strom', 'Einspeisung', 'kWh', '120,5', '0', '120,5'],
+      ['Halle', 'Strom', 'Einspeisung', 'kWh', 120.5, 0, 120.5],
     ]);
+    expect(csvLine(csv[1] ?? [])).toBe('Halle;Strom;Einspeisung;kWh;120,5;0;120,5');
   });
 });
 

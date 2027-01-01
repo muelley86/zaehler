@@ -6,11 +6,15 @@
 Drei Ebenen: MeasuringPoint → PhysicalMeter → Register → Reading
 
 - MeasuringPoint (logische Messstelle, dauerhaft):
-  id, name, type (electricity|gas|water), location,
-  is_bidirectional, has_dual_tariff, created_at,
+  id, name, type (electricity|water|heating), location_id,
+  heating_source (oil|gas|wood_chips|wood|district_heat, nur bei heating),
+  tank_capacity (nur Tankheizungen), is_bidirectional, has_dual_tariff, created_at,
   reading_interval_days (int, 1–3650, Default 35; seit Migration 0043 — Bestand
   per `server_default` auf 35 gesetzt)
   Beispiel: "Hauptzähler Strom Keller"
+
+  Einen eigenen Typ „gas“ gibt es nicht: Gas ist ein Brennstoff der Heizung
+  (`type=heating`, `heating_source=gas`).
 
   **Fälligkeit** (nur echte Messstellen, berechnet im Frontend in
   `frontend/src/lib/readingDue.ts`): fällig ⇔ nie abgelesen oder
@@ -64,8 +68,14 @@ Strom (je nach Konfiguration der MeasuringPoint):
 - Wenn has_dual_tariff: 1.8.1 (HT) und 1.8.2 (NT) statt 1.8.0
 - Wenn has_dual_tariff und is_bidirectional: zusätzlich 2.8.1 und 2.8.2
 
-Gas: ein Register (interne Bezeichnung 7.8.0, Einheit m³)
-Wasser: ein Register (Einheit m³, kein OBIS-Standard)
+Wasser: ein Register (interne Bezeichnung `water`, Einheit m³, kein OBIS-Standard)
+
+Heizung: keine Vorgabe — die Register (Bezeichnung, Einheit, Lieferungen ja/nein)
+stellt der Anwender beim Anlegen zusammen, z. B. Tankstand und Betriebsstunden
+(`core/obis.py`, `MeasuringPointCreate.registers`). „Nachfüllbar (Lieferungen)“
+(`accepts_deliveries`) kehrt die Rechenrichtung um (alter Stand + Lieferungen −
+neuer Stand) und gehört nur an Tank/Vorrat, nie an Betriebsstunden. Nachträglich
+änderbar unter Messstelle ▸ Register ▸ Bearbeiten, Ausschalten nur ohne Lieferungen.
 
 Bei der Erfassung werden ausschließlich die aktiven Register des
 aktuell gültigen PhysicalMeter abgefragt.
@@ -93,10 +103,14 @@ aktuell gültigen PhysicalMeter abgefragt.
 - Quellenwahl zentral in `services/consumption_source.py::points_for_measuring_point`:
   Granularität `month`/`year` liest die materialisierte `monthly_consumption`-Tabelle
   (Jahres-Rollup ist exakt — ein Monats-Bucket überspannt nie eine Jahresgrenze),
-  `day`/`week`/Gesamt (kein Bucket) rechnet on-the-fly aus den Roh-Readings.
+  `day`/`week`/Gesamt (kein Bucket) rechnet on-the-fly aus den Roh-Readings —
+  ebenso `month`/`year`, sobald der Zeitraum einen Monat nur teilweise umfasst.
   `SourceCache` memoisiert beide Quellen für die Dauer eines Requests.
-  `clip_consumption_to_range` schneidet ausschließlich Roh-Intervalle taggenau zu —
-  nie Bucket-Punkte (deren Grenzen bleiben inklusiv, kein Clipping).
+- Freier Zeitraum: `aggregate_consumption` schneidet erst taggenau zu und bildet dann
+  die Buckets. Angebrochene Buckets am Rand tragen den Zeitraum als Grenze
+  (10.–20.02. statt 01.–29.02.); die Summe der Buckets entspricht dem Gesamtwert.
+  Monats-Buckets haben inklusive Grenzen und dürfen nur mit ganzen Monaten
+  zugeschnitten werden — die Quellenwahl stellt das sicher.
 
 ## Zählerwechsel-Workflow
 
@@ -111,6 +125,10 @@ Pflichtfelder:
 - initial_readings: Startstände des neuen Zählers pro OBIS-Code
 - new_transformer_factor (optional): Feld weglassen = Faktor des alten Geräts übernehmen,
   `null` = kein Wandler
+- acknowledge_warnings (optional): Endstand trotz Plausibilitätswarnung übernehmen
+
+Übernommen werden nur aktive Register, bei Heizung samt Maximalwert (Tank/Vorrat).
+Für die Endstände gelten dieselben Plausibilitätsregeln wie beim Erfassen.
 
 Atomar in einer Transaktion:
 

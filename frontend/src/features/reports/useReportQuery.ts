@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { ApiError, api } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 import type { ReportAggregateResponse, ReportDimension, ReportGranularity } from '@/lib/types';
 import { useLatestRef } from '@/lib/useLatestRef';
 
@@ -40,11 +40,6 @@ export interface ReportQueryState {
 
 function sameInput(a: ReportRunInput, b: ReportRunInput): boolean {
   return a.queryA === b.queryA && a.queryB === b.queryB;
-}
-
-function errorMessage(err: unknown): string {
-  if (err instanceof ApiError) return err.problem.detail ?? err.problem.title;
-  return 'Auswertung konnte nicht geladen werden.';
 }
 
 export function useReportQuery(pending: ReportRunInput): ReportQueryState {
@@ -81,7 +76,7 @@ export function useReportQuery(pending: ReportRunInput): ReportQueryState {
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
         setLoading(false);
-        setError(errorMessage(err));
+        setError(errorMessage(err, 'Auswertung konnte nicht geladen werden.'));
       });
   }, [pendingRef]);
 

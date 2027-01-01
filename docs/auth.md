@@ -46,7 +46,8 @@ Login:
 Session:
 
 - Server-seitig in DB (nicht JWT) – ermöglicht zentrales Invalidieren
-- Default-Lebensdauer: 30 Tage Sliding-Expiration
+- Default-Lebensdauer: 30 Tage fest ab der Anmeldung (`METERS_SESSION_LIFETIME_DAYS`),
+  keine Verlängerung durch Benutzung
 - "Abmelden auf allen Geräten" für admin und für eigene User möglich
 
 Passwort-Policy:
@@ -132,7 +133,8 @@ Passwortwechsel und Sessions:
   derselbe Token wie der des Opfers. Würde die aktuelle Session verschont,
   überlebte ausgerechnet der Diebstahl den Passwortwechsel.
 - Der Admin-Reset (`POST /users/{id}/reset-password`) widerruft ebenfalls
-  alle Sessions, stellt aber keine neue aus.
+  alle Sessions, stellt aber keine neue aus. Dasselbe gilt für das CLI-Kommando
+  `reset-password` und für das Deaktivieren eines Benutzers.
 
 TOTP-Replay-Schutz:
 
@@ -160,12 +162,12 @@ Re-Auth für 2FA-Aktionen:
 
 Logout im Frontend:
 
-- Lokal (Me-Snapshot, Offline-Queue, Dashboard- und SW-Cache `api-get`)
+- Lokal (Me-Snapshot, Offline-Queue, Dashboard- und SW-Cache `api-json`)
   wird nur abgemeldet, wenn `POST /auth/logout` erfolgreich war oder mit 401
   antwortet. Bei Netz-/Serverfehler bleibt der User angemeldet und sieht
   eine Fehlermeldung — sonst blieben Server-Session und Cookie auf einem
   geteilten Gerät unbemerkt gültig.
-- Der SW-Cache `api-get` wird außerdem bei 401 von `/auth/me` und beim Login
+- Der SW-Cache `api-json` wird außerdem bei 401 von `/auth/me` und beim Login
   eines **anderen** Users geleert.
 
 Verlorene Sitzung im laufenden Betrieb:

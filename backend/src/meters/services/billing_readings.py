@@ -50,6 +50,7 @@ Art = Literal["abgelesen", "interpoliert", "nur_davor", "nur_danach"]
 _RANG: dict[str, int] = {"abgelesen": 0, "interpoliert": 1, "nur_davor": 2, "nur_danach": 2}
 _STELLEN = Decimal("0.001")
 SERIAL_SEPARATOR = " / "
+UEBERLAUF_NOTIZ = "Ueberlauf: "
 
 
 @dataclass(frozen=True)
@@ -160,7 +161,7 @@ def _pruefe_stand(
         erg.befunde.append(
             (
                 f"{name}_abstand",
-                f"{text} interpoliert, naechste Ablesung {stand.abstand_tage} Tage entfernt.",
+                f"{text} interpoliert, nächste Ablesung {stand.abstand_tage} Tage entfernt.",
             )
         )
 
@@ -181,7 +182,7 @@ def monatswerte(
         key=lambda g: g.installed_at,
     )
     if not im_monat:
-        erg.befunde.append(("ohne_zaehler", "Kein Zaehler mit Bezugsregister im Monat."))
+        erg.befunde.append(("ohne_zaehler", "Kein Zähler mit Bezugsregister im Monat."))
         return erg
     erg.serial_numbers = SERIAL_SEPARATOR.join(dict.fromkeys(g.serial_number for g in im_monat))
     letzter = im_monat[-1]
@@ -194,48 +195,50 @@ def monatswerte(
         e = stand_am(geraet.registers, bis)
         if a is None or e is None:
             erg.befunde.append(
-                ("zaehlertausch_ohne_staende", f"Zaehler {geraet.serial_number}: keine Staende.")
+                ("zaehlertausch_ohne_staende", f"Zähler {geraet.serial_number}: keine Stände.")
             )
             continue
         # Staende des ausgebauten Geraets gehen ueber die Korrektur in die kWh ein - gleich pruefen.
-        zusatz = f" (Zaehler {geraet.serial_number})"
+        zusatz = f" (Zähler {geraet.serial_number})"
         _pruefe_stand(erg, "tausch_alt", a[0], max_abstand, zusatz)
         _pruefe_stand(erg, "tausch_ausbau", e[0], max_abstand, zusatz)
         roh, ueberlauf = _differenz(geraet, a[1], e[1])
         kwh = (roh + ueberlauf) * _faktor(geraet)
         korrektur += kwh
         erg.korrektur_notizen.append(
-            f"Zaehlertausch {bis:%d.%m.%Y}: {geraet.serial_number} "
+            f"Zählertausch {bis:%d.%m.%Y}: {geraet.serial_number} "
             f"{a[0].wert} -> {e[0].wert} x {_faktor(geraet)} = {kwh} kWh"
         )
         erg.befunde.append(
-            ("zaehlertausch", f"Zaehlertausch am {bis:%d.%m.%Y}; alter Zaehler als Korrektur.")
+            ("zaehlertausch", f"Zählertausch am {bis:%d.%m.%Y}; alter Zähler als Korrektur.")
         )
 
     neu_bis = neu_tag
     if letzter.removed_at is not None and letzter.removed_at < neu_tag:
         neu_bis = letzter.removed_at
         erg.befunde.append(
-            ("ausgebaut", f"Zaehler {letzter.serial_number} am {neu_bis:%d.%m.%Y} ausgebaut.")
+            ("ausgebaut", f"Zähler {letzter.serial_number} am {neu_bis:%d.%m.%Y} ausgebaut.")
         )
     alt = stand_am(letzter.registers, max(alt_tag, letzter.installed_at))
     neu = stand_am(letzter.registers, neu_bis)
+    if erg.korrektur_notizen:  # schon hier: gilt auch, wenn die Staende von Hand ergaenzt werden
+        erg.korrektur_kwh = korrektur
     if alt is None or neu is None:
-        erg.befunde.append(("ohne_ablesung", "Keine Ablesung fuer den Monatsend-Stand."))
+        erg.befunde.append(("ohne_ablesung", "Keine Ablesung für den Monatsend-Stand."))
         return erg
     erg.stand_alt, erg.stand_neu = alt[0], neu[0]
     if letzter.installed_at > alt_tag and len(im_monat) == 1:
         erg.befunde.append(
             (
                 "zaehler_neu",
-                f"Zaehler seit {letzter.installed_at:%d.%m.%Y}; Stand alt = Anfangsstand.",
+                f"Zähler seit {letzter.installed_at:%d.%m.%Y}; Stand alt = Anfangsstand.",
             )
         )
     roh, ueberlauf = _differenz(letzter, alt[1], neu[1])
     if ueberlauf:
         korrektur += ueberlauf * _faktor(letzter)
-        erg.korrektur_notizen.append(f"Ueberlauf: + {ueberlauf} x {_faktor(letzter)} kWh")
-        erg.befunde.append(("ueberlauf", "Zaehlerueberlauf im Monat; als Korrektur enthalten."))
+        erg.korrektur_notizen.append(f"{UEBERLAUF_NOTIZ}+ {ueberlauf} x {_faktor(letzter)} kWh")
+        erg.befunde.append(("ueberlauf", "Zählerüberlauf im Monat; als Korrektur enthalten."))
     _pruefe_stand(erg, "stand_alt", erg.stand_alt, max_abstand)
     _pruefe_stand(erg, "stand_neu", erg.stand_neu, max_abstand)
     if korrektur or erg.korrektur_notizen:

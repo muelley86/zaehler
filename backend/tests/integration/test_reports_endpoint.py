@@ -709,3 +709,47 @@ def test_xlsx_export_invalid_dimension_422(admin_client: TestClient) -> None:
         "/api/v1/reports/aggregate.xlsx", params={"dimension": "nonsense", "granularity": "total"}
     )
     assert resp.status_code == 422
+
+
+@pytest.mark.parametrize("granularity", ["day", "week", "month", "year"])
+def test_partial_range_buckets_add_up_to_total(admin_client: TestClient, granularity: str) -> None:
+    mp = _create_mp(admin_client, name="Teil", serial="W-T", initial={})
+    reg = _registers(mp)["water"]
+    _add(admin_client, reg, "0", "2024-01-31T12:00:00Z")
+    _add(admin_client, reg, "60", "2024-03-31T12:00:00Z")
+    created = admin_client.post(
+        "/api/v1/virtual-measuring-points",
+        json={
+            "name": "Teil verrechnet",
+            "type": "water",
+            "components": [{"measuring_point_id": mp["id"], "direction": "bezug", "sign": 1}],
+        },
+    )
+    assert created.status_code == 201, created.text
+
+    params = {"from_at": "2024-02-10", "to_at": "2024-02-20", "dimension": "measuring_point"}
+    rows = _agg(admin_client, granularity=granularity, **params)["rows"]
+
+    for label in ("Teil", "Teil verrechnet"):
+        own = [r for r in rows if r["group_label"] == label]
+        assert sum(Decimal(r["consumption"]) for r in own) == pytest.approx(Decimal("11"))
+        assert own[0]["period_start"] == "2024-02-10"
+        assert own[-1]["period_end"] == "2024-02-20"
+
+
+def test_partial_month_csv_meter_readings_match_consumption(admin_client: TestClient) -> None:
+    mp = _create_mp(admin_client, name="Teil", serial="W-T", initial={})
+    reg = _registers(mp)["water"]
+    _add(admin_client, reg, "0", "2024-01-31T12:00:00Z")
+    _add(admin_client, reg, "60", "2024-03-31T12:00:00Z")
+
+    (row,) = _csv_rows(
+        admin_client,
+        dimension="measuring_point",
+        granularity="month",
+        from_at="2024-02-10",
+        to_at="2024-02-20",
+    )
+
+    assert (row["Periode_von"], row["Periode_bis"]) == ("10.02.2024", "20.02.2024")
+    assert _de(row["Zählerstand_Ende"]) - _de(row["Zählerstand_Beginn"]) == _de(row["Verbrauch"])

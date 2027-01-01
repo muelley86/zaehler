@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { User } from 'lucide-react';
 
 import { Button, EmptyState, LargeTitle, Section, Sheet, Switch, TextField } from '@/components/ui';
-import { ApiError, api } from '@/lib/api';
+import { ApiError, api, errorMessage } from '@/lib/api';
 import type { MeasuringPointRead, OwnerRead } from '@/lib/types';
 
 import { MasterDataList } from '../_shared/MasterDataList';
@@ -20,7 +20,7 @@ export function OwnersAdminPage() {
       .get<OwnerRead[]>('/owners')
       .then(setOwners)
       .catch((err: unknown) => {
-        if (err instanceof ApiError) setError(err.problem.detail ?? err.problem.title);
+        setError(errorMessage(err, 'Daten konnten nicht geladen werden.'));
       });
     api
       .get<MeasuringPointRead[]>('/measuring-points')

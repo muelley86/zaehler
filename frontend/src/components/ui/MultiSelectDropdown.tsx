@@ -84,14 +84,14 @@ export function MultiSelectDropdown<T extends string | number | null>({
           <button
             type="button"
             onClick={selectAllVisible}
-            className="text-caption font-semibold text-primary"
+            className="text-caption font-semibold text-primary-deep"
           >
             Alle
           </button>
           <button
             type="button"
             onClick={clearVisible}
-            className="text-caption font-semibold text-primary"
+            className="text-caption font-semibold text-primary-deep"
           >
             Keine
           </button>

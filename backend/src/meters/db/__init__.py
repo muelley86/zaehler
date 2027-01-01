@@ -103,6 +103,17 @@ def _set_sqlite_pragmas(dbapi_connection: Any, _: Any) -> None:
         cursor.close()
 
 
+def _unicode_lower(value: object) -> object:
+    return value.lower() if isinstance(value, str) else value
+
+
+@event.listens_for(Engine, "connect")
+def _register_sql_functions(dbapi_connection: Any, _: Any) -> None:
+    """``unicode_lower`` fuer Suchen: SQLites ``lower()`` kennt nur ASCII, keine Umlaute."""
+    if settings.database_url.startswith("sqlite"):
+        dbapi_connection.create_function("unicode_lower", 1, _unicode_lower, deterministic=True)
+
+
 @event.listens_for(Engine, "before_cursor_execute")
 def _record_query_start(
     _conn: Any,
@@ -121,12 +132,13 @@ def _log_slow_query(
     _conn: Any,
     _cursor: Any,
     statement: str,
-    parameters: Any,
+    _parameters: Any,
     context: Any,
     _executemany: bool,
 ) -> None:
     """Queries über dem Schwellwert mit WARN loggen.
 
+    Ohne Parameterwerte: darin koennen 2FA-Secrets und Passwort-Hashes stehen.
     Reine Diagnose-Hilfe ohne Auswirkung auf den Hot-Path: ``time.perf_counter``
     ist effektiv kostenlos. Mehrzeilige Statements werden auf eine Zeile
     reduziert, damit das Log-Format pro Eintrag eine Zeile bleibt.
@@ -141,10 +153,9 @@ def _log_slow_query(
     if len(one_line) > 200:
         one_line = one_line[:197] + "..."
     _logger.warning(
-        "slow query duration=%.3fs statement=%s params=%s",
+        "slow query duration=%.3fs statement=%s",
         duration,
         one_line,
-        parameters,
     )
 
 

@@ -22,6 +22,7 @@ import {
   eur,
   eurDiff,
   num,
+  numGenau,
   kwhDiff,
   prozentDiff,
   prozentZuAnteil,
@@ -138,6 +139,8 @@ export function BillingRunDetailPage() {
   const navigate = useNavigate();
   const base = `/billing-circles/${circleId}/runs/${Number(runId)}`;
   const [run, setRun] = useState<BillingRunRead | null>(null);
+  /** Zählt die Änderungen am Lauf; als `key` laden Übertragung und Vergleich danach neu. */
+  const [stand, setStand] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [zeile, setZeile] = useState<BillingRunLineRead | null>(null);
@@ -157,12 +160,17 @@ export function BillingRunDetailPage() {
     };
   }, [base]);
 
+  function uebernehmen(neu: BillingRunRead) {
+    setRun(neu);
+    setStand((n) => n + 1);
+  }
+
   async function aktion(fn: () => Promise<BillingRunRead | null>, fehler: string) {
     setBusy(true);
     setError(null);
     try {
       const neu = await fn();
-      if (neu) setRun(neu);
+      if (neu) uebernehmen(neu);
     } catch (err) {
       setError(errorText(err, fehler));
     } finally {
@@ -212,7 +220,7 @@ export function BillingRunDetailPage() {
     <>
       <Link
         to={`/admin/abrechnungskreise/${circleId}`}
-        className="mb-2 inline-flex items-center gap-1 text-body text-primary"
+        className="mb-2 inline-flex items-center gap-1 text-body text-primary-deep"
       >
         <ArrowLeft size={16} /> Abrechnungskreis
       </Link>
@@ -260,7 +268,7 @@ export function BillingRunDetailPage() {
         {r !== null ? (
           <Link
             to={`/admin/abrechnungskreise/${circleId}/laeufe/${run.id}/anhang`}
-            className="inline-flex items-center gap-1 text-body text-primary"
+            className="inline-flex items-center gap-1 text-body text-primary-deep"
           >
             <FileText size={16} /> Rechnungsanhang (Druckansicht)
           </Link>
@@ -269,7 +277,7 @@ export function BillingRunDetailPage() {
         <a
           href={`/api/v1${base}/monats-json`}
           download
-          className="inline-flex items-center gap-1 text-body text-primary"
+          className="inline-flex items-center gap-1 text-body text-primary-deep"
         >
           <Download size={16} /> Monats-JSON für Excel
         </a>
@@ -280,7 +288,7 @@ export function BillingRunDetailPage() {
         run={run}
         base={base}
         disabled={!entwurf || busy}
-        onSaved={setRun}
+        onSaved={uebernehmen}
       />
 
       <Section header="Ergebnis">
@@ -478,9 +486,16 @@ export function BillingRunDetailPage() {
         />
       ) : null}
 
-      {run.version > 1 ? <RunDiffSection circleId={circleId} runId={run.id} /> : null}
+      {run.version > 1 ? (
+        <RunDiffSection key={`vergleich-${stand}`} circleId={circleId} runId={run.id} />
+      ) : null}
 
-      <TransferSection circleId={circleId} runId={run.id} status={run.status} />
+      <TransferSection
+        key={`uebertragung-${stand}`}
+        circleId={circleId}
+        runId={run.id}
+        status={run.status}
+      />
 
       <Sheet open={zeile !== null} onClose={() => setZeile(null)} title="Manuelle Werte">
         {zeile ? (
@@ -488,7 +503,7 @@ export function BillingRunDetailPage() {
             line={zeile}
             url={`${base}/lines/${zeile.id}`}
             onSaved={(neu) => {
-              setRun(neu);
+              uebernehmen(neu);
               setZeile(null);
             }}
             onCancel={() => setZeile(null)}
@@ -510,9 +525,9 @@ function ParameterSection({
   disabled: boolean;
   onSaved: (run: BillingRunRead) => void;
 }) {
-  const [zusatz, setZusatz] = useState(formatDe(run.zusatzkosten, { maximumFractionDigits: 2 }));
+  const [zusatz, setZusatz] = useState(numGenau(run.zusatzkosten));
   const [prozent, setProzent] = useState(anteilZuProzent(run.aufschlag_prozent));
-  const [ct, setCt] = useState(formatDe(run.aufschlag_ct, { maximumFractionDigits: 4 }));
+  const [ct, setCt] = useState(numGenau(run.aufschlag_ct));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -527,6 +542,10 @@ function ParameterSection({
       };
     } catch {
       setError('Bitte gültige Zahlen eingeben.');
+      return;
+    }
+    if (Number(body.aufschlag_prozent) < 0) {
+      setError('Der Aufschlag in Prozent darf nicht negativ sein.');
       return;
     }
     setBusy(true);
@@ -588,9 +607,9 @@ function LineForm({
   onSaved: (run: BillingRunRead) => void;
   onCancel: () => void;
 }) {
-  const [alt, setAlt] = useState(num(line.manual_stand_alt));
-  const [neu, setNeu] = useState(num(line.manual_stand_neu));
-  const [korrektur, setKorrektur] = useState(num(line.manual_korrektur_kwh));
+  const [alt, setAlt] = useState(numGenau(line.manual_stand_alt));
+  const [neu, setNeu] = useState(numGenau(line.manual_stand_neu));
+  const [korrektur, setKorrektur] = useState(numGenau(line.manual_korrektur_kwh));
   const [note, setNote] = useState(line.manual_note ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

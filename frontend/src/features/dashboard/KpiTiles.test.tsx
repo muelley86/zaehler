@@ -66,4 +66,9 @@ describe('KpiTiles', () => {
     const { container } = renderWithRouter(<KpiTiles tiles={[]} />);
     expect(container).toBeEmptyDOMElement();
   });
+
+  it('füllt die letzte Reihe, statt leere Rasterfelder zu lassen', () => {
+    renderWithRouter(<KpiTiles tiles={[tile()]} />);
+    expect(screen.getByRole('listitem')).toHaveClass('grow');
+  });
 });

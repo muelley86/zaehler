@@ -29,6 +29,7 @@ from meters.schemas.billing_excel import (
     ExcelImportParameter,
     ParameterFeld,
 )
+from meters.schemas.billing_run import MAX_NACHKOMMASTELLEN, zu_viele_nachkommastellen
 from meters.services.billing_transfer import MONATE
 
 MAX_JSON_BYTES = 1024 * 1024
@@ -49,6 +50,11 @@ def _fehler(detail: str) -> ProblemError:
     return ProblemError(status_code=422, title="Monthly file not usable", detail=detail)
 
 
+# Kleiner als jede Gleitkommazahl aus Excel (rund 5e-324): kein Rechenrest, sondern Unfug.
+_KLEINSTER_EXPONENT = -330
+_GERUNDETE_STELLEN = 12
+
+
 def _keine_konstante(name: str) -> Any:
     raise ValueError(f"{name} ist keine Zahl")
 
@@ -59,11 +65,11 @@ def lies_monats_json(daten: bytes) -> dict[str, Any]:
             daten.decode("utf-8-sig"), parse_float=Decimal, parse_constant=_keine_konstante
         )
     except RecursionError as exc:  # tief verschachtelt: kein Monats-JSON, kein 500er
-        raise _fehler("Keine gueltige JSON-Datei: zu tief verschachtelt.") from exc
+        raise _fehler("Keine gültige JSON-Datei: zu tief verschachtelt.") from exc
     except (UnicodeDecodeError, ValueError) as exc:
-        raise _fehler(f"Keine gueltige JSON-Datei: {exc}") from exc
+        raise _fehler(f"Keine gültige JSON-Datei: {exc}") from exc
     if not isinstance(roh, dict):
-        raise _fehler("Die Datei enthaelt kein JSON-Objekt.")
+        raise _fehler("Die Datei enthält kein JSON-Objekt.")
     return roh
 
 
@@ -74,7 +80,12 @@ def _zahl(wert: Any, wo: str, minimum: Decimal, maximum: Decimal) -> Decimal | N
         raise _fehler(f"{wo}: {wert!r} ist keine Zahl.")
     zahl = Decimal(wert)
     if not minimum <= zahl <= maximum:
-        raise _fehler(f"{wo}: {zahl} liegt ausserhalb von {minimum} bis {maximum}.")
+        raise _fehler(f"{wo}: {zahl} liegt außerhalb von {minimum} bis {maximum}.")
+    if zu_viele_nachkommastellen(zahl):
+        if zahl and zahl.adjusted() < _KLEINSTER_EXPONENT:
+            raise _fehler(f"{wo}: höchstens {MAX_NACHKOMMASTELLEN} Nachkommastellen.")
+        # Gleitkomma-Rest einer Excel-Rechnung (1.42e-14 statt 0): runden statt ablehnen.
+        zahl = round(zahl, _GERUNDETE_STELLEN)
     return zahl
 
 
@@ -82,12 +93,12 @@ def _pruefe_kopf(roh: dict[str, Any], run: BillingRun, invoice: BillingInvoice) 
     jahr, mon = (int(t) for t in run.monat.split("-"))
     if roh.get("monat") != MONATE[mon - 1] or roh.get("jahr") != jahr:
         raise _fehler(
-            f"Die Datei gilt fuer {roh.get('monat')} {roh.get('jahr')}, der Lauf fuer "
+            f"Die Datei gilt für {roh.get('monat')} {roh.get('jahr')}, der Lauf für "
             f"{MONATE[mon - 1]} {jahr}."
         )
     rechnung = roh.get("rechnung")
     if not isinstance(rechnung, dict):
-        raise _fehler("Die Datei enthaelt keine Rechnung.")
+        raise _fehler("Die Datei enthält keine Rechnung.")
     betrag = _zahl(rechnung.get("betrag_netto"), "Rechnung", -_STAND_MAX, _STAND_MAX)
     if rechnung.get("nummer") != invoice.nummer or betrag != invoice.betrag_netto:
         raise _fehler(
@@ -130,7 +141,7 @@ def _zeile(z: BillingRunLine, eintrag: Any) -> tuple[ExcelImportLine, Werte | No
     )
     if eintrag.get("kwh") not in (None, ""):
         zeile.status = "nicht_uebernehmbar"
-        zeile.hinweis = "Verbrauch ohne Zaehlerstaende (kwh) ist in der App nicht abbildbar."
+        zeile.hinweis = "Verbrauch ohne Zählerstände (kwh) ist in der App nicht abbildbar."
         return zeile, None
     if e_alt is None or e_neu is None:
         zeile.status = "nicht_uebernehmbar"
@@ -149,7 +160,7 @@ def _notiz(eintrag: dict[str, Any]) -> str:
     bemerkung = eintrag.get("bemerkung")
     if isinstance(bemerkung, str) and bemerkung.strip():
         return f"{_NOTIZ_PRAEFIX}: {bemerkung.strip()}"[:500]
-    return f"{_NOTIZ_PRAEFIX} uebernommen"
+    return f"{_NOTIZ_PRAEFIX} übernommen"
 
 
 def _setze(z: BillingRunLine, excel: Werte, notiz: str) -> None:

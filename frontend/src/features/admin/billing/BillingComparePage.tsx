@@ -92,7 +92,7 @@ export function BillingComparePage() {
   const zurueck = (
     <Link
       to={`/admin/abrechnungskreise/${circleId}`}
-      className="mb-2 inline-flex items-center gap-1 text-body text-primary"
+      className="mb-2 inline-flex items-center gap-1 text-body text-primary-deep"
     >
       <ArrowLeft size={16} /> Abrechnungskreis
     </Link>

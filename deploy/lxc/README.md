@@ -428,20 +428,25 @@ sudo zaehler help
 
 ## Backups verstehen und einspielen
 
-Die App produziert in `/opt/zaehler/data/meters.db` ihre einzige
-relevante Datei. Sie enthält **alles**: Messstellen, Erfassungen,
-Lieferungen, Benutzer, Sessions, 2FA-Secrets, Audit-Log.
+Die App hält ihre Daten an zwei Stellen:
+
+- `/opt/zaehler/data/meters.db` — Messstellen, Erfassungen, Lieferungen,
+  Benutzer, Sessions, 2FA-Secrets, Audit-Log.
+- `/opt/zaehler/repo/data/media/photos/` — die Fotos zu den Erfassungen.
 
 ### Was wird gesichert (und was nicht)
 
-- **Gesichert** (automatisch): nur `meters.db`. Snapshots werden mit
-  SQLites Online-`.backup` erzeugt — der Service läuft währenddessen
+- **Gesichert** (automatisch): `meters.db` als `meters-….db.gz` und die
+  Fotos als `photos-….tar.gz`. Der Datenbank-Snapshot entsteht mit
+  SQLites Online-`.backup` — der Service läuft währenddessen
   weiter, kein Lock.
 - **Nicht** gesichert: `meters.env` mit dem Server-Secret-Key. Den
   einmalig nach dem `install` separat sichern. Bei Verlust generiert
   ein neuer Wizard zwar einen neuen Secret-Key, aber dann sind alle
-  bestehenden Sessions ungültig (User müssen neu anmelden) und
-  TOTP-Hashes funktionieren nicht mehr — User müssen 2FA neu einrichten.
+  bestehenden Sessions ungültig (User müssen neu anmelden) und die
+  ausgedruckten 2FA-Backup-Codes wertlos. Codes aus der Authenticator-App
+  funktionieren weiter; neue Backup-Codes erzeugt jeder User unter
+  **Mehr → Zwei-Faktor-Authentisierung**.
 - **Nicht** gesichert: das Repo selbst (liegt in Git auf GitHub) und
   das gebaute Frontend (wird beim `upgrade-app` neu erzeugt).
 
@@ -450,9 +455,13 @@ Lieferungen, Benutzer, Sessions, 2FA-Secrets, Audit-Log.
 | Auslöser | Wann |
 |---|---|
 | systemd-Timer `zaehler-backup.timer` | täglich, Default 03:30 (Wizard fragt beim Erstinstall) |
-| Vor jedem `upgrade-app` | automatisch im Skript-Schritt 1/6 |
+| Vor jedem `upgrade-app` | automatisch im Skript-Schritt 1/8 |
 | Vor jedem `rollback` | automatisch im Skript-Schritt 1/6 |
 | Manuell jederzeit | `sudo bash zaehler.sh backup` |
+
+Scheitert die Sicherung vor `upgrade-app`, `rollback` oder einer Reparatur
+(`repair-* --apply`), bricht das Skript ab, ohne etwas zu ändern. Bewusst ohne
+Sicherung weiter geht es nur mit `--skip-backup`.
 
 Wann die täglichen Snapshots wirklich liefen:
 
@@ -467,12 +476,21 @@ sudo systemctl list-timers --all | grep zaehler
 /opt/zaehler/backups/
 ├── meters-20260501-033000.db.gz
 ├── meters-20260502-033000.db.gz
-└── meters-20260503-033000.db.gz
+├── photos-20260501-033000.tar.gz
+└── photos-20260502-033000.tar.gz
 ```
 
 Permissions `0700` (nur User `zaehler` liest mit). Retention: die
-**30 jüngsten** werden behalten, ältere werden im nächsten Backup-Lauf
-gelöscht. Anders: `KEEP=14 sudo bash zaehler.sh backup` z. B.
+**30 jüngsten** Datenbank-Snapshots und die **7 jüngsten** Foto-Archive
+werden behalten, ältere werden im nächsten Backup-Lauf gelöscht. Jedes
+Foto-Archiv enthält alle Fotos, daher die kleinere Anzahl. Andere Werte über
+`KEEP` und `KEEP_PHOTOS`, dauerhaft für die tägliche Sicherung per
+`sudo systemctl edit zaehler-backup.service`:
+
+```ini
+[Service]
+Environment=KEEP=14 KEEP_PHOTOS=3
+```
 
 ### Backup manuell ziehen
 
@@ -557,21 +575,34 @@ sudo zaehler restore \
 
 Was passiert:
 
-1. Service wird gestoppt (`systemctl stop zaehler.service`).
-2. Die aktuelle DB wird **nicht überschrieben**, sondern zur Seite
-   gelegt als `meters.db.broken-<datum>`. WAL-Hilfsdateien werden
-   entfernt.
-3. Das Backup wird mit `gunzip` entpackt, Owner auf `zaehler:zaehler`
-   gesetzt.
-4. Service wird gestartet, 2 Sekunden später geprüft, ob er läuft.
+1. Das Archiv wird entpackt und geprüft. Ist es defekt oder keine
+   Datenbank der App, endet das Skript hier — die App läuft unverändert weiter.
+2. Service wird gestoppt (`systemctl stop zaehler.service`).
+3. Die aktuelle DB wird **nicht überschrieben**, sondern samt WAL-Datei
+   zur Seite gelegt als `meters.db.broken-<datum>`.
+4. Das Backup wird eingespielt und auf den Schema-Stand der installierten
+   Version gebracht (Migrationen, Monats-Cache). Scheitert das, holt das
+   Skript die alte DB zurück und startet den Service wieder.
+5. Service wird gestartet, 2 Sekunden später geprüft, ob er läuft.
 
 Schlägt der Start fehl, blockt das Skript — du kannst die alte DB
 zurückschieben:
 
 ```bash
 sudo systemctl stop zaehler.service
-sudo mv /opt/zaehler/data/meters.db.broken-<datum> /opt/zaehler/data/meters.db
+cd /opt/zaehler/data
+sudo rm -f meters.db-wal meters.db-shm
+sudo mv meters.db.broken-<datum> meters.db
+# nur falls vorhanden:
+sudo mv meters.db.broken-<datum>-wal meters.db-wal
 sudo systemctl start zaehler.service
+```
+
+**Fotos zurückholen** (eigenes Archiv, unabhängig von der Datenbank):
+
+```bash
+sudo -u zaehler tar -xzf /opt/zaehler/backups/photos-YYYYMMDD-HHMMSS.tar.gz \
+  -C /opt/zaehler/repo/data/media
 ```
 
 ### Lokal einspielen (Entwicklung / Test)
@@ -610,23 +641,34 @@ set -e
 CT_ID=200                          # ← deine Container-ID
 DEST=/var/backups/zaehler          # ← Pfad auf NAS / externer Disk
 mkdir -p "$DEST"
-LATEST=$(pct exec "$CT_ID" -- ls -1t /opt/zaehler/backups | head -1)
-pct pull "$CT_ID" "/opt/zaehler/backups/$LATEST" \
-  "$DEST/$(date +%Y%m%d)-$LATEST"
-find "$DEST" -name '*.db.gz' -mtime +90 -delete
+# Datenbank und Fotos sind getrennte Archive — von beiden das jüngste holen.
+for PATTERN in 'meters-*.db.gz' 'photos-*.tar.gz'; do
+  LATEST=$(pct exec "$CT_ID" -- find /opt/zaehler/backups -name "$PATTERN" | sort | tail -1)
+  [ -n "$LATEST" ] || { echo "Kein Backup $PATTERN gefunden" >&2; continue; }
+  pct pull "$CT_ID" "$LATEST" "$DEST/$(basename "$LATEST")"
+done
+find "$DEST" -name 'meters-*.db.gz' -mtime +90 -delete
+find "$DEST" -name 'photos-*.tar.gz' -mtime +14 -delete
 ```
 
 Damit hast du täglich eine Kopie außerhalb des Containers, mit
-90 Tagen Retention.
+90 Tagen Retention für die Datenbank und 14 Tagen für die Fotos.
+
+> **Bestehende Installation:** Ältere Fassungen dieses Skripts holten nur die
+> zuletzt geschriebene Datei. Seit die Fotos mitgesichert werden, wäre das
+> das Foto-Archiv statt der Datenbank — das Skript auf dem Host bitte
+> durch die Fassung oben ersetzen.
 
 ### Komplette Recovery (Container weg)
 
-1. Backup-Datei (`*.db.gz`) und `meters.env` extern verfügbar haben.
+1. Datenbank-Backup (`meters-*.db.gz`), Foto-Archiv (`photos-*.tar.gz`)
+   und `meters.env` extern verfügbar haben.
 2. Neuen Container anlegen (Bootstrap-Einzeiler), Wizard durchklicken.
 3. Service stoppen: `sudo systemctl stop zaehler.service`.
 4. `meters.env` zurückkopieren nach `/opt/zaehler/data/meters.env`
    (Owner `zaehler:zaehler`, Permissions `0600`).
 5. `sudo bash zaehler.sh restore <pfad>/meters-<datum>.db.gz`.
+6. Fotos entpacken (Befehl oben unter „Fotos zurückholen“).
 
 App-User können sich mit ihren bisherigen Passwörtern und 2FA-Codes
 anmelden, weil der Secret-Key in `meters.env` und die User-Daten in
@@ -639,11 +681,13 @@ anmelden, weil der Secret-Key in `meters.env` und die User-Daten in
 ```
 /opt/zaehler/
 ├── repo/          # Quellcode (von dir geklont)
+│   └── data/media/photos/   # Fotos zu den Erfassungen  ← NIEMALS löschen
 ├── data/          # Datenbank + Konfiguration  ← NIEMALS löschen
 │   ├── meters.db
 │   └── meters.env
-└── backups/       # Tägliche DB-Snapshots
-    └── meters-YYYYMMDD-HHMMSS.db.gz
+└── backups/       # Tägliche Sicherungen
+    ├── meters-YYYYMMDD-HHMMSS.db.gz
+    └── photos-YYYYMMDD-HHMMSS.tar.gz
 ```
 
 `data/meters.env` ist die zentrale Konfiguration — Bind-Host, Port,

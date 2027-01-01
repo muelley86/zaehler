@@ -4,6 +4,7 @@
  * für `/reports/aggregate`. Alles ohne Seiteneffekte → unit-testbar.
  */
 
+import type { CsvCell } from '@/lib/csv';
 import { shiftRangeByMonths } from '@/lib/dateRange';
 import { formatDateDe } from '@/lib/format';
 import { TYPE_LABELS } from '@/lib/meterLabels';
@@ -268,19 +269,14 @@ export function diffRows(rowsA: ReportRow[], rowsB: ReportRow[]): ComparisonRow[
   return out;
 }
 
-/** Komma-Dezimal für deutsches Excel. */
-function csvNumber(n: number): string {
-  return String(n).replace('.', ',');
-}
-
 /**
  * Zeilen der Vergleichs-CSV — Kopf wie die angezeigte Tabelle (Zeiträume als
- * Spaltennamen), Werte mit Komma-Dezimal.
+ * Spaltennamen), Werte als Zahlen für `csvLine`.
  */
 export function comparisonCsvRows(
   rows: readonly ComparisonRow[],
   p: ComparisonPeriods,
-): string[][] {
+): CsvCell[][] {
   return [
     ['Gruppe', 'Zählerart', 'Richtung', 'Einheit', p.a, p.b, 'Differenz'],
     ...rows.map((r) => [
@@ -288,9 +284,9 @@ export function comparisonCsvRows(
       TYPE_LABELS[r.meter_type],
       DIRECTION_LABELS[r.direction],
       r.unit,
-      csvNumber(r.a),
-      csvNumber(r.b),
-      csvNumber(r.delta),
+      r.a,
+      r.b,
+      r.delta,
     ]),
   ];
 }

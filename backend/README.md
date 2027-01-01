@@ -26,5 +26,4 @@ uv run alembic upgrade head
 ```
 
 Die SQLite-Datei liegt unter `../data/meters.db` und wird im WAL-Modus
-betrieben (siehe `meters.db.engine` — Einstellung folgt im
-Implementierungs-Schritt).
+betrieben (`PRAGMA journal_mode=WAL` in `src/meters/db/__init__.py`).

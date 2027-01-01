@@ -338,32 +338,35 @@ def aggregate_consumption(
 ) -> list[ConsumptionPoint]:
     """Filtert Verbrauchs-Punkte nach Zeitraum und aggregiert sie je Granularität.
 
-    Filterung erfolgt über ``period_end`` (konsistent mit der bisherigen
-    Frontend-Logik). Bei ``granularity is None`` werden die gefilterten Rohpunkte
-    zurückgegeben (rückwärtskompatibel). Andernfalls wird jeder Punkt über
-    :func:`split_across_buckets` **taggenau** auf die überspannten Buckets
-    verteilt (lineare Interpolation; Intervalle innerhalb eines Buckets bzw.
-    Null-Spannen bleiben ungeteilt) und der Verbrauch je ``(obis_code, unit,
-    bucket)`` summiert. ``register_id`` im aggregierten Punkt ist nur
-    repräsentativ (erster Beitrag).
+    Bei ``granularity is None`` werden die über ``period_end`` gefilterten
+    Rohpunkte zurückgegeben (rückwärtskompatibel). Andernfalls wird jeder Punkt
+    **taggenau** auf den Zeitraum zugeschnitten, über :func:`split_across_buckets`
+    auf die überspannten Buckets verteilt (lineare Interpolation; Intervalle
+    innerhalb eines Buckets bzw. Null-Spannen bleiben ungeteilt) und der Verbrauch
+    je ``(obis_code, unit, bucket)`` summiert. Angebrochene Buckets am Rand tragen
+    den Zeitraum als Grenze (10. bis 20.02. statt 01. bis 29.02.). ``register_id`` im
+    aggregierten Punkt ist nur repräsentativ (erster Beitrag).
+
+    Monats-Buckets als Eingabe sind nur zulässig, wenn der Zeitraum ganze Monate
+    umfasst (siehe ``consumption_source.source_for``).
     """
-
-    def in_range(d: date) -> bool:
-        return (from_date is None or d >= from_date) and (to_date is None or d <= to_date)
-
     if granularity is None:
-        filtered = [p for p in points if in_range(p.period_end)]
+        filtered = [
+            p
+            for p in points
+            if (from_date is None or p.period_end >= from_date)
+            and (to_date is None or p.period_end <= to_date)
+        ]
         filtered.sort(key=lambda p: (p.period_end, p.obis_code))
         return filtered
 
-    # Erst taggenau auf Buckets verteilen, DANN nach Bucket-Periode filtern —
-    # so liefert ein Zeitraum-Filter genau die anteiligen Bucket-Beträge im
-    # Zeitraum (nicht das ganze Intervall, dessen period_end zufällig drin liegt).
     buckets: dict[tuple[str, str, date, date], ConsumptionPoint] = {}
-    for p in points:
+    for p in clip_consumption_to_range(points, from_date=from_date, to_date=to_date):
         for sp in split_across_buckets(p, granularity):
-            if not in_range(sp.period_end):
-                continue
+            if from_date is not None:
+                sp.period_start = max(sp.period_start, from_date)
+            if to_date is not None:
+                sp.period_end = min(sp.period_end, to_date)
             key = (sp.obis_code, sp.unit, sp.period_start, sp.period_end)
             existing = buckets.get(key)
             if existing is None:

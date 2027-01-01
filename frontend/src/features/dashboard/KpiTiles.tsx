@@ -64,9 +64,10 @@ export function KpiTiles({ tiles, compareLabel }: KpiTilesProps) {
 
   return (
     <Section {...(compareLabel ? { footer: `Vergleich mit ${compareLabel}` } : {})}>
-      <ul className="grid grid-cols-2 gap-px bg-separator md:grid-cols-4">
+      {/* Flex statt Raster: bei ungerader Anzahl füllen die Kacheln die letzte Reihe. */}
+      <ul className="flex flex-wrap gap-px bg-separator">
         {tiles.map((tile) => (
-          <li key={tile.key} className="space-y-1 bg-surface p-4">
+          <li key={tile.key} className="grow basis-[40%] space-y-1 bg-surface p-4 md:basis-[22%]">
             <div className="text-caption-bold text-tertiary uppercase">
               <TileLabel tile={tile} />
             </div>

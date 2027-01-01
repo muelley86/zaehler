@@ -165,7 +165,7 @@ def _laeufe(db: Session, circle_id: int, run_ids: Sequence[int]) -> list[Billing
         raise ProblemError(
             status_code=422,
             title="Invalid run selection",
-            detail=(f"Vergleichen lassen sich {MIN_LAEUFE} bis {MAX_LAEUFE} verschiedene Laeufe."),
+            detail=(f"Vergleichen lassen sich {MIN_LAEUFE} bis {MAX_LAEUFE} verschiedene Läufe."),
         )
     laeufe = db.scalars(
         select(BillingRun)

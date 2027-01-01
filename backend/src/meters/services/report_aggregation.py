@@ -164,7 +164,10 @@ def aggregate_report(
     # vorwärmen in wenigen Queries statt einer Query je MP.
     points_cache = SourceCache()
     prime_source_cache(
-        db, [mp.id for mp in mps], source=source_for(granularity), cache=points_cache
+        db,
+        [mp.id for mp in mps],
+        source=source_for(granularity, from_date, to_date),
+        cache=points_cache,
     )
 
     # (group_key, group_label, meter_type, unit, direction, period_start, period_end) -> Decimal
@@ -195,7 +198,14 @@ def aggregate_report(
 
         group_key, group_label = _group_of(mp, dimension, (owner_id, owner_name))
 
-        points = points_for_measuring_point(db, mp.id, granularity=granularity, cache=points_cache)
+        points = points_for_measuring_point(
+            db,
+            mp.id,
+            granularity=granularity,
+            from_date=from_date,
+            to_date=to_date,
+            cache=points_cache,
+        )
         if granularity is None:
             # Gesamt-Modus: Intervalle taggenau auf den Zeitraum clippen (anteiliger
             # Verbrauch) statt sie ueber period_end ganz/gar-nicht zu zaehlen —

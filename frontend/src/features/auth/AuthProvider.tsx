@@ -14,7 +14,8 @@ import type { ReactNode } from 'react';
 import { ApiError, NetworkError, api } from '@/lib/api';
 import { subscribeUnauthorized } from '@/lib/authEvents';
 import { clearDashboardCache } from '@/features/dashboard/useDashboardData';
-import { clearAll as clearOfflineData } from '@/lib/offline/outbox';
+import { purgeApiCaches } from '@/lib/offline/apiCache';
+import { clearUserData } from '@/lib/offline/outbox';
 import type { LoginResponse, Me } from '@/lib/types';
 import { AuthContext } from './auth-context';
 import type { AuthState, LoginResult } from './auth-context';
@@ -23,18 +24,13 @@ import { clearMeSnapshot, loadMeSnapshot, saveMeSnapshot } from './meSnapshot';
 /**
  * Leert die Caches, die API-Antworten eines Users über einen User-Wechsel
  * hinweg halten können: den modul-weiten Dashboard-Cache und den
- * NetworkFirst-Cache `api-get` des Service-Workers (Same-Origin, gleiches
+ * NetworkFirst-Cache des Service-Workers (Same-Origin, gleiches
  * Cookie-Bucket — ohne Purge sähe ein Folge-User offline oder bei langsamem
  * Server die Antworten des Vorgängers, inkl. nicht zugeordneter Messstellen).
  */
 async function purgeUserCaches(): Promise<void> {
   clearDashboardCache();
-  if (typeof caches === 'undefined') return;
-  try {
-    await caches.delete('api-get');
-  } catch {
-    /* Cache-API fehlt (Test/SSR/HTTP) — egal. */
-  }
+  await purgeApiCaches();
 }
 
 /** Neuer User ≠ zuletzt bekannter User → Caches des Vorgängers verwerfen. */
@@ -122,6 +118,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return data;
   }, []);
 
+  const userId = me?.id ?? null;
   const logout = useCallback(async () => {
     try {
       await api.post('/auth/logout');
@@ -137,15 +134,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Offline-Snapshot mit entfernen — nach explizitem Logout darf kein
     // Offline-Kaltstart mehr in den Account des vorherigen Users führen.
     clearMeSnapshot();
-    // Offline-Queue + Stammdaten-Snapshot ebenfalls purgen (die UI hat
+    // Eigene Offline-Queue + Stammdaten-Snapshot ebenfalls purgen (die UI hat
     // bei offenen Einträgen vorher einen Confirm gezeigt).
     try {
-      await clearOfflineData();
+      if (userId !== null) await clearUserData(userId);
     } catch {
       /* IndexedDB fehlt (Test/alte Umgebung) — egal. */
     }
     await purgeUserCaches();
-  }, []);
+  }, [userId]);
 
   const value = useMemo<AuthState>(
     () => ({ me, loading, login, verifyTotp, logout, refresh }),

@@ -246,6 +246,12 @@ is_interactive() { [ -t 0 ] && [ -t 1 ] && have_whiptail; }
 
 # Validatoren — geben 0 zurück wenn ok, sonst eine kurze Fehlermeldung auf stdout.
 valid_port() { [[ "$1" =~ ^[0-9]+$ ]] && [ "$1" -ge 1 ] && [ "$1" -le 65535 ]; }
+# Eine oder mehrere IP-Adressen, mit Komma getrennt. Netze (10.0.0.0/24) nimmt
+# die App nicht an — sie vergleicht einzelne Adressen.
+valid_proxy_ips() {
+    "$PYTHON_BIN" -c 'import ipaddress, sys
+[ipaddress.ip_address(ip.strip()) for ip in sys.argv[1].split(",")]' "$1" 2>/dev/null
+}
 valid_time() { [[ "$1" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]]; }
 valid_user() { [[ "$1" =~ ^[a-zA-Z][a-zA-Z0-9_-]{1,31}$ ]]; }
 # Positive Ganzzahl >= $2.
@@ -760,7 +766,7 @@ cmd_upgrade_app() {
     fi
 
     step "1/8  Backup der Datenbank"
-    cmd_backup || warn "Backup fehlgeschlagen — Update wird trotzdem fortgesetzt."
+    backup_or_abort
 
     step "2/8  Code aktualisieren (git fetch + reset)"
     # Idempotent: fetch + hard reset auf den gewünschten Branch (Default main).
@@ -853,9 +859,45 @@ cmd_backup() {
     fi
 }
 
+# Sicherung vor einem Eingriff. Scheitert sie, wird abgebrochen — ohne frischen
+# Stand gäbe es nach einer missglückten Migration keinen Weg zurück. Bewusstes
+# Weitermachen nur mit dem Schalter --skip-backup.
+backup_or_abort() {
+    if [ "$SKIP_BACKUP" = "1" ]; then
+        warn "Backup übersprungen (--skip-backup)."
+        return 0
+    fi
+    cmd_backup || die "Backup fehlgeschlagen — abgebrochen, es wurde nichts verändert.
+  Ursache beheben (Speicherplatz? Datenbank beschädigt?) oder bewusst ohne
+  Sicherung fortfahren: denselben Befehl mit --skip-backup wiederholen."
+}
+
 # -----------------------------------------------------------------------------
 # restore — DB aus Backup wiederherstellen
 # -----------------------------------------------------------------------------
+
+# Prüft ein Backup-Archiv und entpackt es nach $2. Läuft VOR dem Service-Stopp,
+# damit ein defektes oder falsches Archiv die laufende App nicht anfasst.
+_unpack_backup() {
+    local archive="$1" target="$2" check
+    case "$archive" in
+        *.gz) gunzip -c "$archive" > "$target" 2>/dev/null || return 1 ;;
+        *)    cp "$archive" "$target" || return 1 ;;
+    esac
+    check=$(sqlite3 "$target" 'PRAGMA integrity_check' 2>/dev/null) || return 1
+    [ "$check" = "ok" ] || return 1
+    sqlite3 "$target" 'SELECT version_num FROM alembic_version' >/dev/null 2>&1
+}
+
+# Verschiebt eine Datenbank samt WAL/SHM ($1 → $2). Die WAL-Datei kann noch
+# nicht übertragene Buchungen enthalten und darf deshalb nicht gelöscht werden;
+# SQLite findet sie nur, wenn sie genauso heißt wie die Datenbank.
+_move_db() {
+    local from="$1" to="$2" suffix
+    for suffix in "" -wal -shm; do
+        if [ -f "$from$suffix" ]; then mv "$from$suffix" "$to$suffix"; fi
+    done
+}
 
 cmd_restore() {
     require_root
@@ -870,21 +912,37 @@ cmd_restore() {
     local broken
     broken="$DATA_DIR/meters.db.broken-$(date +%Y%m%d-%H%M%S)"
 
+    step "Backup prüfen"
+    local staged
+    staged=$(mktemp "$DATA_DIR/.restore-XXXXXX")
+    if ! _unpack_backup "$archive" "$staged"; then
+        rm -f "$staged" "$staged-wal" "$staged-shm"
+        die "Kein brauchbares Datenbank-Backup: $archive — es wurde nichts verändert, die App läuft weiter."
+    fi
+    ok "Archiv ist vollständig und lesbar"
+    # Sonst träfen die Migrationen bei einer alten meters.env die falsche Datenbank.
+    ensure_env_file
+
     step "Service stoppen"
     systemctl stop "$SERVICE_NAME"
 
     step "Aktuelle DB beiseite legen → $broken"
-    if [ -f "$db" ]; then
-        mv "$db" "$broken"
-        rm -f "$DATA_DIR/meters.db-shm" "$DATA_DIR/meters.db-wal" || true
-    fi
+    _move_db "$db" "$broken"
 
     step "Backup einspielen"
-    case "$archive" in
-        *.gz) gunzip -c "$archive" > "$db" ;;
-        *)    cp "$archive" "$db" ;;
-    esac
+    _move_db "$staged" "$db"
     chown "$APP_USER:$APP_USER" "$db"
+
+    # Ein Backup aus einer älteren Version braucht das aktuelle Schema; danach
+    # den Monats-Cache auffüllen (siehe upgrade-app, Schritt 5/8).
+    step "Datenbank-Migrationen + Monats-Cache"
+    if ! as_user "cd '$REPO_DIR/backend' && uv run alembic upgrade head && uv run python -m meters.cli recompute-monthly"; then
+        warn "Migration des Backups gescheitert — die bisherige Datenbank wird zurückgeholt."
+        rm -f "$db" "$db-wal" "$db-shm"
+        _move_db "$broken" "$db"
+        systemctl start "$SERVICE_NAME"
+        die "Backup nicht eingespielt. Stammt es aus einer neueren App-Version? Dann zuerst 'upgrade-app' ausführen."
+    fi
 
     step "Service wieder starten"
     systemctl start "$SERVICE_NAME"
@@ -1079,9 +1137,13 @@ cmd_configure_network() {
             proxy_domain=$(wt_input "Proxy-Domain" \
                 "Öffentliche HTTPS-Domain, unter der die App über den Reverse-Proxy erreichbar ist (z. B. zaehler.example.com):" \
                 "zaehler.example.com") || die "Abgebrochen."
-            proxy_ip=$(wt_input "Proxy-Host-IP" \
-                "IP-Adresse des Reverse-Proxy-Hosts. NUR dieser IP wird X-Forwarded-For geglaubt — schützt vor Header-Spoofing über den offenen App-Port." \
-                "") || die "Abgebrochen."
+            while :; do
+                proxy_ip=$(wt_input "Proxy-Host-IP" \
+                    "IP-Adresse des Reverse-Proxy-Hosts. NUR dieser IP wird X-Forwarded-For geglaubt — schützt vor Header-Spoofing über den offenen App-Port." \
+                    "") || die "Abgebrochen."
+                valid_proxy_ips "$proxy_ip" && break
+                wt_msgbox "Ungültig" "Bitte eine IP-Adresse eingeben, z. B. 192.168.1.5 (mehrere mit Komma trennen)."
+            done
             bind_host="0.0.0.0"
             cookie_secure="True"
             trust_proxy="True"
@@ -1227,7 +1289,7 @@ _cfg_port() {
 _cfg_secret() {
     local file="$1" newkey
     wt_yesno "Secret-Key neu generieren?" \
-        "Erzeugt einen neuen zufälligen METERS_SECRET_KEY.\n\nFOLGE: ALLE aktiven Sessions werden ungültig — jeder muss sich neu anmelden. 2FA/Backup-Codes bleiben gültig.\n\nFortfahren?" || return 1
+        "Erzeugt einen neuen zufälligen METERS_SECRET_KEY.\n\nFOLGE: ALLE aktiven Sessions werden ungültig — jeder muss sich neu anmelden. 2FA per Authenticator-App bleibt gültig, die ausgedruckten Backup-Codes NICHT — danach unter Mehr → Zwei-Faktor-Authentisierung neue erzeugen.\n\nFortfahren?" || return 1
     newkey=$("$PYTHON_BIN" -c 'import secrets; print(secrets.token_urlsafe(48))') \
         || { wt_msgbox "Fehler" "Konnte keinen Schlüssel erzeugen ($PYTHON_BIN fehlt?)."; return 1; }
     _set_env_key "$file" METERS_SECRET_KEY "$newkey"
@@ -1425,8 +1487,7 @@ cmd_fix_database() {
     if [ -f "$db_file" ]; then
         local broken  # declare + assign getrennt (SC2155)
         broken="$DATA_DIR/meters.db.broken-$(date +%Y%m%d-%H%M%S)"
-        mv "$db_file" "$broken"
-        rm -f "$DATA_DIR/meters.db-shm" "$DATA_DIR/meters.db-wal" || true
+        _move_db "$db_file" "$broken"
         ok "DB nach $broken verschoben (kann manuell wiederhergestellt werden)"
     else
         ok "Keine bestehende DB — direkt frisch anlegen"
@@ -1485,7 +1546,7 @@ $(as_user "git -C '$REPO_DIR' tag" | tr '\n' ' ')"
     fi
 
     step "1/6  Backup der Datenbank"
-    cmd_backup || warn "Backup fehlgeschlagen — Rollback wird trotzdem fortgesetzt."
+    backup_or_abort
 
     step "2/6  Auf '$ref' wechseln (detached HEAD)"
     as_user "git -C '$REPO_DIR' checkout --quiet '$ref'"
@@ -1646,6 +1707,11 @@ ${C_BOLD}zaehler.sh — Verwaltungsskript für die Zählerstand-App${C_RESET}
                          meldet bekannte Schwachstellen in Front- und
                          Backend-Abhängigkeiten
 
+  ${C_BOLD}Schalter:${C_RESET}
+    --skip-backup        Bei upgrade-app, upgrade-all, rollback und repair-*:
+                         ohne vorherige Sicherung fortfahren. Ohne den Schalter
+                         bricht ein gescheitertes Backup den Vorgang ab.
+
   ${C_BOLD}Diagnose:${C_RESET}
     status               Übersicht: Service, Versionen, DB, Backups, Repo
 
@@ -1697,7 +1763,7 @@ _run_meters_repair() {
         die "Unbekanntes Argument '$arg' (nur --apply erlaubt)."
     fi
     if [ "$extra" = "--apply" ]; then
-        cmd_backup || warn "Backup fehlgeschlagen — Reparatur wird trotzdem fortgesetzt."
+        backup_or_abort
     fi
     as_user "cd '$REPO_DIR/backend' && uv run python -m meters.cli $sub $extra"
 }
@@ -1723,6 +1789,14 @@ cmd_recompute_monthly() {
 # -----------------------------------------------------------------------------
 # Dispatcher
 # -----------------------------------------------------------------------------
+
+# --skip-backup darf an beliebiger Stelle stehen.
+SKIP_BACKUP=0
+cli_args=()
+for cli_arg in "$@"; do
+    if [ "$cli_arg" = "--skip-backup" ]; then SKIP_BACKUP=1; else cli_args+=("$cli_arg"); fi
+done
+set -- ${cli_args[@]+"${cli_args[@]}"}
 
 case "${1:-help}" in
     install)         cmd_install ;;

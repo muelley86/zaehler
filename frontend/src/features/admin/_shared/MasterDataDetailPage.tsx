@@ -91,7 +91,7 @@ export function MasterDataDetailPage<T>({
     <>
       <Link
         to={backTo}
-        className="inline-flex items-center gap-1 text-caption font-semibold text-primary-deep transition-colors hover:text-primary"
+        className="inline-flex items-center gap-1 text-caption font-semibold text-primary-deep transition-colors hover:text-primary-deep"
       >
         <ArrowLeft size={14} />
         {backLabel}

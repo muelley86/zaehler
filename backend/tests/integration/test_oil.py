@@ -435,3 +435,82 @@ def test_bulk_delete_deliveries_recorder_forbidden(
     resp = recorder_client.post("/api/v1/deliveries/bulk-delete", json={"ids": [created["id"]]})
     assert resp.status_code == 403
     assert len(admin_client.get(f"/api/v1/registers/{tank_id}/deliveries").json()) == 1
+
+
+def test_messstelle_mit_lieferungen_ist_nicht_loeschbar(admin_client: TestClient) -> None:
+    resp = admin_client.post(
+        "/api/v1/measuring-points",
+        json={
+            "name": "Nur Lieferung",
+            "type": "heating",
+            "heating_source": "oil",
+            "serial_number": "T-1",
+            "installed_at": "2024-01-01",
+            "registers": [{"label": "Tank", "unit": "L", "accepts_deliveries": True}],
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    mp = resp.json()
+    register_id = mp["physical_meters"][0]["registers"][0]["id"]
+    lieferung = admin_client.post(
+        f"/api/v1/registers/{register_id}/deliveries",
+        json={"delivery_at": "2024-02-01T10:00:00Z", "amount": "1500"},
+    )
+    assert lieferung.status_code == 201, lieferung.text
+
+    resp = admin_client.delete(f"/api/v1/measuring-points/{mp['id']}")
+    assert resp.status_code == 409, resp.text
+    assert "1 Lieferung" in resp.json()["detail"]
+    assert len(admin_client.get("/api/v1/deliveries").json()) == 1
+
+
+def test_doppelte_lieferung_ergibt_409(admin_client: TestClient) -> None:
+    mp = _create_oil(admin_client)
+    tank = next(r for r in mp["physical_meters"][0]["registers"] if r["accepts_deliveries"])
+    url = f"/api/v1/registers/{tank['id']}/deliveries"
+    erste = {"delivery_at": "2024-02-01T10:00:00Z", "amount": "1500"}
+    assert admin_client.post(url, json=erste).status_code == 201
+    doppelt = admin_client.post(url, json=erste)
+    assert doppelt.status_code == 409, doppelt.text
+    assert "Lieferung" in doppelt.json()["detail"]
+
+    zweite = admin_client.post(url, json={**erste, "delivery_at": "2024-03-01T10:00:00Z"})
+    assert zweite.status_code == 201
+    verschoben = admin_client.patch(
+        f"/api/v1/deliveries/{zweite.json()['id']}", json={"delivery_at": erste["delivery_at"]}
+    )
+    assert verschoben.status_code == 409, verschoben.text
+
+
+def test_lieferung_mit_offset_und_in_der_zukunft(admin_client: TestClient) -> None:
+    mp = _create_oil(admin_client)
+    tank = next(r for r in mp["physical_meters"][0]["registers"] if r["accepts_deliveries"])
+    url = f"/api/v1/registers/{tank['id']}/deliveries"
+    offset = admin_client.post(
+        url, json={"delivery_at": "2024-06-01T12:00:00+02:00", "amount": "10"}
+    )
+    assert offset.json()["delivery_at"] == "2024-06-01T10:00:00Z"
+    zukunft = admin_client.post(url, json={"delivery_at": "2099-01-01T10:00:00Z", "amount": "10"})
+    assert zukunft.status_code == 422, zukunft.text
+
+
+def test_nachfuellbar_ausschalten_rechnet_den_verbrauch_neu(admin_client: TestClient) -> None:
+    mp = _create_oil(admin_client)
+    hours_id = _hours_register(mp)["id"]
+    url = f"/api/v1/registers/{hours_id}"
+    assert admin_client.patch(url, json={"accepts_deliveries": True}).status_code == 200
+    ablesung = admin_client.post(
+        "/api/v1/readings",
+        json={"register_id": hours_id, "value": "100", "reading_at": "2024-01-20T12:00:00Z"},
+    )
+    assert ablesung.status_code == 201, ablesung.text
+
+    def monatswerte() -> list[str]:
+        resp = admin_client.get(
+            f"/api/v1/measuring-points/{mp['id']}/consumption", params={"granularity": "month"}
+        )
+        return [p["consumption"] for p in resp.json() if p["register_id"] == hours_id]
+
+    assert monatswerte() == ["-100"]
+    assert admin_client.patch(url, json={"accepts_deliveries": False}).status_code == 200
+    assert monatswerte() == ["100"]

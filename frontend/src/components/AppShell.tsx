@@ -27,15 +27,16 @@ import {
   Search,
   Settings,
 } from 'lucide-react';
-import { NavLink, useLocation, useNavigate } from 'react-router';
+import { NavLink, useLocation } from 'react-router';
 
 import { GlobalSearchSheet } from '@/features/_shell/GlobalSearchSheet';
 import { sectionsFor } from '@/features/admin/adminNav';
 import { useAuth } from '@/features/auth/auth-context';
+import { useLogoutFlow } from '@/features/auth/useLogoutFlow';
 import { canRecord } from '@/lib/permissions';
 import { useOnlineStatus } from '@/features/offline/offline-context';
 import { pendingAgeLevel, pendingBadgeClass } from '@/lib/offline/pendingAge';
-import { countOpen } from '@/lib/offline/outbox';
+import { ROLE_LABELS } from '@/lib/roleLabels';
 import { GlobalDateRange } from './GlobalDateRange';
 import { OfflineBanner } from './OfflineBanner';
 import { cx } from './ui/cx';
@@ -75,7 +76,7 @@ function LogoLockup({ size = 'md', versionTestId }: { size?: 'sm' | 'md'; versio
     <div className="flex items-center gap-2.5" data-testid="logo-lockup">
       <div
         className={cx(
-          'flex shrink-0 items-center justify-center rounded-[9px] text-white shadow-glow-primary bg-gradient-primary',
+          'flex shrink-0 items-center justify-center rounded-[9px] text-white shadow-glow-primary bg-gradient-brand',
           square,
         )}
       >
@@ -110,11 +111,10 @@ function Avatar({ name, role }: { name: string; role: string }) {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { me, logout } = useAuth();
+  const { me } = useAuth();
   const { isOnline, pendingCount, oldestPendingAt } = useOnlineStatus();
   // Badge färbt sich, wenn Einträge zu lange liegen (iOS-Eviction-Risiko).
   const pendingBadge = pendingBadgeClass(pendingAgeLevel(oldestPendingAt));
-  const navigate = useNavigate();
   const { pathname } = useLocation();
   const isAdmin = me?.role === 'admin';
   // Nicht-Admins mit dem Merkmal „Abrechnung“: direkter Einstieg ins Abrechnungsmodul.
@@ -125,20 +125,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const showMobileDateBar = DATE_ROUTES.includes(pathname);
 
-  async function handleLogout() {
-    // Nicht synchronisierte Erfassungen würden beim Logout-Purge verworfen.
-    const open = me ? await countOpen(me.id).catch(() => 0) : 0;
-    if (
-      open > 0 &&
-      !window.confirm(
-        `${open === 1 ? 'Eine nicht synchronisierte Erfassung' : `${open} nicht synchronisierte Erfassungen`} — trotzdem abmelden und verwerfen?`,
-      )
-    ) {
-      return;
-    }
-    await logout();
-    void navigate('/login', { replace: true });
-  }
+  const handleLogout = useLogoutFlow();
 
   const sidebarLink = ({ isActive }: { isActive: boolean }) =>
     cx(
@@ -159,7 +146,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const tabBarLink = ({ isActive }: { isActive: boolean }) =>
     cx(
       'flex flex-col items-center gap-1 px-1 pt-2 pb-1.5 text-[10px] font-medium tracking-tight transition-colors',
-      isActive ? 'text-primary' : 'text-tertiary',
+      isActive ? 'text-primary-deep' : 'text-tertiary',
     );
 
   return (
@@ -167,11 +154,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* ============ Sidebar (Desktop) ============ */}
       <aside
         data-testid="app-sidebar"
+        aria-label="Seitenmenü"
         className={cx(
           'hidden md:flex md:w-60 md:shrink-0 md:flex-col',
           // Am Viewport fixiert: bleibt stehen, während die Seite scrollt.
           'md:sticky md:top-0 md:h-dvh md:self-start',
-          'md:glass md:border-r-hairline md:border-border md:bg-surface',
+          'md:border-r-hairline md:border-border md:bg-surface md:glass',
           'md:px-3 md:pt-5 md:pt-safe-top md:pb-3',
         )}
       >
@@ -302,7 +290,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               )
             }
           >
-            <Avatar name={me?.username ?? '–'} role={me?.role ?? ''} />
+            <Avatar name={me?.username ?? '–'} role={me ? ROLE_LABELS[me.role] : ''} />
             <Settings size={16} aria-hidden className="shrink-0 text-tertiary" />
           </NavLink>
           <button
@@ -324,7 +312,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {/* Mobile-Header */}
         <header
           data-testid="app-mobile-header"
-          className="glass sticky top-0 z-20 flex items-center justify-between gap-2 border-b-hairline border-border bg-surface px-4 pt-safe-top pb-2.5 md:hidden"
+          className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b-hairline border-border bg-surface px-4 pt-safe-top pb-2.5 glass md:hidden"
         >
           <div className="pt-3">
             <LogoLockup size="sm" versionTestId="mobile-version" />
@@ -364,7 +352,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           data-testid="app-tabbar"
           className={cx(
             'fixed right-0 bottom-0 left-0 z-20 grid grid-cols-4',
-            'glass border-t-hairline border-border bg-surface-high',
+            'border-t-hairline border-border bg-surface-high glass',
             'pb-safe-bottom md:hidden',
           )}
         >
@@ -394,7 +382,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <span
                     className={cx(
                       'text-[10px] font-medium tracking-tight',
-                      isActive ? 'text-primary' : 'text-tertiary',
+                      isActive ? 'text-primary-deep' : 'text-tertiary',
                     )}
                   >
                     Erfassen

@@ -24,3 +24,8 @@ export function describeMeterType(type: MeterType, heatingSource: HeatingSource 
   }
   return TYPE_LABELS[type];
 }
+
+/** Echte OBIS-Kennzahl ("1.8.0")? Wasser und Heizung führen dort nur ein internes Kürzel. */
+export function isObisCode(code: string): boolean {
+  return /^\d/.test(code);
+}

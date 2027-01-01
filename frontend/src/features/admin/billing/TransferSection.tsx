@@ -31,7 +31,7 @@ function KopierZelle({ wert, label }: { wert: string; label: string }) {
       onClick={() => void kopieren(wert)}
       aria-label={`${label} kopieren`}
       title="In die Zwischenablage kopieren"
-      className="group inline-flex items-center gap-1 tabular-nums hover:text-primary"
+      className="group inline-flex items-center gap-1 tabular-nums hover:text-primary-deep"
     >
       {wert}
       <Copy size={11} className="opacity-0 group-hover:opacity-70" />

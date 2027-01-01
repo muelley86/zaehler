@@ -362,6 +362,50 @@ describe('MeasuringPointDetailPage Physische Zähler', () => {
     expect(postBody).toMatchObject({ new_serial_number: 'SN-2', new_transformer_factor: 80 });
   });
 
+  it('zeigt eine Endstand-Warnung und tauscht erst nach Bestätigung', async () => {
+    _mockMp(_strom);
+    const bodies: Record<string, unknown>[] = [];
+    server.use(
+      http.post('/api/v1/measuring-points/1/replace-meter', async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>;
+        bodies.push(body);
+        if (body['acknowledge_warnings'] === true) return HttpResponse.json(_strom);
+        return HttpResponse.json(
+          {
+            type: 'about:blank',
+            title: 'Endstand passt nicht zu den Erfassungen',
+            status: 400,
+            detail: 'Vorheriger Stand: 5000',
+            acknowledge_field: 'acknowledge_warnings',
+          },
+          { status: 400 },
+        );
+      }),
+    );
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    renderWithRouter(<MeasuringPointDetailPage />, {
+      initialEntries: ['/admin/messstellen/1'],
+    });
+    fireEvent.click(await screen.findByRole('button', { name: /Zähler tauschen/i }));
+    fireEvent.change(await screen.findByLabelText(/Neue Seriennummer/i), {
+      target: { value: 'SN-2' },
+    });
+    fireEvent.change(screen.getAllByLabelText('1.8.0')[0]!, { target: { value: '12' } });
+
+    const submit = () => screen.getByRole('button', { name: /Tausch durchführen/i });
+    fireEvent.click(submit());
+    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+    expect(confirm.mock.calls[0]?.[0]).toContain('Vorheriger Stand: 5000');
+    await waitFor(() => expect(submit()).toBeEnabled());
+    expect(bodies).toHaveLength(1);
+
+    confirm.mockReturnValue(true);
+    fireEvent.click(submit());
+    await waitFor(() => expect(bodies).toHaveLength(3));
+    expect(bodies[2]).toMatchObject({ acknowledge_warnings: true, new_serial_number: 'SN-2' });
+    confirm.mockRestore();
+  });
+
   it('entfernt den Wandlerfaktor eines Zählers per PATCH, wenn das Feld geleert wird', async () => {
     _mockMp({
       ..._strom,
@@ -426,6 +470,85 @@ describe('MeasuringPointDetailPage Register-Section', () => {
     });
     const link = await screen.findByRole('link', { name: 'Messungen zu Register 1.8.0' });
     expect(link).toHaveAttribute('href', '/erfassungen?mp=1&obis=1.8.0');
+  });
+});
+
+describe('MeasuringPointDetailPage Register bearbeiten: Nachfüllbar', () => {
+  const SWITCH_NAME = 'Tankstand: Nachfüllbar (Lieferungen)';
+
+  async function openRegisterEditor(mp: MeasuringPointRead) {
+    _mockMp(mp);
+    renderWithRouter(<MeasuringPointDetailPage />, {
+      initialEntries: ['/admin/messstellen/1'],
+    });
+    const editButtons = await screen.findAllByRole('button', { name: /^Bearbeiten$/ });
+    fireEvent.click(editButtons[editButtons.length - 1]!);
+  }
+
+  function withDeliveries(accepts_deliveries: boolean): MeasuringPointRead {
+    return {
+      ..._heizung,
+      physical_meters: _heizung.physical_meters.map((m) => ({
+        ...m,
+        registers: m.registers.map((r) => ({ ...r, accepts_deliveries })),
+      })),
+    };
+  }
+
+  it('schaltet ein bestehendes Register per PATCH um und zeigt den neuen Stand', async () => {
+    await openRegisterEditor(_heizung);
+    let body: unknown = null;
+    server.use(
+      http.patch('/api/v1/registers/200', async ({ request }) => {
+        body = await request.json();
+        server.use(
+          http.get('/api/v1/measuring-points/1', () => HttpResponse.json(withDeliveries(false))),
+        );
+        return HttpResponse.json({});
+      }),
+    );
+
+    const toggle = screen.getByRole('switch', { name: SWITCH_NAME });
+    expect(toggle).toBeChecked();
+    fireEvent.click(toggle);
+
+    await waitFor(() =>
+      expect(screen.getByRole('switch', { name: SWITCH_NAME })).not.toBeChecked(),
+    );
+    expect(body).toEqual({ accepts_deliveries: false });
+  });
+
+  it('zeigt am Register, warum das Ausschalten abgelehnt wurde', async () => {
+    await openRegisterEditor(_heizung);
+    server.use(
+      http.patch('/api/v1/registers/200', () =>
+        HttpResponse.json(
+          {
+            title: 'Cannot disable deliveries',
+            status: 409,
+            detail: 'Es existieren bereits 2 Lieferungen an diesem Register.',
+          },
+          { status: 409 },
+        ),
+      ),
+    );
+
+    fireEvent.click(screen.getByRole('switch', { name: SWITCH_NAME }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('2 Lieferungen');
+    expect(screen.getByRole('switch', { name: SWITCH_NAME })).toBeChecked();
+    expect(screen.getByRole('switch', { name: SWITCH_NAME })).toBeEnabled();
+  });
+
+  it('bietet den Schalter bei Fernwärme nur an, wenn er fälschlich an ist', async () => {
+    await openRegisterEditor({ ...withDeliveries(false), heating_source: 'district_heat' });
+    expect(screen.getByRole('button', { name: 'Register löschen' })).toBeInTheDocument();
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+  });
+
+  it('lässt ein fälschlich nachfüllbares Fernwärme-Register ausschalten', async () => {
+    await openRegisterEditor({ ..._heizung, heating_source: 'district_heat' });
+    expect(screen.getByRole('switch', { name: SWITCH_NAME })).toBeChecked();
   });
 });
 
@@ -709,6 +832,87 @@ describe('MeasuringPointDetailPage Verbrauchskurve — Datumsfilter', () => {
   });
 });
 
+describe('MeasuringPointDetailPage Verbrauchskurve — Summen', () => {
+  function point(obis_code: string, unit: string, period_end: string, consumption: string) {
+    return {
+      period_start: '2026-11-01',
+      period_end,
+      register_id: unit === 'L' ? 201 : 200,
+      obis_code,
+      consumption,
+      unit,
+    };
+  }
+
+  it('summiert Betriebsstunden und Liter getrennt', async () => {
+    _mockMp(_heizung);
+    server.use(
+      http.get('/api/v1/measuring-points/1/consumption', () =>
+        HttpResponse.json([
+          point('heat.0', 'h', '2026-12-01', '38.5'),
+          point('heat.1', 'L', '2026-12-01', '180'),
+          point('heat.0', 'h', '2026-12-31', '5'),
+          point('heat.1', 'L', '2026-12-31', '240'),
+        ]),
+      ),
+    );
+    renderWithRouter(<MeasuringPointDetailPage />, {
+      initialEntries: ['/admin/messstellen/1'],
+    });
+
+    const totals = await screen.findAllByText(/gesamt$/);
+    expect(totals.map((el) => el.parentElement?.textContent)).toEqual([
+      '43,5 h gesamt',
+      '420 L gesamt',
+    ]);
+    expect(screen.getByText('⌀ 21,75 h pro Periode')).toBeInTheDocument();
+    expect(screen.getByText('⌀ 210 L pro Periode')).toBeInTheDocument();
+  });
+
+  it('zählt HT und NT im Durchschnitt als eine Periode, auch bei versetzter Ablesung', async () => {
+    _mockMp(_strom);
+    server.use(
+      http.get('/api/v1/measuring-points/1/consumption', () =>
+        HttpResponse.json([
+          point('1.8.1', 'kWh', '2026-12-01', '200'),
+          point('1.8.2', 'kWh', '2026-12-02', '100'),
+          point('1.8.1', 'kWh', '2026-12-31', '220'),
+          point('1.8.2', 'kWh', '2026-12-31', '80'),
+        ]),
+      ),
+    );
+    renderWithRouter(<MeasuringPointDetailPage />, {
+      initialEntries: ['/admin/messstellen/1'],
+    });
+
+    expect(await screen.findByText(/pro Periode$/)).toHaveTextContent('⌀ 300 kWh pro Periode');
+  });
+
+  it('trennt Einspeisung vom Bezug und fasst HT und NT zusammen', async () => {
+    _mockMp(_strom);
+    server.use(
+      http.get('/api/v1/measuring-points/1/consumption', () =>
+        HttpResponse.json([
+          point('1.8.1', 'kWh', '2026-12-01', '200'),
+          point('1.8.2', 'kWh', '2026-12-01', '100'),
+          point('2.8.1', 'kWh', '2026-12-01', '40'),
+          point('2.8.2', 'kWh', '2026-12-01', '10'),
+        ]),
+      ),
+    );
+    renderWithRouter(<MeasuringPointDetailPage />, {
+      initialEntries: ['/admin/messstellen/1'],
+    });
+
+    const bezug = await screen.findByText('kWh Bezug');
+    expect(bezug.parentElement).toHaveTextContent('300 kWh Bezug');
+    expect(screen.getByText('kWh Einspeisung').parentElement).toHaveTextContent(
+      '50 kWh Einspeisung',
+    );
+    expect(screen.queryByText(/gesamt$/)).not.toBeInTheDocument();
+  });
+});
+
 describe('MeasuringPointDetailPage Ableseintervall', () => {
   it('zeigt Intervall und Fälligkeit in den Stammdaten', async () => {
     _mockMp({
@@ -744,4 +948,15 @@ describe('MeasuringPointDetailPage Ableseintervall', () => {
     await waitFor(() => expect(patchBody).not.toBeNull());
     expect(patchBody!['reading_interval_days']).toBe(60);
   });
+});
+
+it('nennt die Seite auch, wenn die Messstelle fehlt', async () => {
+  server.use(
+    http.get('/api/v1/measuring-points/:id', () =>
+      HttpResponse.json({ title: 'Measuring point not found', status: 404 }, { status: 404 }),
+    ),
+  );
+  renderWithRouter(<MeasuringPointDetailPage />);
+  expect(await screen.findByText('Messstelle nicht gefunden.')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 1, name: 'Messstelle' })).toBeInTheDocument();
 });

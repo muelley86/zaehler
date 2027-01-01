@@ -29,7 +29,7 @@ import type { DropdownOption } from '@/components/ui';
 import { PageGlows } from '@/components/PageGlows';
 import { StaleDataHint } from '@/components/StaleDataHint';
 import { PendingEntriesSection } from '@/features/offline/PendingEntriesSection';
-import { ApiError, api, isPlausibilityWarning } from '@/lib/api';
+import { ApiError, api, isPlausibilityWarning, errorMessage } from '@/lib/api';
 import { csvField } from '@/lib/csv';
 import {
   formatDateDe,
@@ -39,6 +39,7 @@ import {
   localInputToIso,
   parseDe,
   toInputDateTime,
+  todayIso,
 } from '@/lib/format';
 import { tryGetDeviceLocation } from '@/lib/geo';
 import type {
@@ -159,6 +160,8 @@ function entriesToItems(entries: EntryRead[], registerIndex: Map<number, Registe
 // Seitengröße der serverseitigen Pagination; „Weitere 50" lädt die nächste
 // Seite vom Server nach, „Alle" lädt alle Treffer.
 const PAGE_SIZE = 50;
+// Obergrenze des Servers je Abfrage (`limit` in api/v1/entries.py).
+const MAX_LIMIT = 5000;
 // Ab dieser Trefferzahl fragt „Alle anzeigen" vorher nach — das Laden UND
 // Rendern der vollen Menge (bei Firmen-Skala evtl. tausende) kann kurz haken.
 const ALL_CONFIRM_THRESHOLD = 500;
@@ -169,11 +172,16 @@ export function ReadingsListPage() {
   // Serverseitig paginierte, gefilterte Einträge (Readings + Lieferungen gemischt).
   const [entries, setEntries] = useState<EntryRead[]>([]);
   const [total, setTotal] = useState(0);
-  const [error, setError] = useState<string | null>(null);
+  // Fortsetzungspunkt des Servers; `null` = alle Treffer geladen.
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [pointsError, setPointsError] = useState<string | null>(null);
+  const [entriesError, setEntriesError] = useState<string | null>(null);
   // Zeitpunkt der (ggf. aus dem SW-Cache stammenden) Listen-Antwort —
   // offline als "Stand von <Datum>" angezeigt.
   const [servedAt, setServedAt] = useState<Date | null>(null);
+  const [fromCache, setFromCache] = useState(false);
   const [tick, setTick] = useState(0);
+  const [pointsTick, setPointsTick] = useState(0);
   // Generationszähler: jede Filter-/Refresh-Neuladung erhöht ihn; späte
   // „Weitere/Alle"-Antworten einer alten Generation werden verworfen.
   const genRef = useRef(0);
@@ -265,6 +273,7 @@ export function ReadingsListPage() {
   const [selectMode, setSelectMode] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [deleting, setDeleting] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(search), 250);
@@ -274,16 +283,19 @@ export function ReadingsListPage() {
   useEffect(() => {
     api
       .get<MeasuringPointRead[]>('/measuring-points')
-      .then(setPoints)
+      .then((loaded) => {
+        setPoints(loaded);
+        setPointsError(null);
+      })
       .catch((err: unknown) => {
-        if (err instanceof ApiError) setError(err.problem.detail ?? err.problem.title);
+        setPointsError(errorMessage(err, 'Daten konnten nicht geladen werden.'));
       });
-  }, []);
+  }, [pointsTick]);
 
   // Baut die /entries-Query aus allen Filtern. Ändert sich die Referenz (= ein
-  // Filter hat sich geändert), lädt der Effekt unten Seite 0 neu.
+  // Filter hat sich geändert), lädt der Effekt unten die erste Seite neu.
   const buildEntriesQuery = useCallback(
-    (offset: number, limit: number) => {
+    (cursor: string | null, limit: number) => {
       const p = new URLSearchParams();
       mpFilter.forEach((id) => p.append('measuring_point_id', String(id)));
       locationFilter.forEach((id) => {
@@ -293,16 +305,25 @@ export function ReadingsListPage() {
       typeFilter.forEach((t) => p.append('meter_type', t));
       obisFilter.forEach((code) => p.append('obis', code));
       kindFilter.forEach((k) => p.append('kind', k));
-      if (from) p.set('from_at', `${from}T00:00:00`);
-      if (to) p.set('to_at', `${to}T23:59:59`);
+      // Tagesgrenzen in Ortszeit; der Server liest Zeiten ohne Zone als UTC.
+      if (from) p.set('from_at', localInputToIso(`${from}T00:00:00`));
+      if (to) p.set('to_at', localInputToIso(`${to}T23:59:59.999`));
       const needle = debouncedSearch.trim();
       if (needle) p.set('search', needle);
       p.set('limit', String(limit));
-      p.set('offset', String(offset));
+      if (cursor !== null) p.set('cursor', cursor);
       return p.toString();
     },
     [mpFilter, locationFilter, typeFilter, obisFilter, kindFilter, from, to, debouncedSearch],
   );
+
+  // Andere Filter → andere Liste: eine Auswahl aus der alten würde sonst
+  // unsichtbar mitgelöscht (beim Rendern, nicht im Effekt).
+  const [selectionFor, setSelectionFor] = useState(() => buildEntriesQuery);
+  if (selectionFor !== buildEntriesQuery) {
+    setSelectionFor(() => buildEntriesQuery);
+    setSelected(new Set());
+  }
 
   // Erste Seite (neu) bei jeder Filter-/Such-/Datums-Änderung und nach Refresh.
   useEffect(() => {
@@ -310,22 +331,31 @@ export function ReadingsListPage() {
     const gen = genRef.current;
     const controller = new AbortController();
     api
-      .getWithMeta<EntriesPage>(`/entries?${buildEntriesQuery(0, PAGE_SIZE)}`, controller.signal)
-      .then(({ data: page, servedAt: responseServedAt }) => {
+      .getWithMeta<EntriesPage>(`/entries?${buildEntriesQuery(null, PAGE_SIZE)}`, controller.signal)
+      .then(({ data: page, servedAt: responseServedAt, fromCache: responseFromCache }) => {
         if (gen !== genRef.current) return;
         setEntries(page.items);
         setTotal(page.total);
+        setNextCursor(page.next_cursor);
         setServedAt(responseServedAt);
+        setFromCache(responseFromCache);
+        setEntriesError(null);
       })
       .catch((err: unknown) => {
         if (err instanceof DOMException && err.name === 'AbortError') return;
-        if (err instanceof ApiError) setError(err.problem.detail ?? err.problem.title);
+        if (gen !== genRef.current) return;
+        setEntriesError(errorMessage(err, 'Daten konnten nicht geladen werden.'));
       });
     return () => controller.abort();
   }, [buildEntriesQuery, tick]);
 
   // Stabile Referenz für memoizierte Item-Komponenten.
   const refresh = useCallback(() => setTick((t) => t + 1), []);
+
+  function reloadAll() {
+    setPointsTick((t) => t + 1);
+    refresh();
+  }
 
   const registerIndex = useMemo<Map<number, RegisterIndex>>(() => {
     const index = new Map<number, RegisterIndex>();
@@ -414,7 +444,7 @@ export function ReadingsListPage() {
         );
       }
     } catch (err) {
-      if (err instanceof ApiError) window.alert(err.problem.detail ?? err.problem.title);
+      window.alert(errorMessage(err, 'Löschen fehlgeschlagen.'));
     } finally {
       setDeleting(false);
     }
@@ -431,22 +461,42 @@ export function ReadingsListPage() {
     return Array.from(groups.entries()).sort((a, b) => b[0].localeCompare(a[0]));
   }, [items]);
 
+  /** Alle Treffer der aktuellen Filter, in Blöcken bis zur Obergrenze des Servers. */
+  async function fetchAllEntries(): Promise<EntriesPage> {
+    const all: EntryRead[] = [];
+    let cursor: string | null = null;
+    for (;;) {
+      const page: EntriesPage = await api.get<EntriesPage>(
+        `/entries?${buildEntriesQuery(cursor, MAX_LIMIT)}`,
+      );
+      all.push(...page.items);
+      cursor = page.next_cursor;
+      if (!cursor) return { items: all, total: page.total, next_cursor: null };
+    }
+  }
+
   // Nächste Seite serverseitig nachladen bzw. alle Treffer laden.
   async function loadMore(): Promise<void> {
+    if (loadingMore || !nextCursor) return;
+    setLoadingMore(true);
     const gen = genRef.current;
     try {
       const page = await api.get<EntriesPage>(
-        `/entries?${buildEntriesQuery(entries.length, PAGE_SIZE)}`,
+        `/entries?${buildEntriesQuery(nextCursor, PAGE_SIZE)}`,
       );
       if (gen !== genRef.current) return;
       setEntries((prev) => [...prev, ...page.items]);
       setTotal(page.total);
+      setNextCursor(page.next_cursor);
     } catch (err) {
-      if (err instanceof ApiError) setError(err.problem.detail ?? err.problem.title);
+      window.alert(errorMessage(err, 'Weitere Einträge konnten nicht geladen werden.'));
+    } finally {
+      setLoadingMore(false);
     }
   }
 
   async function loadAll(): Promise<void> {
+    if (loadingMore) return;
     if (
       total > ALL_CONFIRM_THRESHOLD &&
       !window.confirm(
@@ -455,16 +505,18 @@ export function ReadingsListPage() {
     ) {
       return;
     }
+    setLoadingMore(true);
     const gen = genRef.current;
     try {
-      const page = await api.get<EntriesPage>(
-        `/entries?${buildEntriesQuery(0, Math.max(total, 1))}`,
-      );
+      const page = await fetchAllEntries();
       if (gen !== genRef.current) return;
       setEntries(page.items);
       setTotal(page.total);
+      setNextCursor(page.next_cursor);
     } catch (err) {
-      if (err instanceof ApiError) setError(err.problem.detail ?? err.problem.title);
+      window.alert(errorMessage(err, 'Weitere Einträge konnten nicht geladen werden.'));
+    } finally {
+      setLoadingMore(false);
     }
   }
 
@@ -489,12 +541,10 @@ export function ReadingsListPage() {
     // Seite) → einmalig alle Treffer vom Server holen.
     let csvItems: Item[];
     try {
-      const page = await api.get<EntriesPage>(
-        `/entries?${buildEntriesQuery(0, Math.max(total, 1))}`,
-      );
+      const page = await fetchAllEntries();
       csvItems = entriesToItems(page.items, registerIndex);
     } catch (err) {
-      if (err instanceof ApiError) window.alert(err.problem.detail ?? err.problem.title);
+      window.alert(errorMessage(err, 'Daten konnten nicht geladen werden.'));
       return;
     }
     const header = [
@@ -563,18 +613,16 @@ export function ReadingsListPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `erfassungen_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `erfassungen_${todayIso()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
 
-  if (error) {
+  if (!points && pointsError) {
     return (
       <PageContainer>
         <LargeTitle title="Erfassungen" />
-        <div className="rounded-card border-hairline border-danger/40 bg-danger/10 p-3 text-danger">
-          {error}
-        </div>
+        <LoadErrorBox message={pointsError} onRetry={reloadAll} />
       </PageContainer>
     );
   }
@@ -617,7 +665,7 @@ export function ReadingsListPage() {
         }
       />
 
-      <StaleDataHint servedAt={servedAt} />
+      <StaleDataHint servedAt={servedAt} fromCache={fromCache} />
 
       {/* Leser haben keine Erfassungs-/Detailseite: bei genau einer gefilterten
           Messstelle (Ziel der globalen Suche) die Notizen lesend einblenden. */}
@@ -701,7 +749,7 @@ export function ReadingsListPage() {
                 setKindFilter(new Set());
                 setSearch('');
               }}
-              className="text-caption font-semibold text-primary"
+              className="text-caption font-semibold text-primary-deep"
             >
               Filter zurücksetzen
             </button>
@@ -743,7 +791,9 @@ export function ReadingsListPage() {
         </div>
       ) : null}
 
-      {items.length === 0 ? (
+      {entriesError ? (
+        <LoadErrorBox message={entriesError} onRetry={reloadAll} />
+      ) : items.length === 0 ? (
         <EmptyState title="Keine Treffer." />
       ) : (
         <div className="space-y-5">
@@ -786,16 +836,26 @@ export function ReadingsListPage() {
         </div>
       )}
 
-      {entries.length < total ? (
+      {!entriesError && nextCursor ? (
         <div className="flex flex-col items-center gap-2 pt-1">
           <div className="text-caption text-tertiary">
             {entries.length} von {total} angezeigt
           </div>
           <div className="flex gap-2">
-            <Button variant="bordered" size="sm" onClick={() => void loadMore()}>
+            <Button
+              variant="bordered"
+              size="sm"
+              onClick={() => void loadMore()}
+              disabled={loadingMore}
+            >
               Weitere {PAGE_SIZE} anzeigen
             </Button>
-            <Button variant="tinted" size="sm" onClick={() => void loadAll()}>
+            <Button
+              variant="tinted"
+              size="sm"
+              onClick={() => void loadAll()}
+              disabled={loadingMore}
+            >
               Alle anzeigen ({total})
             </Button>
           </div>
@@ -838,6 +898,20 @@ export function ReadingsListPage() {
         />
       ) : null}
     </PageContainer>
+  );
+}
+
+function LoadErrorBox({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div
+      role="alert"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-card border-hairline border-danger/40 bg-danger/10 p-3 text-danger"
+    >
+      <span>{message}</span>
+      <Button variant="bordered" size="sm" onClick={onRetry}>
+        Erneut laden
+      </Button>
+    </div>
   );
 }
 
@@ -907,7 +981,7 @@ const ReadingItem = memo(function ReadingItem({
       await api.delete(`/readings/${reading.id}`);
       onChanged();
     } catch (err) {
-      if (err instanceof ApiError) window.alert(err.problem.detail ?? err.problem.title);
+      window.alert(errorMessage(err, 'Löschen fehlgeschlagen.'));
     } finally {
       setBusy(false);
     }
@@ -945,7 +1019,7 @@ const ReadingItem = memo(function ReadingItem({
                 aria-label="Fotos anzeigen"
                 title="Fotos anzeigen"
                 data-testid="reading-photo-indicator"
-                className="inline-flex items-center gap-1 rounded-full bg-fill px-2 py-0.5 text-caption text-primary hover:bg-fill-strong"
+                className="inline-flex items-center gap-1 rounded-full bg-fill px-2 py-0.5 text-caption text-primary-deep hover:bg-fill-strong"
               >
                 <ImageIcon size={12} />
                 {reading.photos.length > 1 ? `Fotos (${reading.photos.length})` : 'Foto'}
@@ -1047,7 +1121,7 @@ const DeliveryItem = memo(function DeliveryItem({
       await api.delete(`/deliveries/${delivery.id}`);
       onChanged();
     } catch (err) {
-      if (err instanceof ApiError) window.alert(err.problem.detail ?? err.problem.title);
+      window.alert(errorMessage(err, 'Löschen fehlgeschlagen.'));
     } finally {
       setBusy(false);
     }
@@ -1087,7 +1161,7 @@ const DeliveryItem = memo(function DeliveryItem({
           </div>
         </div>
         <div className="shrink-0 text-right">
-          <div className="num text-headline text-primary">+ {formatDe(delivery.amount)}</div>
+          <div className="num text-headline text-primary-deep">+ {formatDe(delivery.amount)}</div>
           <div className="text-caption text-tertiary">{info.unit}</div>
         </div>
       </div>
@@ -1140,19 +1214,29 @@ function EditForm({
 
   async function patchOnce(acknowledge: boolean) {
     const body: Record<string, unknown> = {
-      reading_at: localInputToIso(readingAt),
       note: note || null,
       acknowledge_warnings: acknowledge,
     };
+    // Nur bei Änderung senden: das Eingabefeld kennt keine Sekunden und würde
+    // z. B. ein Monatsende 23:59:59 auf 23:59:00 verschieben.
+    if (readingAt !== toInputDateTime(reading.reading_at)) {
+      body['reading_at'] = localInputToIso(readingAt);
+    }
     if (value !== reading.value.replace('.', ',')) {
       body['value'] = parseDe(value);
     }
     await api.patch(`/readings/${reading.id}`, body);
   }
 
+  // Erledigtes merken: bricht das Speichern mittendrin ab, darf der nächste
+  // Versuch weder erneut löschen (404) noch dieselben Fotos doppelt hochladen.
+  const removedPhotoIds = useRef(new Set<number>());
+
   async function applyPhotoChange(): Promise<void> {
     for (const pid of removeIds) {
+      if (removedPhotoIds.current.has(pid)) continue;
       await api.delete(`/readings/${reading.id}/photos/${pid}`);
+      removedPhotoIds.current.add(pid);
     }
     if (pendingPhotos.length > 0) {
       // Fallback fuer EXIF-Strip auf iOS: Browser-Position einmal holen.
@@ -1166,6 +1250,7 @@ function EditForm({
           fd.append('gps_lon', String(fallbackGps.lon));
         }
         await api.upload<ReadingRead>(`/readings/${reading.id}/photos`, fd, 'POST');
+        setPendingPhotos((prev) => prev.filter((p) => p !== file));
       }
     }
   }
@@ -1338,7 +1423,7 @@ function PhotoEditField({
                 aria-label={markedForRemoval ? 'Doch behalten' : 'Foto entfernen'}
                 className={cx(
                   'absolute -top-1.5 -right-1.5 inline-flex h-6 w-6 items-center justify-center rounded-full text-white shadow-sm',
-                  markedForRemoval ? 'bg-secondary' : 'bg-danger',
+                  markedForRemoval ? 'bg-secondary' : 'bg-danger-fill',
                 )}
               >
                 <X size={13} />
@@ -1407,7 +1492,7 @@ function PendingThumb({ file, onRemove }: { file: File; onRemove: () => void }) 
         type="button"
         onClick={onRemove}
         aria-label="Verwerfen"
-        className="absolute -top-1.5 -right-1.5 inline-flex h-6 w-6 items-center justify-center rounded-full bg-danger text-white shadow-sm"
+        className="absolute -top-1.5 -right-1.5 inline-flex h-6 w-6 items-center justify-center rounded-full bg-danger-fill text-white shadow-sm"
       >
         <X size={13} />
       </button>
@@ -1438,10 +1523,10 @@ function DeliveryEditForm({
     setBusy(true);
     setError(null);
     try {
-      const body: Record<string, unknown> = {
-        delivery_at: localInputToIso(deliveryAt),
-        note: note || null,
-      };
+      const body: Record<string, unknown> = { note: note || null };
+      if (deliveryAt !== toInputDateTime(delivery.delivery_at)) {
+        body['delivery_at'] = localInputToIso(deliveryAt);
+      }
       if (amount !== delivery.amount.replace('.', ',')) {
         body['amount'] = parseDe(amount);
       }

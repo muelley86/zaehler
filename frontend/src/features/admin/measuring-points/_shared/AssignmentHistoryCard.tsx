@@ -23,8 +23,8 @@ import { Pencil, Trash2 } from 'lucide-react';
 
 import { Button, Section, Sheet, SingleSelectDropdown, TextField } from '@/components/ui';
 import { MieterCreateForm } from '@/features/admin/mieters/MieterFormFields';
-import { ApiError, api } from '@/lib/api';
-import { formatDateDe } from '@/lib/format';
+import { ApiError, api, errorMessage } from '@/lib/api';
+import { formatDateDe, todayIso } from '@/lib/format';
 import type {
   MeasuringPointRead,
   MieterAssignmentRead,
@@ -109,7 +109,7 @@ function MasterPicker<TAssignment, TMaster>({
         <button
           type="button"
           onClick={onCreateRequest}
-          className="text-body-sm font-semibold text-primary hover:underline"
+          className="text-body-sm font-semibold text-primary-deep hover:underline"
         >
           + {config.createMaster.label}
         </button>
@@ -275,7 +275,7 @@ function ChangeAssignmentForm<TAssignment, TMaster>({
 }) {
   const [creating, setCreating] = useState(false);
   const [masterId, setMasterId] = useState<number | ''>('');
-  const [validFrom, setValidFrom] = useState(new Date().toISOString().slice(0, 10));
+  const [validFrom, setValidFrom] = useState(todayIso);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -411,7 +411,7 @@ export function AssignmentHistoryCard<TAssignment, TMaster>({
       );
       refresh();
     } catch (err) {
-      if (err instanceof ApiError) window.alert(err.problem.detail ?? err.problem.title);
+      window.alert(errorMessage(err, 'Löschen fehlgeschlagen.'));
     }
   }
 

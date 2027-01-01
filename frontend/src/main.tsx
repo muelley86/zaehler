@@ -22,6 +22,7 @@ import { App } from './App';
 import { AuthProvider } from './features/auth/AuthProvider';
 import { OnlineStatusProvider } from './features/offline/OnlineStatusProvider';
 import { FilterPrefsProvider } from './features/prefs/FilterPrefsProvider';
+import { purgeLegacyApiCache } from './lib/offline/apiCache';
 import './styles/index.css';
 
 const container = document.getElementById('root');
@@ -50,6 +51,7 @@ createRoot(container).render(
 // in der gebauten App importieren — im Test/SSR-Kontext gibt's das Modul
 // nicht, daher dynamic import + try/catch.
 if (import.meta.env.PROD) {
+  void purgeLegacyApiCache();
   void import('virtual:pwa-register')
     .then(({ registerSW }) => {
       registerSW({ immediate: true });

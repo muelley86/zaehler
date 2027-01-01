@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import csv
 import io
+import re
 import zipfile
 from datetime import UTC, date, datetime, time
 from decimal import Decimal, InvalidOperation
@@ -78,21 +79,36 @@ def _coerce_header_date(value: object) -> date | None:
     return None
 
 
+# "12.345" kann 12345 (Tausenderpunkt) oder 12,345 (Dezimalpunkt) bedeuten.
+_AMBIGUOUS_RE = re.compile(r"-?[1-9]\d{0,2}\.\d{3}")
+_GERMAN_GROUPED_RE = re.compile(r"-?\d{1,3}(\.\d{3})+,\d+")
+
+
 def _parse_decimal(raw: str) -> Decimal:
     """Zahl aus Zelltext. Akzeptiert deutsches (1.234,5) und internationales
-    (1234.5) Format. Wirft ``ValueError`` bei nicht-parsebarem Text."""
+    (1234.5) Format. Wirft ``ValueError`` bei nicht-parsebarem und mehrdeutigem Text."""
     s = raw.strip().replace(" ", "")
     if not s:
         raise ValueError("leer")
+    if _AMBIGUOUS_RE.fullmatch(s):
+        ohne_punkt = s.replace(".", "")
+        raise ValueError(
+            f"mehrdeutig: {raw!r} — bitte als {ohne_punkt} oder {s.replace('.', ',')}0 schreiben"
+        )
     if "," in s and "." in s:
         # Punkt = Tausender, Komma = Dezimal (deutsches Format).
+        if not _GERMAN_GROUPED_RE.fullmatch(s):
+            raise ValueError(f"keine Zahl im deutschen Format: {raw!r}")
         s = s.replace(".", "").replace(",", ".")
     elif "," in s:
         s = s.replace(",", ".")
     try:
-        return Decimal(s)
+        value = Decimal(s)
     except InvalidOperation as exc:
         raise ValueError(f"keine Zahl: {raw!r}") from exc
+    if not value.is_finite():
+        raise ValueError(f"keine Zahl: {raw!r}")
+    return value
 
 
 def _cell_raw(value: object) -> str:
@@ -110,10 +126,10 @@ def _assert_no_zip_bomb(content: bytes) -> None:
         with zipfile.ZipFile(io.BytesIO(content)) as zf:
             total = sum(info.file_size for info in zf.infolist())
     except zipfile.BadZipFile as exc:
-        raise ValueError("Die Datei ist kein gueltiges .xlsx.") from exc
+        raise ValueError("Die Datei ist kein gültiges .xlsx.") from exc
     if total > _MAX_UNCOMPRESSED_BYTES:
         raise ValueError(
-            "Die Datei ist entpackt zu gross "
+            "Die Datei ist entpackt zu groß "
             f"({total // (1024 * 1024)} MB, erlaubt sind "
             f"{_MAX_UNCOMPRESSED_BYTES // (1024 * 1024)} MB)."
         )
@@ -216,7 +232,11 @@ def build_preview(db: Session, *, filename: str, content: bytes) -> ImportPrevie
             if not raw_text.strip():
                 continue  # leere Zelle -> kein Wert, kein Fehler
             try:
-                value = _parse_decimal(raw_text)
+                # Echte Excel-Zahlen sind eindeutig, nur Text muss gedeutet werden.
+                is_number = isinstance(raw_value, int | float) and not isinstance(raw_value, bool)
+                value = Decimal(raw_text) if is_number else _parse_decimal(raw_text)
+                if value < 0:
+                    raise ValueError(f"negativer Stand: {raw_text!r}")
                 cells.append(ImportCell(reading_date=col_date, raw=raw_text, value=value))
             except ValueError as exc:
                 cells.append(ImportCell(reading_date=col_date, raw=raw_text, error=str(exc)))

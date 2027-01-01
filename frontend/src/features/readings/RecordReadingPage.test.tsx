@@ -163,6 +163,18 @@ describe('RecordReadingPage', () => {
     );
   });
 
+  it('meldet Fehler in der Speichern-Leiste, damit sie auf dem Smartphone sichtbar sind', async () => {
+    _mockListEndpoints([_mp()]);
+    renderWithRouter(<RecordReadingPage />);
+    const button = await screen.findByRole('button', { name: /Speichern/ });
+    fireEvent.click(button);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/mindestens einen Wert/i);
+    expect(screen.getByTestId('save-bar')).toContainElement(alert);
+    expect(screen.getByTestId('save-bar')).toContainElement(button);
+  });
+
   it('wählt MP aus URL-Param ?mp= vor (QR-Scan-Deeplink)', async () => {
     _mockListEndpoints([
       _mp({ id: 1, name: 'Strom' }),
@@ -187,6 +199,9 @@ describe('RecordReadingPage', () => {
     // MP 2 ist vorgewählt: Picker-Trigger zeigt Wasser, MP-1-Register "Bezug" fehlt.
     expect(await screen.findByRole('button', { name: 'Wasser' })).toBeInTheDocument();
     expect(screen.queryByText('Bezug')).not.toBeInTheDocument();
+    // Internes Kürzel ohne OBIS-Kennzahl bleibt verborgen, die Einheit behält ihre Schreibweise.
+    expect(screen.queryByText('water')).not.toBeInTheDocument();
+    expect(await screen.findByText('m³')).toHaveClass('normal-case');
   });
 
   it('zeigt Hinweis, wenn ?mp= auf eine unbekannte ID zeigt', async () => {
@@ -502,6 +517,99 @@ describe('RecordReadingPage', () => {
     await waitFor(() => expect(bodies).toHaveLength(1));
     // 2024-05 -> Monatsende 31.05. (lokal Mittag), Datum stabil unabhängig von TZ.
     expect(bodies[0]!.reading_at).toMatch(/^2024-05-31/);
+  });
+
+  it('historischer Monatswert: Vormonat vorbelegt, laufender und künftige Monate gesperrt', async () => {
+    _mockListEndpoints([_mp()]);
+    const posts = vi.fn();
+    server.use(
+      http.post('/api/v1/readings', () => {
+        posts();
+        return HttpResponse.json({ id: 1 }, { status: 201 });
+      }),
+    );
+    const now = new Date();
+    const key = (offset: number) => {
+      const d = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    };
+    const user = userEvent.setup();
+    renderWithRouter(<RecordReadingPage />);
+    await screen.findByText('Bezug');
+    await user.click(screen.getByRole('button', { name: 'Historischer Monatswert' }));
+
+    const month = screen.getByLabelText(/Abrechnungsmonat/i);
+    expect(month).toHaveValue(key(-1));
+    expect(month).toHaveAttribute('max', key(-1));
+
+    // Browser ohne Monatsauswahl (Firefox/Safari am Desktop) beachten `max` nicht.
+    fireEvent.change(month, { target: { value: key(1) } });
+    await user.type(screen.getByPlaceholderText(/leer = nicht erfassen/i), '5');
+    fireEvent.submit(month.closest('form')!);
+
+    expect(await screen.findByTestId('record-error')).toHaveTextContent(/abgeschlossenen Monat/i);
+    expect(posts).not.toHaveBeenCalled();
+  });
+
+  it('scheitert das zweite Register, bleibt nur dieses im Formular', async () => {
+    _mockListEndpoints([
+      _mp({
+        physical_meters: [
+          {
+            id: 10,
+            serial_number: 'SN-1',
+            installed_at: '2024-01-01',
+            removed_at: null,
+            registers: [
+              { id: 100, obis_code: '1.8.1', label: 'Bezug HT', unit: 'kWh', ..._baseRegister },
+              { id: 101, obis_code: '1.8.2', label: 'Bezug NT', unit: 'kWh', ..._baseRegister },
+            ],
+          },
+        ],
+      }),
+    ]);
+    const posted: number[] = [];
+    const photoTargets: string[] = [];
+    let failNt = true;
+    server.use(
+      http.post('/api/v1/readings', async ({ request }) => {
+        const { register_id } = (await request.json()) as { register_id: number };
+        posted.push(register_id);
+        if (register_id === 101 && failNt) {
+          return HttpResponse.json({ title: 'NT abgelehnt', status: 409 }, { status: 409 });
+        }
+        return HttpResponse.json({ id: register_id + 1000 }, { status: 201 });
+      }),
+      http.post('/api/v1/readings/:id/photos', ({ params }) => {
+        photoTargets.push(String(params['id']));
+        return HttpResponse.json({ id: 1 }, { status: 201 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderWithRouter(<RecordReadingPage />);
+    await screen.findByText('Bezug HT');
+    const fields = screen.getAllByPlaceholderText(/leer = nicht erfassen/i);
+    await user.type(fields[0]!, '10');
+    await user.type(fields[1]!, '20');
+    await user.upload(
+      screen.getByTestId('record-photo-gallery-input'),
+      new File(['x'], 'z.jpg', { type: 'image/jpeg' }),
+    );
+
+    await user.click(screen.getByRole('button', { name: /^Speichern$/i }));
+
+    const error = await screen.findByTestId('record-error');
+    expect(error).toHaveTextContent('NT abgelehnt');
+    expect(error).toHaveTextContent(/Bereits gespeichert: Bezug HT/);
+    expect(fields[0]).toHaveValue('');
+    expect(fields[1]).toHaveValue('20');
+    expect(photoTargets).toEqual(['1100']);
+
+    failNt = false;
+    await user.click(screen.getByRole('button', { name: /^Speichern$/i }));
+    await screen.findByTestId('record-success');
+    expect(posted).toEqual([100, 101, 101]);
+    expect(photoTargets).toEqual(['1100', '1101']);
   });
 });
 

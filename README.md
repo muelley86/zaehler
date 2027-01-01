@@ -1,7 +1,7 @@
 # Zählerstand-App
 
-Self-hosted Webapp zur Erfassung und Historisierung von Strom-, Gas-, Wasser-
-und Heizöl-Zählerständen für einen Privathaushalt. Läuft als einzelner
+Self-hosted Webapp zur Erfassung und Historisierung von Strom-, Wasser- und
+Heizungs-Zählerständen für einen Privathaushalt. Läuft als einzelner
 Python-Prozess (FastAPI + Uvicorn), Daten in SQLite, Frontend ist eine React-SPA,
 die direkt vom Backend ausgeliefert wird. Keine Cloud, keine externen
 Abhängigkeiten zur Laufzeit.
@@ -14,21 +14,24 @@ Die fachliche Spezifikation steht in [`CLAUDE.md`](./CLAUDE.md).
 
 ## Funktionsumfang (Stand: aktuell)
 
-- Mehrere Messstellen-Typen: **Strom** (mit HT/NT und bidirektional), **Gas**,
-  **Wasser**, **Ölheizung** (Tankstand + Betriebsstunden + Lieferungen).
+- Mehrere Messstellen-Typen: **Strom** (mit HT/NT und bidirektional),
+  **Wasser** und **Heizung** (Öl, Gas, Hackschnitzel, Holz, Fernwärme — mit
+  frei wählbaren Registern, z. B. Tankstand, Betriebsstunden, Lieferungen).
 - Mehrere **Erfassungen pro Tag** mit voller Plausibilitätsprüfung für
   kumulative Zähler (Wert darf nicht zurückgehen, auch bei Rückdatierung).
 - **Heizöl-Tank**: Bestand, Lieferungen erfassen, Bestandskorrektur,
   Tankvolumen + Prozent-Anzeige.
-- **Standorte** zentral verwalten, **Benutzerverwaltung** (admin / recorder)
-  mit erzwungenem Passwortwechsel beim ersten Login.
+- **Standorte** zentral verwalten, **Benutzerverwaltung** mit den Rollen
+  Admin, Erfasser und Leser (nur lesend, z. B. für die Buchhaltung) und
+  erzwungenem Passwortwechsel beim ersten Login.
 - **Zwei-Faktor-Authentisierung (TOTP)** pro Benutzer in den Einstellungen
   aktivierbar — kompatibel mit Google Authenticator / Authy / 1Password /
   Bitwarden, plus 10 single-use Backup-Codes.
 - **Audit-Log** über alle Änderungen, inkl. 2FA-Events.
 - **Dashboard** in einem Request: Verbrauchs-Kacheln je Zählerart mit
   Veränderung gegenüber dem gleich langen Vorzeitraum, Hinweise (Messstellen,
-  die nie oder seit über 45 Tagen nicht abgelesen wurden, Verbrauch mehr als
+  die nie oder länger als ihr Ableseintervall nicht abgelesen wurden — je
+  Messstelle einstellbar, Standard 35 Tage —, Verbrauch mehr als
   ±30 % vom Vorzeitraum abweichend — mit Direktlink zum Erfassen),
   Top-Verbraucher je Zählerart und Filter nach Hauptstandort, Eigentümer,
   Zählerstandort, Zählerart, Messstelle und verrechneter Messstelle. Auf dem
@@ -142,9 +145,10 @@ gehabt, und Netzabbrüche in geöffneter App werden ebenfalls abgefangen.
 
 ## Backup & Wiederherstellen
 
-Gesichert wird die SQLite-Datenbank `/opt/zaehler/data/meters.db` —
-sie enthält Messstellen, Erfassungen, Lieferungen, Benutzer, Sessions,
-2FA-Secrets und Audit-Log. Die Konfigurationsdatei `meters.env` mit
+Gesichert werden die SQLite-Datenbank `/opt/zaehler/data/meters.db`
+(Messstellen, Erfassungen, Lieferungen, Benutzer, Sessions, 2FA-Secrets,
+Audit-Log) und die Fotos unter `/opt/zaehler/repo/data/media/photos/` als
+eigenes Archiv `photos-….tar.gz`. Die Konfigurationsdatei `meters.env` mit
 dem Server-Secret-Key musst du **separat einmalig** sichern (z. B. nach
 dem `install`-Wizard).
 
@@ -159,8 +163,8 @@ dem `install`-Wizard).
 Snapshots laufen über SQLites Online-`.backup`-Befehl — kein
 Service-Stopp, kein Lock. Anschließend `gzip`. Ablage in
 `/opt/zaehler/backups/` mit `0700`-Permissions; Retention: die jüngsten
-30, ältere werden automatisch gelöscht (`KEEP=30`-ENV im
-`backup.sh` änderbar).
+30 Datenbank-Snapshots und 7 Foto-Archive, ältere werden automatisch
+gelöscht (`KEEP` bzw. `KEEP_PHOTOS`, siehe `backup.sh`).
 
 **Wiederherstellen:**
 
@@ -169,9 +173,9 @@ sudo bash /opt/zaehler/repo/deploy/lxc/zaehler.sh restore \
   /opt/zaehler/backups/meters-YYYYMMDD-HHMMSS.db.gz
 ```
 
-Das Skript stoppt den Service, schiebt die aktuelle DB als
-`meters.db.broken-<datum>` beiseite (geht nicht verloren), entpackt
-das Backup, startet den Service. Hängt der nach 2 Sekunden noch nicht
+Das Skript prüft zuerst das Archiv, stoppt dann den Service, schiebt die
+aktuelle DB als `meters.db.broken-<datum>` beiseite (geht nicht verloren),
+spielt das Backup ein, zieht das Schema nach und startet den Service. Hängt der nach 2 Sekunden noch nicht
 oder crasht, blockt das Skript — die alte DB liegt unangetastet daneben
 und kann zurückgeschoben werden.
 
@@ -179,8 +183,10 @@ und kann zurückgeschoben werden.
 Storage-Defekt). Auf dem Proxmox-Host:
 
 ```sh
-pct pull <id> /opt/zaehler/backups/<datei>.db.gz \
-  /var/backups/zaehler/<datei>.db.gz
+pct pull <id> /opt/zaehler/backups/meters-<datum>.db.gz \
+  /var/backups/zaehler/meters-<datum>.db.gz
+pct pull <id> /opt/zaehler/backups/photos-<datum>.tar.gz \
+  /var/backups/zaehler/photos-<datum>.tar.gz
 ```
 
 Cron-Beispiel und vollständige Anleitung: `docs/anleitung.md` Teil 4
@@ -211,7 +217,7 @@ Alle Einstellungen via Umgebungsvariablen (Präfix `METERS_`). Im LXC-Setup
 liegen sie in `/opt/zaehler/data/meters.env`. Statt die Datei von Hand zu
 editieren, am besten geführt anpassen:
 
-- `sudo zaehler configure` — **alle** unten gelisteten Werte einzeln, je mit
+- `sudo zaehler configure` — die meisten der unten gelisteten Werte einzeln, je mit
   kurzer Erklärung (Session, Login-Limits, bcrypt, 2FA-Pflicht, Foto-Limit, …);
   startet den Dienst danach neu.
 - `sudo zaehler configure-network` — die **Netzwerk-/Proxy-Topologie** als
@@ -228,12 +234,21 @@ editieren, am besten geführt anpassen:
 | `METERS_MEDIA_DIR`              | `…/data/media/photos`        | Ablage der Reading-Fotos                                                                            |
 | `METERS_PHOTO_MAX_UPLOAD_BYTES` | `20971520` (20 MB)           | Max. Roh-Upload pro Foto (zusätzlich fest max. 64 Megapixel, geprüft vor dem Decode)               |
 | `METERS_REQUEST_MAX_BODY_BYTES` | `26214400` (25 MB)           | Max. Request-Body mit Login (mind. Foto-Limit + 1 MB; Restore hat eigenes Limit). Ohne Login: 64 KB |
+| `METERS_BACKUP_MAX_UPLOAD_BYTES` | `1073741824` (1 GB)         | Max. Größe eines Voll-Backups beim Wiederherstellen über die App; der Reverse-Proxy braucht ein passendes Limit |
+| `METERS_TIMEZONE`               | `Europe/Berlin`              | Zeitzone für reine Datumsangaben und Exporte (gespeichert wird UTC)                                  |
+
+**Abrechnung**
+
+| Variable                                       | Default | Bedeutung                                                                                          |
+| ---------------------------------------------- | ------- | -------------------------------------------------------------------------------------------------- |
+| `METERS_BILLING_MAX_READING_GAP_DAYS`          | `3`     | Warnung, wenn der Monatsendstand weiter als so viele Tage von der nächsten Ablesung entfernt ist   |
+| `METERS_BILLING_CONSUMPTION_DEVIATION_PERCENT` | `50`    | Hinweis, wenn der Verbrauch einer Zeile um mehr als so viel Prozent vom Vormonat abweicht          |
 
 **Authentifizierung / Session**
 
 | Variable                        | Default | Bedeutung                                                                                           |
 | ------------------------------- | ------- | --------------------------------------------------------------------------------------------------- |
-| `METERS_SESSION_LIFETIME_DAYS`  | `30`    | Cookie-Lebensdauer (Sliding)                                                                        |
+| `METERS_SESSION_LIFETIME_DAYS`  | `30`    | Cookie-Lebensdauer ab Anmeldung                                                                     |
 | `METERS_BCRYPT_ROUNDS`          | `12`    | Bcrypt-Cost-Faktor                                                                                  |
 | `METERS_LOGIN_MAX_ATTEMPTS`     | `5`     | Login-Fehlversuche pro IP im Zeitfenster                                                            |
 | `METERS_LOGIN_WINDOW_SECONDS`   | `60`    | Zeitfenster für die Fehlversuch-Zählung                                                             |

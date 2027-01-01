@@ -325,7 +325,7 @@ function SortablePosition({
           {parentLabel !== null ? ` · Unterzähler von ${parentLabel}` : ''}
           {p.invoice_line ? ` · ${p.invoice_line}` : ''}
         </div>
-        <div className="text-caption text-quaternary">
+        <div className="text-caption text-tertiary">
           ab {formatDateDe(p.valid_from)}
           {p.valid_to ? ` bis ${formatDateDe(p.valid_to)}` : ''}
         </div>

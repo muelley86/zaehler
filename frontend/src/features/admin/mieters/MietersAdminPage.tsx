@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { KeyRound } from 'lucide-react';
 
 import { Button, EmptyState, LargeTitle, Section, Sheet } from '@/components/ui';
-import { ApiError, api } from '@/lib/api';
+import { ApiError, api, errorMessage } from '@/lib/api';
 import type { MeasuringPointRead, MieterRead } from '@/lib/types';
 
 import { MasterDataList } from '../_shared/MasterDataList';
@@ -23,7 +23,7 @@ export function MietersAdminPage() {
       .get<MieterRead[]>('/mieters')
       .then(setMieters)
       .catch((err: unknown) => {
-        if (err instanceof ApiError) setError(err.problem.detail ?? err.problem.title);
+        setError(errorMessage(err, 'Daten konnten nicht geladen werden.'));
       });
     api
       .get<MeasuringPointRead[]>('/measuring-points')

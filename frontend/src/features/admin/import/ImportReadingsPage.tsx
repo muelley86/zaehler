@@ -11,6 +11,7 @@ import type { ChangeEvent } from 'react';
 
 import { Button, Card, LargeTitle, Select, cx } from '@/components/ui';
 import { ApiError, api } from '@/lib/api';
+import { formatDateTickDe, formatDe } from '@/lib/format';
 import type {
   ImportCommitResponse,
   ImportPreviewResponse,
@@ -195,7 +196,7 @@ export function ImportReadingsPage() {
             onChange={(e) => void handleFile(e)}
             disabled={busy}
             aria-label="Datei wählen"
-            className="block w-full text-body text-label file:mr-3 file:rounded-pill file:border-0 file:bg-primary file:px-4 file:py-2 file:text-white"
+            className="block w-full text-body text-label file:mr-3 file:rounded-pill file:border-0 file:bg-primary-fill file:px-4 file:py-2 file:text-white"
           />
           {busy ? <div className="text-caption text-tertiary">Lese Datei…</div> : null}
         </Card>
@@ -261,6 +262,13 @@ export function ImportReadingsPage() {
                     ) : null}
                   </div>
                 </div>
+                <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-caption text-secondary tabular-nums">
+                  {row.cells.map((c, i) => (
+                    <li key={i} className={cx(c.error != null && 'text-danger')}>
+                      {`${formatDateTickDe(c.reading_date)}: ${c.value != null ? formatDe(c.value, { maximumFractionDigits: 10 }) : (c.error ?? c.raw)}`}
+                    </li>
+                  ))}
+                </ul>
               </Card>
             );
           })}

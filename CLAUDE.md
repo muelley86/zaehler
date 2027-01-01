@@ -7,8 +7,8 @@ und werden bei Bedarf gelesen, nicht in jede Session geladen.
 
 ## Zweck
 
-Self-hosted Webapp zur Erfassung und Historisierung von Strom-, Gas- und
-Wasserzählerständen für einen Privathaushalt. Läuft in einem LXC-Container
+Self-hosted Webapp zur Erfassung und Historisierung von Strom-, Wasser- und
+Heizungszählerständen für einen Privathaushalt. Läuft in einem LXC-Container
 auf eigener Hardware. Keine Cloud, keine externen Abhängigkeiten zur Laufzeit.
 
 ## Tech-Stack
@@ -18,7 +18,7 @@ auf eigener Hardware. Keine Cloud, keine externen Abhängigkeiten zur Laufzeit.
 - Frontend: React 19 + Vite 8 + TypeScript, Tailwind CSS 4 (Theme als `@theme` in
   `frontend/src/styles/index.css` — es gibt keine `tailwind.config` mehr)
 - Charts: Recharts
-- Auth: bcrypt (Passwort-Hash), Session-Cookie (httpOnly, SameSite=Strict, Secure)
+- Auth: bcrypt (Passwort-Hash), Session-Cookie (httpOnly, SameSite=Strict; Secure nur mit `METERS_COOKIE_SECURE=true`)
 - Tests: pytest + httpx (Backend), Vitest + React Testing Library (Frontend)
 - Linting/Format: ruff, mypy --strict, eslint, prettier
 - Package-Manager: uv (Python), pnpm (JS)
@@ -100,7 +100,7 @@ anlegen, anmelden, Admin ▸ System ▸ Wiederherstellung. Danach gelten die IST
 | Architektur, vollständiges Code-Layout (Backend + Frontend) | `docs/architecture.md` |
 | Datenmodell, OBIS-Register, Verbrauchsberechnung, Zählerwechsel | `docs/data-model.md` |
 | Rollen, Login, Sessions, Audit, Per-Recorder-Zugriff, Concurrency | `docs/auth.md` |
-| UI-Anforderungen, Dashboard, Auswertungen, QR-Workflow | `docs/ui.md` |
+| UI-Anforderungen, **Designregeln** (vor jeder UI-Änderung lesen), Dashboard, Auswertungen, QR-Workflow | `docs/ui.md` |
 | Offline-Modus, Backup/Restore, 2FA, Import, Verrechnete Messstellen | `docs/features.md` |
 | Endpoint-Übersicht | `docs/api.md` |
 | Deployment (LXC) | `docs/deployment.md` |

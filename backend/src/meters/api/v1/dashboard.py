@@ -48,7 +48,6 @@ from meters.services.dashboard import (
     previous_range,
     totals_for_measuring_point,
     totals_for_virtual_mp,
-    use_monthly_totals,
 )
 from meters.services.owner_assignment import current_assignments_bulk
 from meters.services.state import RegisterState, state_for_measuring_points
@@ -93,6 +92,7 @@ def _to_total(t: PeriodTotal) -> DashboardTotal:
         direction=t.direction,
         current=t.current,
         previous=t.previous,
+        previous_shortened=t.previous_shortened,
     )
 
 
@@ -143,16 +143,23 @@ def _load_measuring_points(db: DbSession, user: User) -> list[MeasuringPoint]:
 
 
 def _primed_cache(
-    db: DbSession, ids: list[int], *, granularity: Granularity | None, rng: DateRange | None
+    db: DbSession,
+    ids: list[int],
+    *,
+    granularity: Granularity | None,
+    from_at: date | None,
+    to_at: date | None,
 ) -> SourceCache:
     """Vorgewaermter Quellen-Cache — Bulk statt einer Query je Messstelle."""
     cache = SourceCache()
-    source = source_for(granularity)
-    prime_source_cache(db, ids, source=source, cache=cache)
-    if source == "monthly" and not use_monthly_totals(granularity, rng):
-        # Seltener Fall (Monat/Jahr mit nicht monatsalignedem Bereich): die
-        # Totals brauchen die Roh-Intervalle, die Reihe bleibt monatlich.
-        prime_source_cache(db, ids, source="raw", cache=cache)
+    closed = from_at is not None and to_at is not None
+    # Reihe und Totals lesen nicht immer dieselbe Quelle: Totals mit Zeitraum
+    # rechnen aus den Roh-Intervallen, ohne geschlossenen Zeitraum ueber alles.
+    for source in {
+        source_for(granularity, from_at, to_at),
+        "raw" if closed else source_for(granularity),
+    }:
+        prime_source_cache(db, ids, source=source, cache=cache)
     return cache
 
 
@@ -172,7 +179,9 @@ def _build_items(
     states_by_mp = state_for_measuring_points(db, ids)
     items: list[DashboardMeasuringPoint] = []
     for mp in mps:
-        points = points_for_measuring_point(db, mp.id, granularity=granularity, cache=cache)
+        points = points_for_measuring_point(
+            db, mp.id, granularity=granularity, from_date=from_at, to_date=to_at, cache=cache
+        )
         # Die Reihe filtert direkt ueber ``from_at``/``to_at`` (nicht ``rng``):
         # ein einseitig offener Bereich schneidet sie weiterhin zu, hat aber
         # keine Vorperiode — ``rng`` ist dann None.
@@ -185,7 +194,6 @@ def _build_items(
             granularity=granularity,
             rng=rng,
             prev=prev,
-            series_points=points,
             cache=cache,
         )
         states = states_by_mp.get(mp.id, [])
@@ -255,7 +263,9 @@ def dashboard(
     items: list[DashboardMeasuringPoint] = []
     virtual_items: list[DashboardVirtualMeasuringPoint] = []
     if mps:
-        cache = _primed_cache(db, [mp.id for mp in mps], granularity=granularity, rng=rng)
+        cache = _primed_cache(
+            db, [mp.id for mp in mps], granularity=granularity, from_at=from_at, to_at=to_at
+        )
         items = _build_items(
             db,
             mps,

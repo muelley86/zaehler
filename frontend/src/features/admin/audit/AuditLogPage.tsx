@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import { EmptyState, LargeTitle, Section } from '@/components/ui';
-import { ApiError, api } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 import { formatDateDe } from '@/lib/format';
 import type { AuditLogRead } from '@/lib/types';
 import { cx } from '@/components/ui/cx';
+
+import { auditActionLabel, auditEntityLabel } from './auditLabels';
 
 const timeFmt = new Intl.DateTimeFormat('de-DE', {
   hour: '2-digit',
@@ -51,7 +53,7 @@ export function AuditLogPage() {
       .get<AuditLogRead[]>('/audit-log')
       .then(setRows)
       .catch((err: unknown) => {
-        if (err instanceof ApiError) setError(err.problem.detail ?? err.problem.title);
+        setError(errorMessage(err, 'Daten konnten nicht geladen werden.'));
       });
   }, []);
 
@@ -101,23 +103,23 @@ export function AuditLogPage() {
                     <div className="flex items-baseline justify-between gap-2">
                       <span
                         className={cx(
-                          'rounded-full px-2 py-0.5 text-caption font-semibold tracking-tight uppercase',
+                          'rounded-full px-2 py-0.5 text-caption font-semibold tracking-tight',
                           actionTone(r.action),
                         )}
                       >
-                        {r.action}
+                        {auditActionLabel(r.action)}
                       </span>
                       <div className="num text-caption text-tertiary">
                         {formatLocalTime(r.created_at)}
                       </div>
                     </div>
                     <div className="mt-1.5 text-body text-label">
-                      {r.entity_type}
+                      <span>{auditEntityLabel(r.entity_type)}</span>
                       {r.entity_id !== null ? (
                         <span className="num text-tertiary"> · #{r.entity_id}</span>
                       ) : null}
                       {r.user_id !== null ? (
-                        <span className="num text-tertiary"> · user #{r.user_id}</span>
+                        <span className="num text-tertiary"> · Benutzer #{r.user_id}</span>
                       ) : null}
                     </div>
                     {r.diff ? (

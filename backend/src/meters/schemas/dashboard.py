@@ -36,7 +36,9 @@ class DashboardTotal(APIModel):
 
     ``obis_code`` ist ``"virtual"`` bei verrechneten Messstellen (kein
     Quell-Register). ``current``/``previous`` sind ``None``, wenn kein Intervall
-    die jeweilige Periode abdeckt — bewusst unterschieden von ``"0"``.
+    die jeweilige Periode abdeckt — bewusst unterschieden von ``"0"``. Bei
+    ``previous_shortened`` umfasst ``previous`` nur den Abschnitt, der dem schon
+    abgelesenen Teil des Zeitraums entspricht.
     """
 
     obis_code: str
@@ -44,6 +46,7 @@ class DashboardTotal(APIModel):
     direction: Literal["bezug", "einspeisung"]
     current: DecimalStr | None
     previous: DecimalStr | None
+    previous_shortened: bool = False
 
 
 class DashboardMeasuringPoint(APIModel):

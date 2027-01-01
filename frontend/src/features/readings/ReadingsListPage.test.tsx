@@ -8,7 +8,7 @@
  * 3. Vor dem Löschen wird window.confirm gefragt; bei Ablehnung kein Request.
  *
  * Die Liste lädt serverseitig paginiert/gefiltert über GET /entries (Readings +
- * Lieferungen gemischt). Der Mock unten ist query-aware (limit/offset/meter_type).
+ * Lieferungen gemischt). Der Mock unten ist query-aware (limit/cursor/meter_type).
  *
  * Hinweis zur AbortSignal-Umgehung: Die Liste lädt mit einem AbortSignal (Cancel
  * bei Filterwechsel). Unter jsdom akzeptiert Nodes undici-`fetch` (von MSW
@@ -18,7 +18,7 @@
 
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { renderWithRouter } from '@/tests/render';
@@ -109,13 +109,14 @@ function _mockEndpoints(initial: ReturnType<typeof _reading>[]) {
       const url = new URL(request.url);
       const types = url.searchParams.getAll('meter_type');
       const limit = Number(url.searchParams.get('limit') ?? '50');
-      const offset = Number(url.searchParams.get('offset') ?? '0');
+      const start = Number(url.searchParams.get('cursor') ?? '0');
       // Alle Test-Readings hängen an _MP (electricity).
       const matched = types.length > 0 && !types.includes('electricity') ? [] : current;
       const items = matched
-        .slice(offset, offset + limit)
+        .slice(start, start + limit)
         .map((r) => ({ kind: 'reading', reading: r, delivery: null, previous_value: null }));
-      return HttpResponse.json({ items, total: matched.length });
+      const next_cursor = start + limit < matched.length ? String(start + limit) : null;
+      return HttpResponse.json({ items, total: matched.length, next_cursor });
     }),
     http.post('/api/v1/readings/bulk-delete', async ({ request }) => {
       const body = (await request.json()) as { ids: number[] };
@@ -229,6 +230,209 @@ describe('ReadingsListPage — Mehrfach-Löschen', () => {
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: 'Weitere 50 anzeigen' })).toBeNull(),
     );
+  });
+});
+
+describe('ReadingsListPage — Fehler beim Laden und Löschen', () => {
+  let alertSpy: MockInstance<typeof window.alert>;
+
+  beforeEach(() => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('Netzfehler beim Laden: Meldung statt „Keine Treffer.", danach erneut ladbar', async () => {
+    _mockEndpoints([_reading(501, '120', '2025-05-01T12:00:00')]);
+    server.use(http.get('/api/v1/entries', () => HttpResponse.error(), { once: true }));
+    const user = userEvent.setup();
+    renderWithRouter(<ReadingsListPage />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/nicht erreichbar/);
+    expect(screen.queryByText('Keine Treffer.')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Erneut laden' }));
+    expect(await screen.findByText('Strom Hauptzähler')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('Fehler beim Nachladen lässt die geladenen Einträge stehen', async () => {
+    _mockEndpoints(
+      Array.from({ length: 60 }, (_, i) =>
+        _reading(1000 + i, '1', `2025-01-${String((i % 28) + 1).padStart(2, '0')}T12:00:00`),
+      ),
+    );
+    const user = userEvent.setup();
+    renderWithRouter(<ReadingsListPage />);
+    const more = await screen.findByRole('button', { name: 'Weitere 50 anzeigen' });
+    server.use(http.get('/api/v1/entries', () => HttpResponse.error()));
+
+    await user.click(more);
+
+    await waitFor(() =>
+      expect(alertSpy).toHaveBeenCalledWith(expect.stringContaining('nicht erreichbar')),
+    );
+    expect(screen.getByText(/50 von 60 angezeigt/)).toBeInTheDocument();
+  });
+
+  it('Netzfehler beim Löschen wird gemeldet', async () => {
+    _mockEndpoints([_reading(501, '120', '2025-05-01T12:00:00')]);
+    server.use(http.delete('/api/v1/readings/:id', () => HttpResponse.error()));
+    const user = userEvent.setup();
+    renderWithRouter(<ReadingsListPage />);
+
+    await user.click(await screen.findByRole('button', { name: 'Löschen' }));
+
+    await waitFor(() =>
+      expect(alertSpy).toHaveBeenCalledWith(expect.stringContaining('nicht erreichbar')),
+    );
+  });
+});
+
+describe('ReadingsListPage — Nachladen, Filter und Bearbeiten', () => {
+  let queries: URLSearchParams[];
+
+  function _many(count: number) {
+    return Array.from({ length: count }, (_, i) =>
+      _reading(1000 + i, '1', `2025-01-${String((i % 28) + 1).padStart(2, '0')}T12:00:00`),
+    );
+  }
+
+  /** Wie `_mockEndpoints`, hält zusätzlich die Abfragen fest und begrenzt wie der Server. */
+  function _recordEntries(readings: ReturnType<typeof _reading>[]) {
+    _mockEndpoints(readings);
+    queries = [];
+    server.use(
+      http.get('/api/v1/entries', ({ request }) => {
+        const q = new URL(request.url).searchParams;
+        queries.push(q);
+        const limit = Number(q.get('limit'));
+        if (limit > 5000)
+          return HttpResponse.json({ title: 'limit', status: 422 }, { status: 422 });
+        const start = Number(q.get('cursor') ?? '0');
+        const items = readings
+          .slice(start, start + limit)
+          .map((r) => ({ kind: 'reading', reading: r, delivery: null, previous_value: null }));
+        const next_cursor = start + limit < readings.length ? String(start + limit) : null;
+        return HttpResponse.json({ items, total: readings.length, next_cursor });
+      }),
+    );
+  }
+
+  beforeEach(() => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    vi.spyOn(window, 'alert').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    window.sessionStorage.clear();
+  });
+
+  it('Doppelklick auf „Weitere" lädt die nächste Seite nur einmal', async () => {
+    _recordEntries(_many(160));
+    renderWithRouter(<ReadingsListPage />);
+    const more = await screen.findByRole('button', { name: 'Weitere 50 anzeigen' });
+
+    fireEvent.click(more);
+    fireEvent.click(more);
+
+    expect(await screen.findByText(/100 von 160 angezeigt/)).toBeInTheDocument();
+    expect(queries.map((q) => q.get('cursor'))).toEqual([null, '50']);
+  });
+
+  it('CSV-Export holt mehr als 5000 Einträge in mehreren Abfragen', async () => {
+    _recordEntries(_many(5001));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    renderWithRouter(<ReadingsListPage />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'CSV (5001)' }));
+
+    await waitFor(() => expect(click).toHaveBeenCalled());
+    expect(queries.slice(1).map((q) => [q.get('cursor'), q.get('limit')])).toEqual([
+      [null, '5000'],
+      ['5000', '5000'],
+    ]);
+  });
+
+  it('fragt den Zeitraum in Ortszeit ab (UTC mit Z)', async () => {
+    _recordEntries([]);
+    window.sessionStorage.setItem(
+      'app.dateRange',
+      JSON.stringify({ from: '2026-06-15', to: '2026-06-15' }),
+    );
+    renderWithRouter(<ReadingsListPage />);
+    await waitFor(() => expect(queries.length).toBeGreaterThan(0));
+
+    const q = queries.at(-1)!;
+    const from = q.get('from_at')!;
+    const to = q.get('to_at')!;
+    expect(from).toMatch(/Z$/);
+    expect(to).toMatch(/Z$/);
+    expect(new Date(from).getHours()).toBe(0);
+    expect(new Date(to).getHours()).toBe(23);
+  });
+
+  it('Filterwechsel hebt die Auswahl auf', async () => {
+    _recordEntries([_reading(501, '120', '2025-05-01T12:00:00')]);
+    const user = userEvent.setup();
+    renderWithRouter(<ReadingsListPage />);
+    await screen.findByText('Strom Hauptzähler');
+    await user.click(screen.getByRole('button', { name: 'Auswählen' }));
+    await user.click(screen.getByRole('button', { name: 'Alle auswählen' }));
+    expect(screen.getByText('1 ausgewählt')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Zählerart' }));
+    await user.click(await screen.findByRole('checkbox', { name: 'Wasser' }));
+
+    expect(await screen.findByText('0 ausgewählt')).toBeInTheDocument();
+  });
+
+  it('Bearbeiten der Notiz lässt den Ablesezeitpunkt samt Sekunden unberührt', async () => {
+    _recordEntries([_reading(501, '120', '2025-05-31T21:59:59Z')]);
+    let body: Record<string, unknown> | null = null;
+    server.use(
+      http.patch('/api/v1/readings/501', async ({ request }) => {
+        body = (await request.json()) as Record<string, unknown>;
+        return HttpResponse.json({});
+      }),
+    );
+    const user = userEvent.setup();
+    renderWithRouter(<ReadingsListPage />);
+    await user.click(await screen.findByRole('button', { name: 'Bearbeiten' }));
+    await user.type(await screen.findByLabelText('Notiz'), 'x');
+    await user.click(screen.getByRole('button', { name: 'Speichern' }));
+
+    await waitFor(() => expect(body).not.toBeNull());
+    expect(body).toEqual({ note: 'x', acknowledge_warnings: false });
+  });
+
+  it('zweiter Speicherversuch lädt bereits übertragene Fotos nicht noch einmal hoch', async () => {
+    _recordEntries([_reading(501, '120', '2025-05-31T12:00:00Z')]);
+    let uploads = 0;
+    server.use(
+      http.patch('/api/v1/readings/501', () => HttpResponse.json({})),
+      http.post('/api/v1/readings/501/photos', () => {
+        uploads += 1;
+        return uploads === 2
+          ? HttpResponse.json({ title: 'zu groß', status: 413 }, { status: 413 })
+          : HttpResponse.json({ id: uploads }, { status: 201 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderWithRouter(<ReadingsListPage />);
+    await user.click(await screen.findByRole('button', { name: 'Bearbeiten' }));
+    await user.upload(await screen.findByTestId('edit-photo-gallery-input'), [
+      new File(['a'], 'a.jpg', { type: 'image/jpeg' }),
+      new File(['b'], 'b.jpg', { type: 'image/jpeg' }),
+    ]);
+    await user.click(screen.getByRole('button', { name: 'Speichern' }));
+    expect(await screen.findByText('zu groß')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Speichern' }));
+
+    await waitFor(() => expect(uploads).toBe(3));
   });
 });
 

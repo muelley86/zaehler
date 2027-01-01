@@ -503,6 +503,12 @@ export interface UnassignedMeterRead {
   serial_numbers: string;
 }
 
+/** Auswahl des Empfängers einer Restposition (nur Kennung und Name). */
+export interface BillingRecipientOption {
+  id: number;
+  name: string;
+}
+
 export type BillingRunStatus = 'entwurf' | 'festgeschrieben' | 'ersetzt';
 
 export interface BillingRunFinding {
@@ -866,6 +872,8 @@ export interface EntryRead {
 export interface EntriesPage {
   items: EntryRead[];
   total: number;
+  /** Fortsetzungspunkt für die nächste Seite; `null` = Ende erreicht. */
+  next_cursor: string | null;
 }
 
 export interface ConsumptionPoint {
@@ -891,6 +899,8 @@ export interface DashboardTotal {
   direction: FlowDirection;
   current: string | null; // Decimal-String; null = kein Intervall deckt den Zeitraum
   previous: string | null;
+  /** `previous` umfasst nur so viele Tage, wie aktuell abgelesen sind. Fehlt in älteren Cache-Antworten. */
+  previous_shortened?: boolean;
 }
 
 // Gebündelter Dashboard-Endpoint: Stammdaten + Verbrauch + Summen je Messstelle

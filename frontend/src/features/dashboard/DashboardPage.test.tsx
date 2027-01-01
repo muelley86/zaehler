@@ -325,6 +325,33 @@ describe('DashboardPage — KPI, Hinweise, Top-Verbraucher', () => {
     expect(screen.getByText('Vergleich mit 01.06.2026 – 31.07.2026')).toBeInTheDocument();
   });
 
+  it('sagt dazu, wenn die Vorperiode auf die abgelesenen Tage gekürzt ist', async () => {
+    mockEndpoints([
+      dashboardItem({
+        id: 2,
+        name: 'Strom Haus',
+        type: 'electricity',
+        totals: [
+          {
+            obis_code: '1.8.0',
+            unit: 'kWh',
+            direction: 'bezug',
+            current: '120',
+            previous: '100',
+            previous_shortened: true,
+          },
+        ],
+      }),
+    ]);
+    renderWithRouter(<DashboardPage />);
+
+    expect(
+      await screen.findByText(
+        'Vergleich mit 01.06.2026 – 31.07.2026, davon nur so viele Tage, wie aktuell abgelesen sind',
+      ),
+    ).toBeInTheDocument();
+  });
+
   it('weist auf eine lange nicht abgelesene Messstelle hin', async () => {
     const sixtyDaysAgo = new Date(Date.now() - 60 * 86_400_000).toISOString();
     mockEndpoints([

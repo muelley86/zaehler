@@ -51,7 +51,7 @@ export function Row(props: RowProps) {
       )}
     >
       {icon ? (
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center text-primary">
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center text-primary-deep">
           {icon}
         </span>
       ) : null}

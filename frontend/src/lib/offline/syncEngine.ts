@@ -15,6 +15,9 @@
  * - 409 mit wertgleichem Bestand wird als Erfolg gewertet (eigener POST kam
  *   durch, Response ging im Funkloch verloren) — Fotos laden auf die
  *   existierende Server-ID nach.
+ * - Vorübergehende Serverfehler (5xx, 429) brechen den Lauf ab wie ein
+ *   Netzfehler; erst nach MAX_SERVER_ERRORS in Folge wird das Item zum
+ *   Fehler, damit es die übrigen nicht dauerhaft aufhält.
  * - Foto-Uploads sind einzeln crash-sicher (uploadedPhotoIds wird nach
  *   jedem Foto persistiert → kein Doppel-Upload).
  * - Doppel-Sync-Schutz: Web Locks (Multi-Tab) + Modul-Flag (StrictMode).
@@ -57,10 +60,27 @@ export function subscribeSyncState(listener: SyncPhaseListener): () => void {
   };
 }
 
+/** So viele Serverfehler in Folge gelten bei einem Item als vorübergehend. */
+export const MAX_SERVER_ERRORS = 5;
+
+function isServerError(err: ApiError): boolean {
+  return err.status >= 500 || err.status === 429;
+}
+
 interface StepOutcome {
   stop?: 'offline' | 'auth';
   synced: boolean;
   conflict: boolean;
+}
+
+/**
+ * Zählt einen Serverfehler am Item. `true` heißt: noch als vorübergehend
+ * werten (Lauf abbrechen, später erneut); `false`: Nutzer muss entscheiden.
+ */
+async function noteServerError(item: OutboxReading, err: ApiError): Promise<boolean> {
+  const serverErrors = (item.serverErrors ?? 0) + 1;
+  await updateItem(item.id, { serverErrors, lastError: err.message });
+  return serverErrors < MAX_SERVER_ERRORS;
 }
 
 /** Ein pending-Item POSTen; Ergebnis bestimmt Status/Abbruch. */
@@ -100,6 +120,9 @@ async function postReading(item: OutboxReading): Promise<StepOutcome & { serverI
         await updateItem(item.id, { status: 'conflict_duplicate', problem: err.problem });
         return { synced: false, conflict: true };
       }
+      if (isServerError(err) && (await noteServerError(item, err))) {
+        return { stop: 'offline', synced: false, conflict: false };
+      }
       await updateItem(item.id, {
         status: 'error',
         problem: err.problem,
@@ -115,6 +138,7 @@ async function postReading(item: OutboxReading): Promise<StepOutcome & { serverI
 async function uploadPhotos(item: OutboxReading, serverId: number): Promise<StepOutcome> {
   const photos = await getGroupPhotos(item.groupId);
   const uploaded = new Set(item.uploadedPhotoIds);
+  let current = item;
   for (const photo of photos) {
     if (uploaded.has(photo.id)) continue;
     const fd = new FormData();
@@ -133,6 +157,9 @@ async function uploadPhotos(item: OutboxReading, serverId: number): Promise<Step
         if (err.status === 401) {
           return { stop: 'auth', synced: false, conflict: false };
         }
+        if (isServerError(err) && (await noteServerError(current, err))) {
+          return { stop: 'offline', synced: false, conflict: false };
+        }
         // 413/415/409 etc. — Blob bleibt erhalten, Nutzer entscheidet.
         await updateItem(item.id, { status: 'photo_error', lastError: err.message });
         return { synced: false, conflict: true };
@@ -140,7 +167,8 @@ async function uploadPhotos(item: OutboxReading, serverId: number): Promise<Step
       throw err;
     }
     uploaded.add(photo.id);
-    await updateItem(item.id, { uploadedPhotoIds: [...uploaded] });
+    await updateItem(item.id, { uploadedPhotoIds: [...uploaded], serverErrors: 0 });
+    current = { ...current, serverErrors: 0 };
   }
   await completeItem(item.id);
   return { synced: true, conflict: false };
@@ -176,11 +204,19 @@ async function runSyncLocked(userId: number): Promise<SyncResult> {
         }
         serverId = outcome.serverId ?? null;
         if (serverId === null) continue;
-        await updateItem(item.id, { status: 'photos_pending', serverId, problem: null });
+        await updateItem(item.id, {
+          status: 'photos_pending',
+          serverId,
+          problem: null,
+          lastError: null,
+          serverErrors: 0,
+        });
       }
       if (serverId === null) continue;
 
-      const photoOutcome = await uploadPhotos(item, serverId);
+      // Ein Eintrag im Status „pending“ hat eben erfolgreich gesendet: Zählung beginnt neu.
+      const forPhotos = item.status === 'pending' ? { ...item, serverErrors: 0 } : item;
+      const photoOutcome = await uploadPhotos(forPhotos, serverId);
       if (photoOutcome.stop) {
         setPhase(photoOutcome.stop === 'auth' ? 'auth_required' : 'offline');
         return { synced, conflicts, stopped: photoOutcome.stop };
@@ -195,6 +231,8 @@ async function runSyncLocked(userId: number): Promise<SyncResult> {
     setPhase('idle');
     return { synced, conflicts, stopped: 'done' };
   } finally {
+    // Unerwarteter Abbruch (z. B. IndexedDB nicht lesbar): nicht hängen bleiben.
+    if (currentPhase === 'syncing') setPhase('idle');
     if (synced > 0 && typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent(SYNCED_EVENT));
     }

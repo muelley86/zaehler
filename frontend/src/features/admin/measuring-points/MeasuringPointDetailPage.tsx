@@ -52,8 +52,8 @@ import { useAuth } from '@/features/auth/auth-context';
 import { MeasuringPointNotes } from '@/features/measuring-point-notes/MeasuringPointNotes';
 import { useFilterPrefs } from '@/features/prefs/filter-prefs-context';
 import { LocationSelectField } from '@/features/admin/locations/LocationSelectField';
-import { ApiError, api } from '@/lib/api';
-import { formatDateTickDe, formatDateTimeDe, formatDe, parseDe } from '@/lib/format';
+import { ApiError, api, errorMessage, isPlausibilityWarning } from '@/lib/api';
+import { formatDateTickDe, formatDateTimeDe, formatDe, parseDe, todayIso } from '@/lib/format';
 import {
   DEFAULT_READING_INTERVAL_DAYS,
   daysSince,
@@ -206,6 +206,7 @@ export function MeasuringPointDetailPage() {
     return (
       <>
         <BackLink />
+        <LargeTitle title="Messstelle" />
         <div className="rounded-card border-hairline border-danger/40 bg-danger/10 p-3 text-danger">
           {error}
         </div>
@@ -252,7 +253,7 @@ export function MeasuringPointDetailPage() {
 
       <RegisterTable mp={mp} states={states} onChanged={refresh} />
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-4 xl:grid-cols-2">
         <QrCodeCard mp={mp} />
         <MpAccessCard mpId={mp.id} />
       </div>
@@ -901,11 +902,11 @@ function PhysicalMeterRow({
         </div>
         <div className="num mt-0.5 text-caption text-tertiary">
           {meter.installed_at} – {meter.removed_at ?? 'aktiv'}
-          <span className="ml-2 text-quaternary">
+          <span className="ml-2 text-tertiary">
             · {meter.registers.length} {meter.registers.length === 1 ? 'Register' : 'Register'}
           </span>
           {meter.transformer_factor !== null ? (
-            <span className="ml-2 text-quaternary">· Wandler ×{meter.transformer_factor}</span>
+            <span className="ml-2 text-tertiary">· Wandler ×{meter.transformer_factor}</span>
           ) : null}
         </div>
       </div>
@@ -1030,7 +1031,7 @@ function ReplaceMeterForm({
 }) {
   const active = mp.physical_meters.find((m) => m.removed_at === null);
   const obis = active?.registers.filter((r) => r.is_active).map((r) => r.obis_code) ?? [];
-  const today = new Date().toISOString().slice(0, 10);
+  const today = todayIso();
 
   const [removedAt, setRemovedAt] = useState(today);
   const [installedAt, setInstalledAt] = useState(today);
@@ -1069,7 +1070,15 @@ function ReplaceMeterForm({
       if (mp.type === 'electricity') {
         body['new_transformer_factor'] = parseTransformerFactor(factor);
       }
-      await api.post(`/measuring-points/${mp.id}/replace-meter`, body);
+      const url = `/measuring-points/${mp.id}/replace-meter`;
+      try {
+        await api.post(url, body);
+      } catch (err) {
+        if (!(err instanceof ApiError) || !isPlausibilityWarning(err)) throw err;
+        const detail = err.problem.detail ?? err.problem.title;
+        if (!window.confirm(`${detail}\n\nTrotzdem tauschen?`)) return;
+        await api.post(url, { ...body, acknowledge_warnings: true });
+      }
       onReplaced();
       onClose();
     } catch (err) {
@@ -1168,7 +1177,7 @@ function BackLink() {
   return (
     <Link
       to="/admin/messstellen"
-      className="inline-flex items-center gap-1 text-caption font-semibold text-primary-deep transition-colors hover:text-primary"
+      className="inline-flex items-center gap-1 text-caption font-semibold text-primary-deep transition-colors hover:text-primary-deep"
     >
       <ArrowLeft size={14} />
       Messstellen
@@ -1183,6 +1192,41 @@ function FieldRow({ k, v }: { k: string; v: React.ReactNode }) {
       <div className="mt-0.5 text-body font-semibold text-label">{v}</div>
     </div>
   );
+}
+
+interface ConsumptionTotal {
+  key: string;
+  unit: string;
+  isFeedIn: boolean;
+  total: number;
+  /** Anzahl Werte je Register (OBIS-Code). */
+  counts: ReadonlyMap<string, number>;
+}
+
+/**
+ * Summe und Anzahl Werte je Einheit und Richtung: Betriebsstunden und Liter
+ * nie addieren, Einspeisung (OBIS 2.8.x) nie mit Bezug (wie im Backend).
+ */
+function consumptionTotals(consumption: ConsumptionPoint[]): ConsumptionTotal[] {
+  const totals = new Map<string, ConsumptionTotal>();
+  for (const { unit, obis_code, consumption: value } of consumption) {
+    const isFeedIn = obis_code.startsWith('2.8.');
+    const key = `${unit}|${isFeedIn}`;
+    const prev = totals.get(key);
+    totals.set(key, {
+      key,
+      unit,
+      isFeedIn,
+      total: (prev?.total ?? 0) + Number(value),
+      counts: new Map(prev?.counts).set(obis_code, (prev?.counts.get(obis_code) ?? 0) + 1),
+    });
+  }
+  return [...totals.values()];
+}
+
+/** HT und NT derselben Ablesung sind eine Periode: es zählt das Register mit den meisten Werten. */
+function averagePerPeriod({ total, counts }: ConsumptionTotal): number {
+  return total / Math.max(...counts.values());
 }
 
 function ConsumptionChart({
@@ -1209,7 +1253,10 @@ function ConsumptionChart({
     const codes = Array.from(new Set(consumption.map((p) => p.obis_code)));
     return { series: sorted, obisCodes: codes };
   }, [consumption]);
-  const unit = consumption[0]?.unit ?? '';
+  const unitByObis = useMemo(
+    () => new Map(consumption.map((p) => [p.obis_code, p.unit])),
+    [consumption],
+  );
 
   const labelByObis = useMemo(() => {
     const m = new Map<string, string>();
@@ -1234,11 +1281,14 @@ function ConsumptionChart({
   const tooltipLabelStyle = useMemo(() => ({ color: theme.label }), [theme.label]);
   const legendWrapperStyle = useMemo(() => ({ fontSize: 12, color: theme.label }), [theme.label]);
   const tooltipFormatter = useCallback(
-    (value: TooltipValueType | undefined, name: number | string | undefined): [string, string] => [
-      `${typeof value === 'number' || typeof value === 'string' ? formatDe(value) : ''}${unit ? ' ' + unit : ''}`,
-      labelByObis.get(String(name)) ?? String(name),
-    ],
-    [unit, labelByObis],
+    (value: TooltipValueType | undefined, name: number | string | undefined): [string, string] => {
+      const unit = unitByObis.get(String(name));
+      return [
+        `${typeof value === 'number' || typeof value === 'string' ? formatDe(value) : ''}${unit ? ' ' + unit : ''}`,
+        labelByObis.get(String(name)) ?? String(name),
+      ];
+    },
+    [unitByObis, labelByObis],
   );
   const tooltipLabelFormatter = useCallback(
     (label: ReactNode) =>
@@ -1260,21 +1310,26 @@ function ConsumptionChart({
     );
   }
 
-  const total = consumption.reduce((acc, p) => acc + Number(p.consumption), 0);
-  const avg = consumption.length > 0 ? total / consumption.length : 0;
+  const totals = consumptionTotals(consumption);
+  const hasFeedIn = totals.some((t) => t.isFeedIn);
 
   return (
     <Section header={`Verbrauchskurve · ${consumption.length} Punkte`}>
       <div className="p-5">
-        <div className="mb-3 flex items-baseline justify-between gap-3">
-          <div>
-            <div className="num text-headline text-label">
-              {formatDe(total)} <span className="text-tertiary">{unit} gesamt</span>
+        <div className="mb-3 flex flex-wrap items-baseline gap-x-8 gap-y-3">
+          {totals.map((t) => (
+            <div key={t.key}>
+              <div className="num text-headline text-label">
+                {formatDe(t.total)}{' '}
+                <span className="text-tertiary">
+                  {t.unit} {t.isFeedIn ? 'Einspeisung' : hasFeedIn ? 'Bezug' : 'gesamt'}
+                </span>
+              </div>
+              <div className="num text-caption text-tertiary">
+                ⌀ {formatDe(averagePerPeriod(t))} {t.unit} pro Periode
+              </div>
             </div>
-            <div className="num text-caption text-tertiary">
-              ⌀ {formatDe(avg)} {unit} pro Periode
-            </div>
-          </div>
+          ))}
         </div>
         <div className="h-64 w-full">
           <ResponsiveContainer width="100%" height="100%">
@@ -1458,7 +1513,7 @@ function RegisterTable({
             );
             const gridClass = cx(
               'grid grid-cols-1 gap-2 px-5 py-4',
-              'md:grid-cols-[110px_1.4fr_1fr_1fr_auto] md:items-center md:gap-4',
+              'xl:grid-cols-[110px_1.4fr_1fr_1fr_auto] xl:items-center xl:gap-4',
             );
             // Lieferungs-Register (Tank/Vorrat): „Befüllungen"-Knopf, Zeile
             // selbst nicht verlinkt (keine geschachtelten Interaktiven).
@@ -1488,7 +1543,7 @@ function RegisterTable({
                   className={cx(gridClass, 'transition-colors hover:bg-fill/40')}
                 >
                   {cells}
-                  <ChevronRight size={16} className="hidden text-tertiary md:block" />
+                  <ChevronRight size={16} className="hidden text-tertiary xl:block" />
                 </Link>
               </li>
             );
@@ -1508,12 +1563,66 @@ function RegisterTable({
 }
 
 /**
+ * Schalter „Nachfüllbar“ eines bestehenden Registers, speichert sofort. Er
+ * bestimmt die Rechenrichtung: Tank = alter minus neuer Stand, Zähler umgekehrt.
+ */
+function DeliveriesToggle({
+  register,
+  onChanged,
+}: {
+  register: RegisterRead;
+  onChanged: () => void;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function toggle(accepts_deliveries: boolean) {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.patch(`/registers/${register.id}`, { accepts_deliveries });
+      onChanged();
+    } catch (err) {
+      setError(errorMessage(err, 'Änderung nicht gespeichert.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex min-h-10 items-center justify-between gap-3">
+        <div>
+          <div className="text-body-sm text-label">Nachfüllbar (Lieferungen)</div>
+          <div className="text-caption text-tertiary">
+            Nur für Tank oder Vorrat. Bei Zählern, die hochzählen, ausschalten.
+          </div>
+        </div>
+        <Switch
+          checked={register.accepts_deliveries}
+          onChange={(v) => void toggle(v)}
+          disabled={busy}
+          ariaLabel={`${register.label}: Nachfüllbar (Lieferungen)`}
+        />
+      </div>
+      {error ? (
+        <div
+          role="alert"
+          className="rounded-card border-hairline border-danger/40 bg-danger/10 p-2 text-caption text-danger"
+        >
+          {error}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
  * Heizungs-Register-Editor für den aktiven Zähler. Listet alle Register
- * mit Lösch-Knopf und bietet ein "Register hinzufügen"-Formular.
+ * mit Lösch-Knopf und Schalter „Nachfüllbar“ und bietet ein "Register hinzufügen"-Formular.
  *
- * 1:1 von der alten ``MeasuringPointsAdminPage`` übernommen — Backend-
- * Endpoints (`POST /physical-meters/{id}/registers`,
- * `DELETE /registers/{id}`) sind unverändert.
+ * Endpoints: `POST /physical-meters/{id}/registers`,
+ * `PATCH|DELETE /registers/{id}`.
  */
 function HeatingRegisterEditor({
   meter,
@@ -1572,7 +1681,7 @@ function HeatingRegisterEditor({
       await api.delete(`/registers/${id}`);
       onChanged();
     } catch (err) {
-      if (err instanceof ApiError) window.alert(err.problem.detail ?? err.problem.title);
+      window.alert(errorMessage(err, 'Löschen fehlgeschlagen.'));
     }
   }
 
@@ -1596,24 +1705,24 @@ function HeatingRegisterEditor({
         {meter.registers.map((r) => (
           <li
             key={r.id}
-            className="flex items-center gap-2 rounded-card border-hairline border-border bg-fill px-3 py-2"
+            className="space-y-2 rounded-card border-hairline border-border bg-fill px-3 py-2"
           >
-            <span className="flex-1 text-body-sm text-label">
-              {r.label} <span className="text-tertiary">({r.unit})</span>
-              {r.accepts_deliveries ? (
-                <span className="ml-2 rounded-full bg-primary-soft px-2 py-0.5 text-caption text-primary-deep">
-                  Lieferungen
-                </span>
-              ) : null}
-            </span>
-            <button
-              type="button"
-              onClick={() => void remove(r.id, r.label)}
-              aria-label="Register löschen"
-              className="flex h-7 w-7 items-center justify-center rounded-full text-danger transition-colors hover:bg-danger/10"
-            >
-              <Trash2 size={13} />
-            </button>
+            <div className="flex items-center gap-2">
+              <span className="flex-1 text-body-sm text-label">
+                {r.label} <span className="text-tertiary">({r.unit})</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => void remove(r.id, r.label)}
+                aria-label="Register löschen"
+                className="flex h-7 w-7 items-center justify-center rounded-full text-danger transition-colors hover:bg-danger/10"
+              >
+                <Trash2 size={13} />
+              </button>
+            </div>
+            {allowDeliveries || r.accepts_deliveries ? (
+              <DeliveriesToggle register={r} onChanged={onChanged} />
+            ) : null}
           </li>
         ))}
       </ul>

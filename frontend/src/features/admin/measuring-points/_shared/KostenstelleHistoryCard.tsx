@@ -12,7 +12,7 @@ import { Pencil, Trash2 } from 'lucide-react';
 
 import { Button, Section, Sheet, TextField } from '@/components/ui';
 import { ApiError, api } from '@/lib/api';
-import { formatDateDe } from '@/lib/format';
+import { formatDateDe, todayIso } from '@/lib/format';
 import type { KostenstelleAssignmentRead, MeasuringPointRead } from '@/lib/types';
 
 /** Kostenstelle aus dem Eingabefeld: Ganzzahl 0–99999, sonst Fehlertext. */
@@ -122,7 +122,7 @@ function ChangeForm({
   onCancel: () => void;
 }) {
   const [kst, setKst] = useState('');
-  const [validFrom, setValidFrom] = useState(new Date().toISOString().slice(0, 10));
+  const [validFrom, setValidFrom] = useState(todayIso);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

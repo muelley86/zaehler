@@ -152,7 +152,7 @@ def _assert_festgeschrieben(run: BillingRun) -> None:
         raise ProblemError(
             status_code=409,
             title="Billing run is not final",
-            detail="Erst festschreiben, dann nach Agrarmonitor uebertragen.",
+            detail="Erst festschreiben, dann nach Agrarmonitor übertragen.",
         )
 
 
@@ -171,7 +171,7 @@ def mark_transferred(
         raise ProblemError(
             status_code=404,
             title="Recipient not in run",
-            detail=f"Der Lauf hat keine Zeile fuer {owner_name!r}.",
+            detail=f"Der Lauf hat keine Zeile für {owner_name!r}.",
         )
     eintrag = BillingTransfer(
         run_id=run.id,

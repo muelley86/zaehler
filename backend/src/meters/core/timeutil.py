@@ -23,3 +23,15 @@ def shift_local_midnight(value: datetime, tz_name: str) -> datetime:
     if (local.hour, local.minute, local.second, local.microsecond) == (0, 0, 0, 0):
         return (local - timedelta(seconds=1)).astimezone(UTC)
     return value
+
+
+def to_local(value: datetime, tz_name: str) -> datetime:
+    """Zeitpunkt in Ortszeit. Naive Werte (so kommen sie aus SQLite) sind UTC."""
+    aware = value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+    return aware.astimezone(ZoneInfo(tz_name))
+
+
+def to_naive_utc(value: datetime) -> datetime:
+    """UTC ohne ``tzinfo`` - so liegt ein Zeitpunkt in der DB. SQLite verwirft einen Offset
+    sonst stillschweigend und speichert die Ortszeit als UTC."""
+    return to_local(value, "UTC").replace(tzinfo=None)

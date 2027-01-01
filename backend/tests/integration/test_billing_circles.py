@@ -427,3 +427,23 @@ def test_reihenfolge_muss_alle_positionen_genau_einmal_nennen(admin_client: Test
 def test_reihenfolge_nur_mit_abrechnungsrecht(recorder_client: TestClient) -> None:
     resp = recorder_client.put(f"{BASE}/1/positions/order", json={"position_ids": [1]})
     assert resp.status_code == 403
+
+
+def test_hauptzaehler_hat_hoechstens_einen_unterzaehler(admin_client: TestClient) -> None:
+    """Der Rechenkern kennt je Hauptzaehler nur einen Abzug - sonst ist kein Lauf berechenbar."""
+    cid = _circle(admin_client)
+    haupt = _meter_pos(admin_client, cid, "Anlage West")
+    erster = _meter_pos(admin_client, cid, "Unter 1", parent_position_id=haupt["id"])
+    zweiter = {
+        "label": "Unter 2",
+        "kind": "meter",
+        "measuring_point_id": _mp(admin_client, "Unter 2"),
+        "parent_position_id": haupt["id"],
+    }
+    resp = _position(admin_client, cid, **zweiter)
+    assert resp.status_code == 422, resp.text
+    assert "Unter 1" in resp.json()["detail"]
+    # Den vorhandenen Unterzaehler zu bearbeiten bleibt moeglich, ebenso ein Nachfolger.
+    url = f"{BASE}/{cid}/positions/{erster['id']}"
+    _ok(admin_client.patch(url, json={"valid_to": "2026-10-01"}), 200)
+    _ok(_position(admin_client, cid, **{**zweiter, "valid_from": "2026-10-01"}))

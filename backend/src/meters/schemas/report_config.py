@@ -35,7 +35,7 @@ def validate_period(
         if to_date < from_date:
             raise ValueError("to_date darf nicht vor from_date liegen")
     elif from_date is not None or to_date is not None:
-        raise ValueError("from_date/to_date sind nur bei period_kind=fixed zulaessig")
+        raise ValueError("from_date/to_date sind nur bei period_kind=fixed zulässig")
 
 
 class ReportConfigCreate(BaseModel):

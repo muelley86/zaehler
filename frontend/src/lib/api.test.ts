@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { ApiError, NetworkError, api } from './api';
+import { ApiError, NetworkError, api, errorMessage } from './api';
 import { subscribeUnauthorized } from './authEvents';
+import { FROM_CACHE_HEADER } from './offline/apiCache';
 import { getIsOnline, reportOnline } from './offline/connectivity';
 
 afterEach(() => {
@@ -110,6 +111,59 @@ describe('api — Netzfehler (Offline-Erkennung)', () => {
   });
 });
 
+describe('api — Antworten eines Proxys statt des Servers', () => {
+  function stubHtml(status: number): void {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve(
+          new Response('<html>Bad Gateway</html>', {
+            status,
+            headers: { 'content-type': 'text/html' },
+          }),
+        ),
+      ),
+    );
+  }
+
+  it.each([502, 503, 504])('HTML-Fehlerseite %i → NetworkError und offline', async (status) => {
+    stubHtml(status);
+    await expect(api.get('/x')).rejects.toBeInstanceOf(NetworkError);
+    expect(getIsOnline()).toBe(false);
+  });
+
+  it('503 des Servers selbst bleibt ein ApiError mit Klartext', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.resolve(
+          new Response(JSON.stringify({ title: 'Datenbank beschäftigt', status: 503 }), {
+            status: 503,
+            headers: { 'content-type': 'application/problem+json' },
+          }),
+        ),
+      ),
+    );
+    const err = await api.get('/x').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).message).toBe('Datenbank beschäftigt');
+    expect(getIsOnline()).toBe(true);
+  });
+
+  it('andere Fehler ohne JSON-Körper → ApiError mit lesbarem Text', async () => {
+    stubHtml(413);
+    const err = await api.get('/x').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({ status: 413, message: 'Serverfehler (HTTP 413)' });
+  });
+
+  it('200 mit HTML (Anmeldeseite eines fremden WLANs) → NetworkError', async () => {
+    stubHtml(200);
+    await expect(api.get('/x')).rejects.toBeInstanceOf(NetworkError);
+    expect(getIsOnline()).toBe(false);
+  });
+});
+
 describe('api.getWithMeta — Antwort mit Zeitstempel des Servers/Caches', () => {
   it('liefert Daten + servedAt aus dem Date-Header', async () => {
     const headers = { date: 'Sat, 11 Jul 2026 10:00:00 GMT' };
@@ -129,6 +183,28 @@ describe('api.getWithMeta — Antwort mit Zeitstempel des Servers/Caches', () =>
     const result = await api.getWithMeta<{ id: number }>('/x');
     expect(result.data).toEqual({ id: 1 });
     expect(result.servedAt).toBeNull();
+  });
+});
+
+describe('api — Antwort aus dem Cache des Service Workers', () => {
+  function stubCached(headers: Record<string, string>): void {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.resolve(new Response('{"id":1}', { status: 200, headers }))),
+    );
+  }
+
+  it('zählt nicht als Serverkontakt und ist in getWithMeta erkennbar', async () => {
+    stubCached({ [FROM_CACHE_HEADER]: '1' });
+    const result = await api.getWithMeta<{ id: number }>('/x');
+    expect(result.fromCache).toBe(true);
+    expect(getIsOnline()).toBe(false);
+  });
+
+  it('eine Antwort des Servers ist nicht aus dem Cache', async () => {
+    stubCached({});
+    expect((await api.getWithMeta('/x')).fromCache).toBe(false);
+    expect(getIsOnline()).toBe(true);
   });
 });
 
@@ -167,5 +243,24 @@ describe('api — 401 meldet die verlorene Sitzung', () => {
 
     expect(listener).not.toHaveBeenCalled();
     unsubscribe();
+  });
+});
+
+describe('errorMessage — Fehlertext für die Oberfläche', () => {
+  it('nimmt den Klartext des Servers', () => {
+    const err = new ApiError({ title: 'Konflikt', status: 409, detail: 'schon da' });
+    expect(errorMessage(err, 'Löschen fehlgeschlagen.')).toBe('schon da');
+  });
+
+  it('nennt bei Netzfehlern den Grund statt zu schweigen', () => {
+    expect(errorMessage(new NetworkError(null), 'Löschen fehlgeschlagen.')).toBe(
+      'Löschen fehlgeschlagen. Server nicht erreichbar.',
+    );
+  });
+
+  it('fällt sonst auf den übergebenen Text zurück', () => {
+    expect(errorMessage(new Error('intern'), 'Löschen fehlgeschlagen.')).toBe(
+      'Löschen fehlgeschlagen.',
+    );
   });
 });

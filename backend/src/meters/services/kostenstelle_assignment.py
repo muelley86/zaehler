@@ -321,7 +321,7 @@ def _pruefe_ueberlappung(
             status_code=422,
             title="Period overlaps existing assignment",
             detail=(
-                "Die Periode ueberschneidet sich mit einer bestehenden Kostenstellen-Periode "
+                "Die Periode überschneidet sich mit einer bestehenden Kostenstellen-Periode "
                 f"(ab {konflikt.valid_from.isoformat()}, bis {bis})."
             ),
         )

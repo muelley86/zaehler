@@ -24,7 +24,9 @@ from sqlalchemy.orm import selectinload
 from starlette.background import BackgroundTask
 
 from meters.api.deps import AdminUser, CurrentUser, DbDep, client_ip
+from meters.core.config import settings
 from meters.core.problem import ProblemError
+from meters.core.timeutil import to_local
 from meters.db import engine
 from meters.models import (
     AuditAction,
@@ -43,14 +45,14 @@ router = APIRouter(prefix="/export", tags=["export"])
 
 
 def _format_de(dt: datetime, *, with_seconds: bool = False) -> str:
-    """Datums-/Zeit-Anzeige im deutschen Format DD.MM.YYYY HH:MM[:SS].
+    """Datums-/Zeit-Anzeige in Ortszeit, deutsches Format DD.MM.YYYY HH:MM[:SS].
 
     CSV-Exports werden überwiegend in Excel/LibreOffice gesichtet — dort
     erwarten Anwender deutsche Schreibweise. JSON-Dumps bleiben bewusst
     ISO-8601 (siehe :func:`full_dump`), das ist Maschinen-Format.
     """
     fmt = "%d.%m.%Y %H:%M:%S" if with_seconds else "%d.%m.%Y %H:%M"
-    return dt.strftime(fmt)
+    return to_local(dt, settings.timezone).strftime(fmt)
 
 
 @router.get("/readings.csv")

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from datetime import date, timedelta
 from typing import Literal
 
 from sqlalchemy.orm import Session as DbSession
@@ -46,12 +47,21 @@ class SourceCache:
     monthly: PointsCache = field(default_factory=dict)
 
 
-def source_for(granularity: Granularity | None) -> PointsSource:
+def source_for(
+    granularity: Granularity | None,
+    from_date: date | None = None,
+    to_date: date | None = None,
+) -> PointsSource:
     """``month`` und ``year`` lesen die materialisierte Monatstabelle (schnell,
     kein Readings-Laden — Jahr-Rollup ist exakt, s. Modul-Docstring); alle
     anderen Granularitäten (inkl. ``None`` = Gesamt-Modus) rechnen on-the-fly
-    aus den Roh-Readings, weil sie feinere Perioden als einen Monat brauchen."""
-    return "monthly" if granularity in ("month", "year") else "raw"
+    aus den Roh-Readings, weil sie feinere Perioden als einen Monat brauchen.
+    Dasselbe gilt, wenn der Zeitraum einen Monat nur teilweise umfasst."""
+    if granularity not in ("month", "year"):
+        return "raw"
+    starts_mid_month = from_date is not None and from_date.day != 1
+    ends_mid_month = to_date is not None and (to_date + timedelta(days=1)).day != 1
+    return "raw" if starts_mid_month or ends_mid_month else "monthly"
 
 
 def points_for_measuring_point(
@@ -59,13 +69,15 @@ def points_for_measuring_point(
     measuring_point_id: int,
     *,
     granularity: Granularity | None,
+    from_date: date | None = None,
+    to_date: date | None = None,
     cache: SourceCache | None = None,
 ) -> list[ConsumptionPoint]:
-    """Verbrauchspunkte EINER Messstelle aus der von ``granularity`` bestimmten
-    Quelle (s. :func:`source_for`) — zentrale Weiche statt der vier bisher
+    """Verbrauchspunkte EINER Messstelle (ungefiltert) aus der von ``granularity``
+    und Zeitraum bestimmten Quelle (s. :func:`source_for`) — zentrale Weiche statt der vier bisher
     duplizierten if/else-Verzweigungen. ``cache`` memoisiert je Quelle für die
     Dauer EINES Requests, analog zu ``consumption_for_measuring_point``."""
-    if source_for(granularity) == "raw":
+    if source_for(granularity, from_date, to_date) == "raw":
         return consumption_for_measuring_point(
             db,
             measuring_point_id=measuring_point_id,

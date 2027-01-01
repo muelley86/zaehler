@@ -84,7 +84,7 @@ export function SingleSelectDropdown<T extends string | number>({
                     }}
                     className={cx(
                       'flex w-full items-center px-3 py-2 text-left text-body-sm hover:bg-fill',
-                      o.value === value ? 'font-semibold text-primary' : 'text-label',
+                      o.value === value ? 'font-semibold text-primary-deep' : 'text-label',
                     )}
                   >
                     <span className="min-w-0 flex-1 truncate">{o.label}</span>

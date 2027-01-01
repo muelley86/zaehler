@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Request, status
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
 from meters.api.deps import AdminUser, DbDep, client_ip
 from meters.core.problem import ProblemError
@@ -97,6 +98,19 @@ def update_physical_meter(
             detail="removed_at darf nicht vor installed_at liegen.",
         )
 
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        # Partieller UNIQUE-Index: hoechstens ein eingebauter Zaehler je Messstelle.
+        db.rollback()
+        raise ProblemError(
+            status_code=409,
+            title="Another meter is active",
+            detail=(
+                "Die Messstelle hat bereits einen aktiven Zähler. Das Ausbaudatum kann nicht "
+                "entfernt werden."
+            ),
+        ) from exc
     if diff:
         record(
             db,

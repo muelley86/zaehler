@@ -39,6 +39,7 @@ from meters.schemas.billing_import import (
 )
 from meters.services.audit import record
 from meters.services.billing_circle import PositionData, positions_at, validate_position
+from meters.services.billing_run import festgeschriebene_koepfe_einfrieren
 from meters.services.kostenstelle_assignment import create_assignment as create_kst_assignment
 from meters.services.kostenstelle_assignment import kostenstellen_am
 from meters.services.owner_assignment import create_assignment as create_owner_assignment
@@ -125,6 +126,7 @@ class _Importer:
                         f"{text} App „{app}“, Datei „{datei}“ - nicht geändert",
                     )
             if circle.marktlokation is None and data.marktlokation is not None:
+                festgeschriebene_koepfe_einfrieren(self.db, circle)
                 circle.marktlokation = data.marktlokation
                 self._audit(
                     AuditAction.UPDATE,
@@ -148,9 +150,11 @@ class _Importer:
             ergebnis = self._position(circle, position, vorhanden.get(position.label))
             if ergebnis is not None:
                 verarbeitet[position.label] = ergebnis
-        for position in data.positions:
+        # Erst loesen, dann zuordnen: ein Hauptzaehler traegt nur einen Unterzaehler.
+        geloest = self._wechsel_loesen(data, verarbeitet, vorhanden)
+        for position in sorted(data.positions, key=lambda p: p.parent_label is not None):
             if position.label in verarbeitet:
-                self._parent(circle, position, verarbeitet, vorhanden)
+                self._parent(circle, position, verarbeitet, vorhanden, geloest)
         importiert = {p.label for p in data.positions}
         for label in vorhanden:
             if label not in importiert:
@@ -372,14 +376,76 @@ class _Importer:
 
     # --- Unterzaehler ---------------------------------------------------------------------------
 
+    def _wechsel_loesen(
+        self,
+        data: ImportCircle,
+        verarbeitet: dict[str, BillingPosition],
+        vorhanden: dict[str, BillingPosition],
+    ) -> dict[int, int]:
+        """Loest Unterzaehler, deren Hauptzaehler wechselt; liefert die bisherige Zuordnung."""
+        geloest: dict[int, int] = {}
+        for p in data.positions:
+            position = verarbeitet.get(p.label)
+            if position is None or position.parent_position_id is None or p.parent_label is None:
+                continue
+            haupt = verarbeitet.get(p.parent_label) or vorhanden.get(p.parent_label)
+            if haupt is not None and haupt.id != position.parent_position_id:
+                geloest[position.id] = position.parent_position_id
+                position.parent_position_id = None
+        self.db.flush()
+        return geloest
+
+    def _wiederherstellen(
+        self, circle: BillingCircle, position: BillingPosition, parent_id: int
+    ) -> None:
+        """Bisherige Zuordnung nach einem Fehler zuruecksetzen, sofern sie noch frei ist."""
+        try:
+            validate_position(
+                self.db, circle, self._daten_mit_parent(position, parent_id), position.id
+            )
+        except ProblemError:
+            self._add(
+                "fehler",
+                circle.code,
+                position.label,
+                "bisheriger Hauptzähler ist neu vergeben - Position hat jetzt keinen Hauptzähler",
+            )
+            self._audit(
+                AuditAction.UPDATE,
+                AuditEntityType.BILLING_POSITION,
+                position.id,
+                {"parent_position_id": {"from": parent_id, "to": None}},
+            )
+            return
+        position.parent_position_id = parent_id
+        self.db.flush()
+
+    @staticmethod
+    def _daten_mit_parent(position: BillingPosition, parent_id: int | None) -> PositionData:
+        return PositionData(
+            label=position.label,
+            kind=position.kind,
+            sort_order=position.sort_order,
+            measuring_point_id=position.measuring_point_id,
+            parent_position_id=parent_id,
+            owner_id=position.owner_id,
+            kostenstelle=position.kostenstelle,
+            invoice_line=position.invoice_line,
+            note=position.note,
+            valid_from=position.valid_from,
+            valid_to=position.valid_to,
+        )
+
     def _parent(
         self,
         circle: BillingCircle,
         p: ImportPosition,
         verarbeitet: dict[str, BillingPosition],
         vorhanden: dict[str, BillingPosition],
+        geloest: dict[int, int],
     ) -> None:
         position = verarbeitet[p.label]
+        bisher = geloest.get(position.id, position.parent_position_id)
         haupt: BillingPosition | None = None
         if p.parent_label is not None:
             haupt = verarbeitet.get(p.parent_label) or vorhanden.get(p.parent_label)
@@ -389,31 +455,22 @@ class _Importer:
         ziel_id = haupt.id if haupt else None
         if position.parent_position_id == ziel_id:
             return
-        daten = PositionData(
-            label=position.label,
-            kind=position.kind,
-            sort_order=position.sort_order,
-            measuring_point_id=position.measuring_point_id,
-            parent_position_id=ziel_id,
-            owner_id=position.owner_id,
-            kostenstelle=position.kostenstelle,
-            invoice_line=position.invoice_line,
-            note=position.note,
-            valid_from=position.valid_from,
-            valid_to=position.valid_to,
-        )
+        daten = self._daten_mit_parent(position, ziel_id)
         try:
             validate_position(self.db, circle, daten, position.id)
         except ProblemError as exc:
             self._add("fehler", circle.code, p.label, exc.detail or exc.title)
+            if position.id in geloest:
+                self._wiederherstellen(circle, position, geloest[position.id])
             return
         self._audit(
             AuditAction.UPDATE,
             AuditEntityType.BILLING_POSITION,
             position.id,
-            {"parent_position_id": {"from": position.parent_position_id, "to": ziel_id}},
+            {"parent_position_id": {"from": bisher, "to": ziel_id}},
         )
         position.parent_position_id = ziel_id
+        self.db.flush()  # naechste Pruefung muss die Zuordnung sehen
         text = f"Unterzähler von „{haupt.label}“" if haupt else "Hauptzähler entfernt"
         self._add("aktion", circle.code, p.label, text)
 

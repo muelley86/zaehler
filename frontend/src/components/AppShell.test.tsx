@@ -9,13 +9,14 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 
 import { renderWithRouter } from '@/tests/render';
 
 import { AppShell } from './AppShell';
 
-const { authState, onlineState } = vi.hoisted(() => ({
+const { authState, onlineState, logout } = vi.hoisted(() => ({
+  logout: vi.fn(),
   authState: { role: 'admin', can_billing: false },
   onlineState: { pendingCount: 0 },
 }));
@@ -31,7 +32,7 @@ vi.mock('@/features/auth/auth-context', () => ({
     },
     loading: false,
     login: vi.fn(),
-    logout: vi.fn(),
+    logout,
     refresh: vi.fn(),
   }),
 }));
@@ -64,6 +65,19 @@ describe('AppShell', () => {
     authState.role = 'admin';
     authState.can_billing = false;
     onlineState.pendingCount = 0;
+  });
+
+  it('meldet einen gescheiterten Logout statt nichts zu tun', async () => {
+    logout.mockRejectedValueOnce(new Error('Netzwerkfehler'));
+    const alert = vi.spyOn(window, 'alert').mockImplementation(() => undefined);
+    renderShell();
+
+    fireEvent.click(screen.getByTestId('sidebar-logout'));
+
+    await waitFor(() =>
+      expect(alert).toHaveBeenCalledWith(expect.stringContaining('Abmelden fehlgeschlagen')),
+    );
+    alert.mockRestore();
   });
 
   it('zeigt die Version im Sidebar-Kopf direkt unter dem App-Namen', () => {

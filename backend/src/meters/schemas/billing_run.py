@@ -2,30 +2,49 @@ from __future__ import annotations
 
 from datetime import datetime
 from decimal import Decimal
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
 
 from meters.models import BillingPositionKind, BillingRunStatus, BillTo
 from meters.schemas.common import APIModel, DecimalStr
+
+MAX_NACHKOMMASTELLEN = 20
+
+
+def zu_viele_nachkommastellen(wert: Decimal) -> bool:
+    """Schutz vor Eingaben wie ``1e-3000000`` (ausgeschrieben Millionen Zeichen). Die Grenze laesst
+    die Gleitkomma-Reste einer Excel-Datei (17 Stellen) durch. ``decimal_places`` von Pydantic
+    genuegt nicht: es laesst ``0e-3000000`` zu."""
+    exponent = wert.as_tuple().exponent
+    return isinstance(exponent, int) and exponent < -MAX_NACHKOMMASTELLEN
+
+
+def _begrenzt(wert: Decimal) -> Decimal:
+    if zu_viele_nachkommastellen(wert):
+        raise ValueError(f"höchstens {MAX_NACHKOMMASTELLEN} Nachkommastellen")
+    return wert
+
+
+EingabeDecimal = Annotated[Decimal, AfterValidator(_begrenzt)]
 
 _MONAT = r"^(19|20)\d{2}-(0[1-9]|1[0-2])$"
 
 
 class BillingRunCreate(BaseModel):
     monat: str = Field(pattern=_MONAT)
-    zusatzkosten: Decimal = Field(default=Decimal("0"), ge=-1_000_000, le=1_000_000)
-    aufschlag_prozent: Decimal = Field(default=Decimal("0"), ge=0, le=1)  # 0.05 = 5 %
-    aufschlag_ct: Decimal = Field(default=Decimal("0"), ge=-100, le=100)
+    zusatzkosten: EingabeDecimal = Field(default=Decimal("0"), ge=-1_000_000, le=1_000_000)
+    aufschlag_prozent: EingabeDecimal = Field(default=Decimal("0"), ge=0, le=1)  # 0.05 = 5 %
+    aufschlag_ct: EingabeDecimal = Field(default=Decimal("0"), ge=-100, le=100)
     begruendung: str | None = Field(default=None, max_length=500)
 
 
 class BillingRunUpdate(BaseModel):
     """Nur gesendete Felder; nur im Entwurf."""
 
-    zusatzkosten: Decimal | None = Field(default=None, ge=-1_000_000, le=1_000_000)
-    aufschlag_prozent: Decimal | None = Field(default=None, ge=0, le=1)
-    aufschlag_ct: Decimal | None = Field(default=None, ge=-100, le=100)
+    zusatzkosten: EingabeDecimal | None = Field(default=None, ge=-1_000_000, le=1_000_000)
+    aufschlag_prozent: EingabeDecimal | None = Field(default=None, ge=0, le=1)
+    aufschlag_ct: EingabeDecimal | None = Field(default=None, ge=-100, le=100)
     begruendung: str | None = Field(default=None, max_length=500)
 
 
@@ -33,9 +52,9 @@ class BillingRunLineUpdate(BaseModel):
     """Manuelle Werte einer Zeile; ``null`` entfernt einen manuellen Wert. Begruendung Pflicht,
     solange ein manueller Wert gesetzt ist."""
 
-    manual_stand_alt: Decimal | None = Field(default=None, ge=0, le=Decimal("1e12"))
-    manual_stand_neu: Decimal | None = Field(default=None, ge=0, le=Decimal("1e12"))
-    manual_korrektur_kwh: Decimal | None = Field(
+    manual_stand_alt: EingabeDecimal | None = Field(default=None, ge=0, le=Decimal("1e12"))
+    manual_stand_neu: EingabeDecimal | None = Field(default=None, ge=0, le=Decimal("1e12"))
+    manual_korrektur_kwh: EingabeDecimal | None = Field(
         default=None, ge=Decimal("-1e12"), le=Decimal("1e12")
     )
     manual_note: str | None = Field(default=None, max_length=500)

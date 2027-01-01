@@ -16,7 +16,8 @@ from sqlalchemy import engine_from_config, pool
 config = context.config
 
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    # Migrationen laufen beim Restore im App-Prozess: vorhandene Logger nicht abschalten.
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 from meters import models  # noqa: E402, F401
 from meters.core.config import settings  # noqa: E402

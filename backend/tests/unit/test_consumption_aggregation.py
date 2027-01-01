@@ -247,3 +247,50 @@ def test_clip_total_equals_sum_of_month_buckets() -> None:
         Decimal("0"),
     )
     assert clipped == months
+
+
+def test_bucket_filter_keeps_partial_month() -> None:
+    # 1 je Tag; 10.-20.02. liegt mitten in einem Monat.
+    points = [_interval("2024-01-31", "2024-03-31", "60")]
+    out = aggregate_consumption(
+        points, granularity="month", from_date=date(2024, 2, 10), to_date=date(2024, 2, 20)
+    )
+    assert [(p.period_start, p.period_end, p.consumption) for p in out] == [
+        (date(2024, 2, 10), date(2024, 2, 20), Decimal("11"))
+    ]
+
+
+def test_bucket_filter_cuts_both_edges_to_the_day() -> None:
+    points = [_interval("2024-01-31", "2024-04-30", "90")]
+    out = aggregate_consumption(
+        points, granularity="month", from_date=date(2024, 2, 28), to_date=date(2024, 4, 2)
+    )
+    assert [(p.period_start, p.period_end, p.consumption) for p in out] == [
+        (date(2024, 2, 28), date(2024, 2, 29), Decimal("2")),
+        (date(2024, 3, 1), date(2024, 3, 31), Decimal("31")),
+        (date(2024, 4, 1), date(2024, 4, 2), Decimal("2")),
+    ]
+
+
+def test_bucket_filter_with_open_end() -> None:
+    points = [_interval("2024-01-31", "2024-03-31", "60")]
+    out = aggregate_consumption(
+        points, granularity="month", from_date=date(2024, 2, 20), to_date=None
+    )
+    assert [p.consumption for p in out] == [Decimal("10"), Decimal("31")]
+
+
+def test_year_bucket_from_month_points_covers_part_of_a_year() -> None:
+    # Monats-Buckets haben inklusive Grenzen; ganze Monate duerfen keinen Tag verlieren.
+    months = aggregate_consumption(
+        [_interval("2023-12-31", "2024-12-31", "366")],
+        granularity="month",
+        from_date=None,
+        to_date=None,
+    )
+    out = aggregate_consumption(
+        months, granularity="year", from_date=date(2024, 3, 1), to_date=date(2024, 4, 30)
+    )
+    assert [(p.period_start, p.period_end, p.consumption) for p in out] == [
+        (date(2024, 3, 1), date(2024, 4, 30), Decimal("61"))
+    ]

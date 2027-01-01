@@ -410,3 +410,146 @@ describe('BillingRunDetailPage', () => {
     expect(zeileVon('Einzeln')).not.toHaveTextContent('Unterzähler');
   });
 });
+
+/** Übertragungsansicht mit einer Zeile; Preis und Betrag unterscheiden alten und neuen Stand. */
+function transferAnsicht(preis: string, betrag: string) {
+  return {
+    run_id: 7,
+    monat: '2026-08',
+    monatsname: 'August 2026',
+    stichtag: '2026-08-31',
+    kopfsatz: 'Text',
+    preis_eur: preis,
+    umsatzsteuer: '19.0',
+    empfaenger: [
+      {
+        owner_name: 'Muster A KG',
+        internal_allocation: false,
+        netto: betrag,
+        brutto: betrag,
+        netto_lauf: betrag,
+        differenz: '0.00',
+        transfer: null,
+        rows: [
+          {
+            datum: '2026-08-31',
+            menge: '500.00',
+            beschreibung: 'Strom',
+            preis_eur: preis,
+            umsatzsteuer: '19.0',
+            betrag,
+            betrag_lauf: betrag,
+            positionen: ['Stall A'],
+          },
+        ],
+      },
+    ],
+  };
+}
+
+describe('Folgekarten nach einer Änderung des Laufs', () => {
+  function mitAenderung(nachher: () => Response) {
+    let geaendert = false;
+    server.use(
+      http.get('/api/v1/billing-circles/1/runs/7', () => HttpResponse.json(lauf('entwurf'))),
+      http.get('/api/v1/billing-circles/1/runs/7/transfer', () =>
+        geaendert ? nachher() : HttpResponse.json(transferAnsicht('0.25', '125.00')),
+      ),
+      http.patch('/api/v1/billing-circles/1/runs/7', () => {
+        geaendert = true;
+        return HttpResponse.json(lauf('entwurf', { aufschlag_prozent: '0.2' }));
+      }),
+    );
+  }
+
+  it('lädt die Übertragung neu, damit keine alten Preise übertragen werden', async () => {
+    mitAenderung(() => HttpResponse.json(transferAnsicht('0.30', '150.00')));
+    renderWithRouter(<BillingRunDetailPage />);
+    expect(await screen.findByLabelText('Formular Muster A KG')).toHaveTextContent('125,00 €');
+
+    fireEvent.click(screen.getByText('Übernehmen und neu rechnen'));
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('Formular Muster A KG')).toHaveTextContent('150,00 €'),
+    );
+    expect(screen.getByLabelText('Formular Muster A KG')).not.toHaveTextContent('125,00 €');
+  });
+
+  it('zeigt nach einem Ladefehler keine alten Werte mehr', async () => {
+    mitAenderung(() => HttpResponse.json({ title: 'Kaputt', status: 500 }, { status: 500 }));
+    renderWithRouter(<BillingRunDetailPage />);
+    await screen.findByLabelText('Formular Muster A KG');
+
+    fireEvent.click(screen.getByText('Übernehmen und neu rechnen'));
+
+    expect(await screen.findByText('Kaputt')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Formular Muster A KG')).not.toBeInTheDocument();
+  });
+
+  it('lädt den Vergleich mit der Vorversion neu', async () => {
+    let abrufe = 0;
+    server.use(
+      transferLeer(),
+      http.get('/api/v1/billing-circles/1/runs/7', () =>
+        HttpResponse.json(lauf('entwurf', { version: 2 })),
+      ),
+      http.patch('/api/v1/billing-circles/1/runs/7', () =>
+        HttpResponse.json(lauf('entwurf', { version: 2, aufschlag_prozent: '0.2' })),
+      ),
+      http.get('/api/v1/billing-circles/1/runs/7/vergleich', () => {
+        abrufe += 1;
+        return HttpResponse.json({ title: `Stand ${abrufe}`, status: 500 }, { status: 500 });
+      }),
+    );
+    renderWithRouter(<BillingRunDetailPage />);
+    expect(await screen.findByText('Stand 1')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Übernehmen und neu rechnen'));
+
+    expect(await screen.findByText('Stand 2')).toBeInTheDocument();
+  });
+});
+
+describe('Eingaben im Entwurf', () => {
+  function entwurf(extra: Record<string, unknown>) {
+    const gesendet: unknown[] = [];
+    const merken = async ({ request }: { request: Request }) => {
+      gesendet.push(await request.json());
+      return HttpResponse.json(lauf('entwurf', extra));
+    };
+    server.use(
+      transferLeer(),
+      http.get('/api/v1/billing-circles/1/runs/7', () => HttpResponse.json(lauf('entwurf', extra))),
+      http.patch('/api/v1/billing-circles/1/runs/7', merken),
+      http.patch('/api/v1/billing-circles/1/runs/7/lines/70', merken),
+    );
+    renderWithRouter(<BillingRunDetailPage />);
+    return gesendet;
+  }
+
+  it('lehnt einen negativen Aufschlag ab, statt das Vorzeichen zu verschlucken', async () => {
+    const gesendet = entwurf({});
+    fireEvent.change(await screen.findByLabelText('Aufschlag %'), { target: { value: '-5' } });
+    fireEvent.click(screen.getByText('Übernehmen und neu rechnen'));
+    expect(
+      await screen.findByText('Der Aufschlag in Prozent darf nicht negativ sein.'),
+    ).toBeInTheDocument();
+    expect(gesendet).toEqual([]);
+  });
+
+  it('verändert beim Speichern keine Parameter durch Runden der Anzeige', async () => {
+    const gesendet = entwurf({ zusatzkosten: '20.125', aufschlag_ct: '0.12345' });
+    fireEvent.click(await screen.findByText('Übernehmen und neu rechnen'));
+    await waitFor(() => expect(gesendet).toHaveLength(1));
+    expect(gesendet[0]).toMatchObject({ zusatzkosten: '20.125', aufschlag_ct: '0.12345' });
+  });
+
+  it('verändert beim Speichern keine manuellen Werte durch Runden der Anzeige', async () => {
+    const zeile = { ...ZEILE, manual_stand_neu: '150.12345', manual_note: 'Foto' };
+    const gesendet = entwurf({ lines: [zeile] });
+    fireEvent.click(await screen.findByLabelText('Zeile Stall A manuell ändern'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expect(gesendet).toHaveLength(1));
+    expect(gesendet[0]).toMatchObject({ manual_stand_neu: '150.12345' });
+  });
+});

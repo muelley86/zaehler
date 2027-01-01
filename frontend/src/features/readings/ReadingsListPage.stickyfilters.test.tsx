@@ -105,9 +105,13 @@ describe('ReadingsListPage — Filter merken', () => {
     renderWithRouter(<ReadingsListPage />);
 
     await waitFor(() =>
-      expect(dateParams.some((p) => p.from === '2025-06-01T00:00:00')).toBe(true),
+      expect(dateParams.some((p) => p.from === new Date('2025-06-01T00:00:00').toISOString())).toBe(
+        true,
+      ),
     );
-    expect(dateParams.some((p) => p.to === '2025-06-30T23:59:59')).toBe(true);
+    expect(dateParams.some((p) => p.to === new Date('2025-06-30T23:59:59.999').toISOString())).toBe(
+      true,
+    );
   });
 
   it('spiegelt den Zählerart-Filter je Seite in sessionStorage, wenn die Option aktiv ist', async () => {

@@ -11,6 +11,7 @@ from datetime import date, datetime, time
 
 from fastapi import APIRouter, Query, Request, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
 from meters.api.deps import AdminUser, CurrentUser, DbDep, RecorderUser, client_ip
@@ -39,6 +40,14 @@ from meters.services.access import (
 from meters.services.audit import record
 
 router = APIRouter(tags=["deliveries"])
+
+
+def _duplicate_delivery() -> ProblemError:
+    return ProblemError(
+        status_code=409,
+        title="Delivery already exists at this timestamp",
+        detail="Für dieses Register gibt es zu diesem Zeitpunkt bereits eine Lieferung.",
+    )
 
 
 def _to_read(d: Delivery) -> DeliveryRead:
@@ -144,7 +153,11 @@ def create_delivery(
         created_by_user_id=user.id,
     )
     db.add(delivery)
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        raise _duplicate_delivery() from exc
     record(
         db,
         user_id=user.id,
@@ -187,9 +200,14 @@ def update_delivery(
             "to": format(payload.amount, "f"),
         }
         delivery.amount = payload.amount
-    if payload.note is not None and payload.note != delivery.note:
+    if "note" in payload.model_fields_set and payload.note != delivery.note:
         diff["note"] = {"from": delivery.note, "to": payload.note}
         delivery.note = payload.note
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        raise _duplicate_delivery() from exc
     if diff:
         record(
             db,

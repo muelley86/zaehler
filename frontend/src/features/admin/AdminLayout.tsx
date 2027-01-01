@@ -11,7 +11,8 @@
  */
 
 import { LayoutGrid } from 'lucide-react';
-import { NavLink, Outlet } from 'react-router';
+import { useEffect, useRef } from 'react';
+import { NavLink, Outlet, useLocation } from 'react-router';
 
 import { PageGlows } from '@/components/PageGlows';
 import { cx } from '@/components/ui/cx';
@@ -29,13 +30,24 @@ const subNavLink = ({ isActive }: { isActive: boolean }) =>
 
 const chipLink = ({ isActive }: { isActive: boolean }) =>
   cx(
-    'shrink-0 rounded-pill px-3 py-1.5 text-caption font-semibold tracking-tight transition-colors',
+    'flex min-h-10 shrink-0 items-center rounded-pill px-3 text-caption font-semibold tracking-tight transition-colors',
     isActive ? 'bg-surface-solid text-label shadow-glass' : 'text-tertiary hover:text-secondary',
   );
 
 export function AdminLayout() {
   const { me } = useAuth();
   const sichtbar = sectionsFor(me);
+  const { pathname } = useLocation();
+  const stripRef = useRef<HTMLDivElement>(null);
+
+  // Die mobile Leiste ist breiter als der Bildschirm: aktiven Eintrag mittig ins Bild holen.
+  // Bewusst kein scrollIntoView: das verschiebt auch den Seiten-Container (overflow-hidden).
+  useEffect(() => {
+    const strip = stripRef.current;
+    const aktiv = strip?.querySelector<HTMLElement>('a[aria-current="page"]');
+    if (!strip || !aktiv) return;
+    strip.scrollLeft = aktiv.offsetLeft - (strip.clientWidth - aktiv.offsetWidth) / 2;
+  }, [pathname]);
 
   return (
     <div className="relative min-h-full overflow-hidden bg-bg md:overflow-clip">
@@ -44,10 +56,11 @@ export function AdminLayout() {
         {/* Desktop: Sub-Sidebar links */}
         <aside
           data-testid="admin-sub-sidebar"
+          aria-label="Verwaltungsmenü"
           className="hidden md:sticky md:top-0 md:block md:h-dvh md:w-52 md:shrink-0 md:self-start md:overflow-y-auto md:border-r-hairline md:border-border md:p-4"
         >
           <div className="px-2 pb-2 text-caption-bold text-tertiary uppercase">Verwaltung</div>
-          <nav className="flex flex-col gap-0.5">
+          <nav aria-label="Verwaltung" className="flex flex-col gap-0.5">
             <NavLink to="/admin" end className={subNavLink}>
               <LayoutGrid size={18} className="shrink-0 opacity-70" />
               Übersicht
@@ -63,10 +76,11 @@ export function AdminLayout() {
 
         {/* Mobile/schmal: horizontaler Tab-Strip oben (sticky, scrollbar) */}
         <div
+          ref={stripRef}
           data-testid="admin-tab-strip"
           className="sticky top-0 z-10 mb-1 overflow-x-auto border-b-hairline border-border bg-surface/80 backdrop-blur-sm md:hidden"
         >
-          <nav className="flex gap-1 px-4 py-2">
+          <nav aria-label="Verwaltung" className="flex gap-1 px-4 py-2">
             <NavLink to="/admin" end className={chipLink}>
               Übersicht
             </NavLink>

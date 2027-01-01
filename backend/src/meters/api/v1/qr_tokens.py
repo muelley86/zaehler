@@ -254,7 +254,7 @@ def render_qr(
         # Client eine generische Meldung geben — Exception-Klasse/-Message
         # bleiben im Log, landen aber nicht in der HTTP-Antwort.
         logger.exception(
-            "QR-Render fehlgeschlagen fuer Token %s… (format=%s)", token_str[:2], format
+            "QR-Render fehlgeschlagen für Token %s… (format=%s)", token_str[:2], format
         )
         raise ProblemError(
             status_code=500,

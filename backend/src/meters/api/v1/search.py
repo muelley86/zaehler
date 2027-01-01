@@ -58,11 +58,10 @@ def search(
     pattern = f"%{needle.lower()}%"
 
     # Ein Statement, das alle MPs einsammelt, die in IRGENDEINEM unserer
-    # Such-Felder einen Substring-Treffer haben. ``func.lower`` auf beiden
-    # Seiten, damit Umlaute/Sonderzeichen sauber case-insensitive matchen
-    # (SQLite-LIKE ist nur ASCII-ci von Haus aus).
+    # Such-Felder einen Substring-Treffer haben. ``unicode_lower`` (siehe
+    # ``meters.db``), weil SQLites lower()/LIKE Umlaute nicht umwandeln.
     pm_subq = select(PhysicalMeter.measuring_point_id).where(
-        func.lower(PhysicalMeter.serial_number).like(pattern)
+        func.unicode_lower(PhysicalMeter.serial_number).like(pattern)
     )
     # Owner-Subquery: MP-IDs, die in *irgendeiner* Periode (auch historisch)
     # einen Owner mit passendem Namen ODER passender Notiz hatten.
@@ -71,8 +70,8 @@ def search(
         .join(Owner, OwnerAssignment.owner_id == Owner.id)
         .where(
             or_(
-                func.lower(Owner.name).like(pattern),
-                func.lower(Owner.note).like(pattern),
+                func.unicode_lower(Owner.name).like(pattern),
+                func.unicode_lower(Owner.note).like(pattern),
             )
         )
     )
@@ -87,17 +86,17 @@ def search(
         )
         .where(
             or_(
-                func.lower(MeasuringPoint.name).like(pattern),
-                func.lower(MeasuringPoint.contract_number).like(pattern),
-                func.lower(MeasuringPoint.market_location).like(pattern),
-                func.lower(MeasuringPoint.installation_location).like(pattern),
-                func.lower(Location.name).like(pattern),
-                func.lower(MainLocation.name).like(pattern),
-                func.lower(Location.note).like(pattern),
-                func.lower(MainLocation.note).like(pattern),
-                func.lower(Location.address_street).like(pattern),
-                func.lower(Location.address_postcode).like(pattern),
-                func.lower(Location.address_city).like(pattern),
+                func.unicode_lower(MeasuringPoint.name).like(pattern),
+                func.unicode_lower(MeasuringPoint.contract_number).like(pattern),
+                func.unicode_lower(MeasuringPoint.market_location).like(pattern),
+                func.unicode_lower(MeasuringPoint.installation_location).like(pattern),
+                func.unicode_lower(Location.name).like(pattern),
+                func.unicode_lower(MainLocation.name).like(pattern),
+                func.unicode_lower(Location.note).like(pattern),
+                func.unicode_lower(MainLocation.note).like(pattern),
+                func.unicode_lower(Location.address_street).like(pattern),
+                func.unicode_lower(Location.address_postcode).like(pattern),
+                func.unicode_lower(Location.address_city).like(pattern),
                 MeasuringPoint.id.in_(pm_subq),
                 MeasuringPoint.id.in_(owner_subq),
             )

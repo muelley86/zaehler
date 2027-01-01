@@ -9,6 +9,7 @@ Stall (Faktor 10) 100 -> 150 = 500 kWh, Pumpe 0 -> 200 = 200 kWh, Generator (int
 from __future__ import annotations
 
 import calendar
+import json
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, cast
@@ -18,7 +19,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from meters.api.v1 import billing_runs
 from meters.core.problem import ProblemError
+from meters.db import SessionLocal
 from meters.models import (
     BillingInvoice,
     BillingInvoicePosition,
@@ -28,7 +31,7 @@ from meters.models import (
     Register,
     User,
 )
-from meters.services.billing_run import finalize_run
+from meters.services.billing_run import assert_entwurf, finalize_run
 
 BASE = "/api/v1/billing-circles"
 
@@ -818,3 +821,200 @@ def test_mieter_gleichnamig_mit_eigentuemer_eine_rechnung(
     extern = next(e for e in anhang["empfaenger"] if e["owner_name"] == "Muster A KG")
     assert [z["label"] for z in extern["lines"]] == ["Stall", "Pumpe", "Rest"]
     assert extern["eur"] == "225.00"
+
+
+def _ende_setzen(client: TestClient, cid: int, label: str, valid_to: str) -> None:
+    positionen = cast(list[dict[str, Any]], client.get(f"{BASE}/{cid}/positions").json())
+    pid = next(p["id"] for p in positionen if p["label"] == label)
+    _ok(client.patch(f"{BASE}/{cid}/positions/{pid}", json={"valid_to": valid_to}))
+
+
+@pytest.mark.parametrize("ende", ["2026-08-20", "2026-08-31"])
+def test_position_die_im_monat_endet_wird_gemeldet(
+    admin_client: TestClient, admin_user: User, db: Session, ende: str
+) -> None:
+    """Ohne Hinweis landete der Verbrauch des Monats still in der Restposition."""
+    cid, _ = _setup(admin_client, db, admin_user)
+    _ende_setzen(admin_client, cid, "Generator", ende)
+    run = _ok(admin_client.post(f"{BASE}/{cid}/runs", json={"monat": "2026-08"}), 201)
+    assert ("Generator", "position_endet_im_monat", False) in _codes(run)
+    meldung = next(b["message"] for b in run["befunde"] if b["label"] == "Generator")
+    assert "01.09.2026" in meldung
+
+
+@pytest.mark.parametrize("ende", ["2026-08-01", "2026-09-01"])
+def test_position_die_zur_monatsgrenze_endet_wird_nicht_gemeldet(
+    admin_client: TestClient, admin_user: User, db: Session, ende: str
+) -> None:
+    cid, _ = _setup(admin_client, db, admin_user)
+    _ende_setzen(admin_client, cid, "Generator", ende)
+    run = _ok(admin_client.post(f"{BASE}/{cid}/runs", json={"monat": "2026-08"}), 201)
+    assert "position_endet_im_monat" not in [code for _, code, _ in _codes(run)]
+
+
+def test_nachfolger_derselben_messstelle_braucht_keinen_hinweis(
+    admin_client: TestClient, admin_user: User, db: Session
+) -> None:
+    """Fuehrt eine neue Position die Messstelle weiter, zaehlt der ganze Monat dort."""
+    cid, mps = _setup(admin_client, db, admin_user)
+    _ende_setzen(admin_client, cid, "Generator", "2026-08-20")
+    _position(
+        admin_client,
+        cid,
+        label="Generator neu",
+        kind="meter",
+        measuring_point_id=mps["Generator"],
+        valid_from="2026-08-20",
+    )
+    run = _ok(admin_client.post(f"{BASE}/{cid}/runs", json={"monat": "2026-08"}), 201)
+    assert "position_endet_im_monat" not in [code for _, code, _ in _codes(run)]
+
+
+def _pumpe_aendern(client: TestClient, url: str, run: dict[str, Any]) -> Any:
+    line = _zeile(run, "Pumpe")["id"]
+    body = {"manual_stand_neu": "900", "manual_note": "zu spaet"}
+    return client.patch(f"{url}/lines/{line}", json=body)
+
+
+def _excel_uebernehmen(client: TestClient, url: str, run: dict[str, Any]) -> Any:
+    daten = client.get(f"{url}/monats-json").json()
+    daten["verbraucher"]["Pumpe"]["stand_neu"] = 900
+    datei = {"file": ("x.json", json.dumps(daten).encode(), "application/json")}
+    return client.post(f"{url}/excel-import?uebernehmen=true", files=datei)
+
+
+@pytest.mark.parametrize(
+    "aendern",
+    [
+        pytest.param(_pumpe_aendern, id="zeile"),
+        pytest.param(lambda c, url, _: c.patch(url, json={"aufschlag_ct": "5"}), id="parameter"),
+        pytest.param(lambda c, url, _: c.post(f"{url}/refresh"), id="aktualisieren"),
+        pytest.param(lambda c, url, _: c.delete(url), id="loeschen"),
+        pytest.param(_excel_uebernehmen, id="excel"),
+    ],
+)
+def test_gleichzeitig_festgeschriebener_lauf_bleibt_unveraendert(
+    admin_client: TestClient,
+    admin_user: User,
+    db: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    aendern: Any,
+) -> None:
+    """Der Lauf wird festgeschrieben, nachdem die zweite Anfrage ihn als Entwurf geladen hat."""
+    cid, _ = _setup(admin_client, db, admin_user)
+    run = _ok(admin_client.post(f"{BASE}/{cid}/runs", json={"monat": "2026-08"}), 201)
+    url = f"{BASE}/{cid}/runs/{run['id']}"
+    aktiv = True
+    original = assert_entwurf
+
+    def dazwischen(geladen: BillingRun) -> None:
+        nonlocal aktiv
+        original(geladen)
+        if aktiv:
+            aktiv = False
+            with SessionLocal() as andere:
+                finalize_run(andere, andere.get_one(BillingRun, run["id"]), admin_user.id)
+                andere.commit()
+
+    monkeypatch.setattr(billing_runs, "assert_entwurf", dazwischen)
+    monkeypatch.setattr("meters.services.billing_run.assert_entwurf", dazwischen)
+
+    assert aendern(admin_client, url, run).status_code == 409
+    danach = _ok(admin_client.get(url))
+    assert danach["status"] == "festgeschrieben"
+    assert (danach["result"]["preis_eur"], danach["aufschlag_ct"]) == ("0.25", "0")
+    assert _zeile(danach, "Pumpe")["kwh"] == "200"
+
+
+_NEUER_KOPF = {
+    "code": "NORD2",
+    "name": "Umbenannt",
+    "rechnungsleger": "Neue Firma AG",
+    "abnahmestelle": "AID-999",
+    "marktlokation": "99999999999",
+}
+
+
+def _anhang_kopf(client: TestClient, cid: int, run_id: int) -> dict[str, Any]:
+    kopf = _ok(client.get(f"{BASE}/{cid}/runs/{run_id}/anhang"))["head"]
+    return cast(dict[str, Any], kopf)
+
+
+def test_anhang_eines_festgeschriebenen_laufs_behaelt_die_kopfdaten(
+    admin_client: TestClient, admin_user: User, db: Session
+) -> None:
+    cid, _ = _setup(admin_client, db, admin_user)
+    run = _ok(admin_client.post(f"{BASE}/{cid}/runs", json={"monat": "2026-08"}), 201)
+    _ok(admin_client.post(f"{BASE}/{cid}/runs/{run['id']}/finalize"))
+    vorher = _anhang_kopf(admin_client, cid, run["id"])
+    _ok(admin_client.patch(f"{BASE}/{cid}", json=_NEUER_KOPF))
+    assert _anhang_kopf(admin_client, cid, run["id"]) == vorher
+
+
+def test_anhang_vor_dieser_regel_festgeschriebener_laeufe_friert_beim_umbenennen_ein(
+    admin_client: TestClient, admin_user: User, db: Session
+) -> None:
+    """Laeufe ohne gespeicherte Kopfdaten bekommen sie, bevor sich der Kreis aendert."""
+    cid, _ = _setup(admin_client, db, admin_user)
+    run = _ok(admin_client.post(f"{BASE}/{cid}/runs", json={"monat": "2026-08"}), 201)
+    _ok(admin_client.post(f"{BASE}/{cid}/runs/{run['id']}/finalize"))
+    alt = db.get_one(BillingRun, run["id"])
+    alt.result = {k: v for k, v in (alt.result or {}).items() if k != "kopf"}
+    db.commit()
+    vorher = _anhang_kopf(admin_client, cid, run["id"])
+    assert vorher["rechnungsleger"] == "Musterhof GmbH"
+    _ok(admin_client.patch(f"{BASE}/{cid}", json=_NEUER_KOPF))
+    assert _anhang_kopf(admin_client, cid, run["id"]) == vorher
+
+
+def test_anhang_des_entwurfs_folgt_dem_kreis(
+    admin_client: TestClient, admin_user: User, db: Session
+) -> None:
+    cid, _ = _setup(admin_client, db, admin_user)
+    run = _ok(admin_client.post(f"{BASE}/{cid}/runs", json={"monat": "2026-08"}), 201)
+    _ok(admin_client.patch(f"{BASE}/{cid}", json=_NEUER_KOPF))
+    assert _anhang_kopf(admin_client, cid, run["id"])["rechnungsleger"] == "Neue Firma AG"
+
+
+@pytest.mark.parametrize("wert", ["1e-3000000", "0e-3000000"])
+def test_extreme_nachkommastellen_werden_abgelehnt(
+    admin_client: TestClient, admin_user: User, db: Session, wert: str
+) -> None:
+    """Ausgeschrieben haette die Antwort Millionen Zeichen."""
+    cid, _ = _setup(admin_client, db, admin_user)
+    run = _ok(admin_client.post(f"{BASE}/{cid}/runs", json={"monat": "2026-08"}), 201)
+    url = f"{BASE}/{cid}/runs/{run['id']}"
+    zeile = f"{url}/lines/{_zeile(run, 'Pumpe')['id']}"
+    body = {"manual_stand_alt": wert, "manual_note": "x"}
+    assert admin_client.patch(zeile, json=body).status_code == 422
+    assert admin_client.patch(url, json={"aufschlag_ct": wert}).status_code == 422
+    anlegen = {"monat": "2026-08", "zusatzkosten": wert}
+    assert admin_client.post(f"{BASE}/{cid}/runs", json=anlegen).status_code == 422
+
+
+def test_ueberlauf_korrektur_bei_manuellem_stand_wird_gemeldet(
+    admin_client: TestClient, admin_user: User, db: Session
+) -> None:
+    """Nach einem Tippfehler bleibt der Ueberlauf-Zuschlag stehen, wenn nur der Stand berichtigt
+    wird - der Verbrauch ist dann um den Hoechstwert zu gross."""
+    cid, mps = _setup(admin_client, db, admin_user)
+    reg = db.scalars(
+        select(Register).join(PhysicalMeter).where(PhysicalMeter.measuring_point_id == mps["Pumpe"])
+    ).one()
+    reg.max_value = Decimal("1000")
+    db.commit()
+    _stand(db, admin_user, mps["Pumpe"], "2026-09-30", "20")
+    _stand(db, admin_user, mps["Pumpe"], "2026-10-31", "50")
+    _invoice(db, cid, "2026-09")
+    run = _ok(admin_client.post(f"{BASE}/{cid}/runs", json={"monat": "2026-09"}), 201)
+    pumpe = _zeile(run, "Pumpe")
+    assert pumpe["korrektur_kwh"] == "1000"
+    assert "ueberlauf_manuell" not in [code for _, code, _ in _codes(run)]
+
+    url = f"{BASE}/{cid}/runs/{run['id']}/lines/{pumpe['id']}"
+    body = {"manual_stand_neu": "220", "manual_note": "Tippfehler"}
+    falsch = _ok(admin_client.patch(url, json=body))
+    assert ("Pumpe", "ueberlauf_manuell", False) in _codes(falsch)
+    richtig = _ok(admin_client.patch(url, json={"manual_korrektur_kwh": "0"}))
+    assert _zeile(richtig, "Pumpe")["kwh"] == "20"
+    assert "ueberlauf_manuell" not in [code for _, code, _ in _codes(richtig)]

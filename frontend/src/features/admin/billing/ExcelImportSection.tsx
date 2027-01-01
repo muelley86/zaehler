@@ -11,7 +11,7 @@ import { api } from '@/lib/api';
 import type { BillingExcelImportRead, ExcelImportLine, ExcelImportStatus } from '@/lib/types';
 
 import { errorText } from './circleForm';
-import { num } from './runFormat';
+import { numGenau } from './runFormat';
 
 const MAX_BYTES = 1024 * 1024;
 
@@ -39,10 +39,10 @@ function Werte({
   neu: string | null;
   korr: string | null;
 }) {
-  const korrektur = korr !== null && Number(korr) !== 0 ? ` · Korr. ${num(korr)}` : '';
+  const korrektur = korr !== null && Number(korr) !== 0 ? ` · Korr. ${numGenau(korr)}` : '';
   return (
     <span className="tabular-nums">
-      {num(alt) || '—'} → {num(neu) || '—'}
+      {numGenau(alt) || '—'} → {numGenau(neu) || '—'}
       {korrektur}
     </span>
   );
@@ -142,7 +142,7 @@ export function ExcelImportSection({ base, onApplied }: { base: string; onApplie
               <ul className="list-disc pl-5">
                 {bericht.parameter.map((p) => (
                   <li key={p.feld}>
-                    {PARAMETER_LABEL[p.feld]}: {num(p.app)} → {num(p.excel)}
+                    {PARAMETER_LABEL[p.feld]}: {numGenau(p.app)} → {numGenau(p.excel)}
                   </li>
                 ))}
               </ul>

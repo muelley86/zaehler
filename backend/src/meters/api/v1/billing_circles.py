@@ -20,6 +20,7 @@ from meters.models import (
     BillingInvoice,
     BillingPosition,
     BillingPositionKind,
+    Owner,
 )
 from meters.schemas.billing_circle import (
     BillingCheckRead,
@@ -30,6 +31,7 @@ from meters.schemas.billing_circle import (
     BillingPositionOrder,
     BillingPositionRead,
     BillingPositionUpdate,
+    BillingRecipientOption,
     UnassignedMeterRead,
 )
 from meters.schemas.billing_history import BillingHistory
@@ -53,6 +55,7 @@ from meters.services.billing_history import history
 from meters.services.billing_import import run_import
 from meters.services.billing_overview import overview
 from meters.services.billing_readings import readings_for_month
+from meters.services.billing_run import festgeschriebene_koepfe_einfrieren
 
 router = APIRouter(prefix="/billing-circles", tags=["billing"])
 
@@ -213,6 +216,13 @@ def unassigned(
     return unassigned_meters(db, stichtag or date.today())
 
 
+@router.get("/recipients", response_model=list[BillingRecipientOption])
+def recipient_options(db: DbDep, _user: BillingUser) -> list[BillingRecipientOption]:
+    """Eigentuemer als Empfaenger der Restposition; ``/owners`` ist der Verwaltung vorbehalten."""
+    rows = db.scalars(select(Owner).order_by(func.lower(Owner.name)))
+    return [BillingRecipientOption.model_validate(o) for o in rows]
+
+
 _MONAT = r"^(19|20)\d{2}-(0[1-9]|1[0-2])$"
 
 
@@ -254,6 +264,7 @@ def update_circle(
     user: BillingUser,
 ) -> BillingCircleRead:
     circle = _circle(db, circle_id)
+    festgeschriebene_koepfe_einfrieren(db, circle)
     diff: dict[str, object] = {}
     for name in sorted(payload.model_fields_set):
         neu = getattr(payload, name)
@@ -447,7 +458,7 @@ def delete_position(
         raise ProblemError(
             status_code=409,
             title="Billing position has sub-meters",
-            detail="Die Position ist Hauptzaehler anderer Positionen - erst diese aendern.",
+            detail="Die Position ist Hauptzähler anderer Positionen - erst diese ändern.",
         )
     record(
         db,
@@ -459,7 +470,7 @@ def delete_position(
         ip_address=client_ip(request),
     )
     db.delete(position)
-    _commit_delete(db, "Die Position wird noch als Hauptzaehler verwendet.")
+    _commit_delete(db, "Die Position wird noch als Hauptzähler verwendet.")
 
 
 @router.get("/{circle_id}/check", response_model=BillingCheckRead)

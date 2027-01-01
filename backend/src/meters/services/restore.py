@@ -486,6 +486,27 @@ def _rollback_photos(staged_photos: Path, bak_dir: Path, had_old: bool) -> None:
         logger.exception("Foto-Rollback fehlgeschlagen — manueller Eingriff nötig.")
 
 
+def _rollback_db(safety_db: Path, live_db: Path, stamp: str) -> str:
+    """Vorherigen Stand zurückspielen; liefert den Satz für die Fehlermeldung.
+
+    Scheitert auch das, ist ``safety_db`` die letzte Kopie der Daten. Sie wandert dann aus
+    dem Staging-Verzeichnis, das nach ``STAGE_TTL`` gelöscht wird, daneben.
+    """
+    try:
+        snapshot_sqlite(safety_db, live_db)
+    except sqlite3.Error:
+        rescue = settings.media_dir.parent / f"meters-rettung-{stamp}.db"
+        os.replace(safety_db, rescue)
+        logger.exception(
+            "DB-Rollback fehlgeschlagen — manueller Eingriff nötig! Sicherheitskopie: %s", rescue
+        )
+        return (
+            "Auch das Zurückspielen des vorherigen Stands ist gescheitert. Die "
+            f"Sicherheitskopie liegt auf dem Server als „{rescue.name}“ neben dem Foto-Ordner."
+        )
+    return "Der vorherige Stand wurde wiederhergestellt."
+
+
 def _restore_failed(detail: str) -> ProblemError:
     return ProblemError(status_code=500, title="Wiederherstellung fehlgeschlagen", detail=detail)
 
@@ -576,16 +597,10 @@ def _replace_everything(
             raise sqlite3.Error("quick_check nach dem Swap nicht 'ok'")
     except sqlite3.Error as exc:
         logger.exception("DB-Swap fehlgeschlagen — Rollback")
-        try:
-            snapshot_sqlite(safety_db, live_db)
-        except sqlite3.Error:
-            logger.exception("DB-Rollback fehlgeschlagen — manueller Eingriff nötig!")
+        outcome = _rollback_db(safety_db, live_db, stamp)
         _rollback_photos(staged_photos, bak_dir, had_old_photos)
         engine.dispose()
-        raise _restore_failed(
-            "Die Datenbank konnte nicht ersetzt werden — der vorherige Stand "
-            "wurde wiederhergestellt."
-        ) from exc
+        raise _restore_failed(f"Die Datenbank konnte nicht ersetzt werden. {outcome}") from exc
 
     engine.dispose()  # frische Connections sehen den neuen Stand
 
@@ -597,15 +612,11 @@ def _replace_everything(
             migrations_applied = True
         except Exception as exc:
             logger.exception("Migration des Backups fehlgeschlagen — Rollback")
-            try:
-                snapshot_sqlite(safety_db, live_db)
-            except sqlite3.Error:
-                logger.exception("DB-Rollback fehlgeschlagen — manueller Eingriff nötig!")
+            outcome = _rollback_db(safety_db, live_db, stamp)
             _rollback_photos(staged_photos, bak_dir, had_old_photos)
             engine.dispose()
             raise _restore_failed(
-                "Die Migration des Backups ist fehlgeschlagen — der vorherige "
-                "Stand wurde wiederhergestellt."
+                f"Die Migration des Backups ist fehlgeschlagen. {outcome}"
             ) from exc
 
     # Ab hier ist der Backup-Stand verbindlich — Fehler in den Folge-Schritten

@@ -72,7 +72,7 @@ def zeitraum(von: str | None, bis: str | None, heute: date | None = None) -> tup
         raise ProblemError(
             status_code=422,
             title="Period too long",
-            detail=f"Die Uebersicht zeigt hoechstens {MAX_MONATE} Monate.",
+            detail=f"Die Übersicht zeigt höchstens {MAX_MONATE} Monate.",
         )
     return start, ende
 

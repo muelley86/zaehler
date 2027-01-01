@@ -5,6 +5,12 @@ import { VitePWA } from 'vite-plugin-pwa';
 import fs from 'node:fs';
 import path from 'node:path';
 
+import {
+  API_CACHE_NAME,
+  isCacheableApiRead,
+  markCachedResponse,
+} from './src/lib/offline/apiCache.ts';
+
 const BACKEND = process.env.VITE_DEV_API ?? 'http://localhost:8000';
 
 // Kanonische Versions-Quelle ist ``.release-please-manifest.json`` im
@@ -91,17 +97,11 @@ export default defineConfig({
             },
           },
           {
-            // Auth-Endpoints (/api/v1/auth/...) explizit AUSSCHLIESSEN —
-            // sonst kann der SW nach Logout/Session-Wechsel veraltete
-            // /auth/me-Antworten aus dem Cache liefern und den User
-            // fälschlich als angemeldet ausgeben.
-            urlPattern: ({ url, request }) =>
-              url.pathname.startsWith('/api/') &&
-              !url.pathname.startsWith('/api/v1/auth/') &&
-              request.method === 'GET',
+            // Nur JSON-Lesedaten der App; Downloads, Fotos und Auth nie.
+            urlPattern: isCacheableApiRead,
             handler: 'NetworkFirst',
             options: {
-              cacheName: 'api-get',
+              cacheName: API_CACHE_NAME,
               networkTimeoutSeconds: 5,
               // Offline-Lesemodus: Einträge lange behalten, damit unterwegs
               // (Server nur im Heimnetz erreichbar) der letzte bekannte Stand
@@ -110,6 +110,7 @@ export default defineConfig({
               // sie bestimmt nur, wie alt ein Cache-FALLBACK sein darf.
               expiration: { maxEntries: 200, maxAgeSeconds: 60 * 60 * 24 * 30 },
               cacheableResponse: { statuses: [200] },
+              plugins: [{ cachedResponseWillBeUsed: markCachedResponse }],
             },
           },
         ],

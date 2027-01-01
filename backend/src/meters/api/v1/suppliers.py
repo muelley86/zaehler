@@ -30,6 +30,8 @@ from meters.services.supplier_assignment import select_measuring_points_for_supp
 
 router = APIRouter(prefix="/suppliers", tags=["suppliers"])
 
+_REQUIRED_FIELDS = ("name",)
+
 
 @router.get("", response_model=list[SupplierRead])
 def list_suppliers(db: DbDep, _admin: AdminUser) -> list[SupplierRead]:
@@ -112,7 +114,9 @@ def update_supplier(
         "note",
     ):
         new_value = getattr(payload, field_name)
-        if new_value is not None and new_value != getattr(obj, field_name):
+        # Ausdruecklich gesendetes null leert ein Feld; Pflichtfelder bleiben unveraendert.
+        clears = field_name in payload.model_fields_set and field_name not in _REQUIRED_FIELDS
+        if (new_value is not None or clears) and new_value != getattr(obj, field_name):
             diff[field_name] = {"from": getattr(obj, field_name), "to": new_value}
             setattr(obj, field_name, new_value)
     if diff:

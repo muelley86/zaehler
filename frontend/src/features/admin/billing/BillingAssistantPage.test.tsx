@@ -264,4 +264,72 @@ describe('BillingAssistantPage', () => {
     );
     expect(screen.queryByRole('button', { name: 'Festschreiben' })).not.toBeInTheDocument();
   });
+
+  it('übernimmt keine Rechnung eines anderen Monats', async () => {
+    server.use(
+      ...handler([], []),
+      http.post('/api/v1/billing-circles/1/invoices', () =>
+        HttpResponse.json(
+          { ...RECHNUNG, nummer: 'JULI-1', period_month: '2026-07' },
+          { status: 201 },
+        ),
+      ),
+    );
+    renderWithRouter(<BillingAssistantPage />, START);
+
+    fireEvent.change(await screen.findByLabelText('Rechnung für 2026-08 importieren (PDF)'), {
+      target: { files: [new File(['%PDF-'], 'a.pdf', { type: 'application/pdf' })] },
+    });
+
+    expect(await screen.findByText(/Rechnung JULI-1 gehört zu 07\/26/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Rechnung für 2026-08 importieren (PDF)')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Entwurf anlegen' })).toBeDisabled();
+  });
+
+  it('zeigt nach einem Monatswechsel mit Ladefehler nichts vom alten Monat', async () => {
+    let kaputt = false;
+    server.use(
+      http.get('/api/v1/billing-circles/1/runs', () =>
+        kaputt
+          ? HttpResponse.json({ title: 'Kaputt', status: 500 }, { status: 500 })
+          : HttpResponse.json([lauf('entwurf', false)]),
+      ),
+      ...handler([lauf('entwurf', false)]),
+    );
+    renderWithRouter(<BillingAssistantPage />, START);
+    await screen.findByRole('button', { name: 'Festschreiben' });
+
+    kaputt = true;
+    fireEvent.change(screen.getByLabelText('Abrechnungsmonat'), { target: { value: '2026-07' } });
+
+    expect(await screen.findByText('Kaputt')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Festschreiben' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Rechnung TEST-0001/)).not.toBeInTheDocument();
+    // Ohne geladenen Monat ist unbekannt, ob die Rechnung fehlt: kein Import anbieten.
+    expect(screen.queryByLabelText(/^Rechnung für/)).not.toBeInTheDocument();
+  });
+
+  it('schreibt erst nach einer Rückfrage fest', async () => {
+    const rueckfrage = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    let aufrufe = 0;
+    const laeufe = [lauf('entwurf', false)];
+    server.use(
+      ...handler(laeufe),
+      http.post('/api/v1/billing-circles/1/runs/7/finalize', () => {
+        aufrufe += 1;
+        laeufe[0] = lauf('festgeschrieben', false);
+        return HttpResponse.json(laeufe[0]);
+      }),
+    );
+    renderWithRouter(<BillingAssistantPage />, START);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Festschreiben' }));
+    expect(rueckfrage).toHaveBeenCalledOnce();
+    expect(aufrufe).toBe(0);
+
+    rueckfrage.mockReturnValue(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Festschreiben' }));
+    expect(await screen.findByText(/Festgeschrieben – Version 1/)).toBeInTheDocument();
+    expect(aufrufe).toBe(1);
+  });
 });

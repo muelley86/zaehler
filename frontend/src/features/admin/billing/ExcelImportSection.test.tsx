@@ -102,4 +102,18 @@ describe('ExcelImportSection', () => {
       expect(screen.queryByRole('button', { name: 'Werte übernehmen' })).not.toBeInTheDocument(),
     );
   });
+
+  it('rundet Parameter in der Vorschau nicht', async () => {
+    server.use(
+      http.post(PFAD, () =>
+        HttpResponse.json({
+          ...bericht(false),
+          parameter: [{ feld: 'aufschlag_prozent', app: '0.032', excel: '0.0325' }],
+        }),
+      ),
+    );
+    renderWithRouter(<ExcelImportSection base="/billing-circles/1/runs/7" onApplied={vi.fn()} />);
+    waehlen();
+    expect(await screen.findByText('Aufschlag (Anteil): 0,032 → 0,0325')).toBeInTheDocument();
+  });
 });

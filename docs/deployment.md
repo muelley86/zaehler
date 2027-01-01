@@ -29,8 +29,9 @@ Alles läuft über ein zentrales Verwaltungsskript:
 ## Datenpfad
 
 - DB-Datei: `/opt/zaehler/data/meters.db`
+- Fotos: `/opt/zaehler/repo/data/media/photos/`
 - Konfiguration: `/opt/zaehler/data/meters.env`
-- Backups: `/opt/zaehler/backups/`
+- Backups: `/opt/zaehler/backups/` (Datenbank und Fotos als getrennte Archive)
 
 Die `data/`- und `backups/`-Verzeichnisse werden vom Skript **nie** gelöscht
 oder überschrieben. Verlierst du sie trotzdem (z. B. weil der ganze Container
@@ -67,7 +68,8 @@ Der `upgrade-all`-Workflow ist konservativ:
 2. **Tools** — `uv self update`, `pnpm self-update`. Hält die Toolchain
    automatisch aktuell.
 3. **App** —
-   1. Vor jeder Aktion automatisches DB-Backup
+   1. Vor jeder Aktion automatisches Backup; scheitert es, bricht das Update ab
+      (bewusst ohne Sicherung: `--skip-backup`)
    2. Code-Update via `git pull --ff-only`
    3. Backend-Abhängigkeiten via `uv sync --frozen`
    4. Frontend-Build via `pnpm install --frozen-lockfile && pnpm build`

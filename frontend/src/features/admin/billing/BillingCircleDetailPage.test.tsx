@@ -101,8 +101,8 @@ function mockApi() {
       }),
     ),
     http.get('/api/v1/measuring-points', () => HttpResponse.json([])),
-    http.get('/api/v1/owners', () =>
-      HttpResponse.json([{ id: 3, name: 'Nord KG', internal_allocation: false }]),
+    http.get('/api/v1/billing-circles/recipients', () =>
+      HttpResponse.json([{ id: 3, name: 'Nord KG' }]),
     ),
   );
 }
@@ -205,6 +205,21 @@ describe('BillingCircleDetailPage', () => {
       valid_from: '2026-08-01',
       valid_to: null,
     });
+  });
+
+  it('meldet im Formular, wenn die Auswahllisten nicht geladen werden konnten', async () => {
+    mockApi();
+    server.use(
+      http.get('/api/v1/billing-circles/recipients', () =>
+        HttpResponse.json({ title: 'Kaputt', status: 500 }, { status: 500 }),
+      ),
+      http.get('/api/v1/measuring-points', () => HttpResponse.error()),
+    );
+    renderWithRouter(<BillingCircleDetailPage />);
+    fireEvent.click(await screen.findByRole('button', { name: /Position hinzufügen/ }));
+    expect(await screen.findByText('Messstellen konnten nicht geladen werden.')).toBeVisible();
+    fireEvent.change(screen.getByLabelText('Art'), { target: { value: 'rest' } });
+    expect(await screen.findByText('Kaputt')).toBeVisible();
   });
 
   it('sucht die Messstelle einer neuen Position per Suchfeld', async () => {

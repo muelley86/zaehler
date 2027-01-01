@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   formatDateDe,
@@ -6,8 +6,8 @@ import {
   formatDateTimeDe,
   formatDateTimeSecDe,
   formatDe,
-  formatDeInt,
   parseDe,
+  todayIso,
   toInputDateTime,
 } from './format';
 
@@ -28,9 +28,12 @@ describe('parseDe', () => {
     expect(parseDe('1.234.567,89')).toBe('1234567.89');
   });
 
-  it('akzeptiert Punkt als Dezimaltrenner ohne Komma', () => {
-    expect(parseDe('12.3')).toBe('123');
-  });
+  it.each(['12.3', '1234.5', '1234.56', '0.123', '12.3456', '1.2345,6'])(
+    'lehnt „%s" ab statt den Punkt stillschweigend zu entfernen',
+    (input) => {
+      expect(() => parseDe(input)).toThrow(/Komma/);
+    },
+  );
 
   it('akzeptiert führende und nachgestellte Whitespace', () => {
     expect(parseDe('  42,5  ')).toBe('42.5');
@@ -52,13 +55,8 @@ describe('parseDe', () => {
     expect(() => parseDe('1,2,3')).toThrow(RangeError);
   });
 
-  it('toleriert mehrfache Punkte als Tausender-Separator-Variante', () => {
-    // Aktuelles Verhalten: alle Punkte werden als Tausender-Trenner
-    // entfernt. Das ist absichtlich tolerant gegenüber „verrutschten"
-    // Eingaben — der Plausibilitätscheck fängt Unsinn auf der nächsten
-    // Ebene ab. Test pinnt das Verhalten fest, damit eine spätere
-    // Verschärfung absichtlich erfolgen muss.
-    expect(parseDe('1..2')).toBe('12');
+  it('wirft bei verrutschten Tausender-Punkten', () => {
+    expect(() => parseDe('1..2')).toThrow(RangeError);
   });
 });
 
@@ -81,16 +79,6 @@ describe('formatDe', () => {
 
   it('respektiert maximumFractionDigits Option', () => {
     expect(formatDe(1234.5678, { maximumFractionDigits: 0 })).toBe('1.235');
-  });
-});
-
-describe('formatDeInt', () => {
-  it('rundet auf 0 Nachkommastellen', () => {
-    expect(formatDeInt(1234.7)).toBe('1.235');
-  });
-
-  it('Fallback auf String bei NaN', () => {
-    expect(formatDeInt('foo')).toBe('foo');
   });
 });
 
@@ -150,5 +138,14 @@ describe('toInputDateTime', () => {
     // Datum aus ISO konstruieren, gleiches Datum zurück erwarten (Time-Zone-frei)
     const result = toInputDateTime('2026-05-04T08:30:00');
     expect(result).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
+  });
+});
+
+describe('todayIso', () => {
+  it('liefert kurz nach Mitternacht den neuen Tag, nicht den UTC-Vortag', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 5, 15, 0, 30));
+    expect(todayIso()).toBe('2026-06-15');
+    vi.useRealTimers();
   });
 });

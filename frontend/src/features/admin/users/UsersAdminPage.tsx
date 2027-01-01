@@ -14,8 +14,9 @@ import {
   Switch,
   TextField,
 } from '@/components/ui';
-import { ApiError, api } from '@/lib/api';
+import { ApiError, api, errorMessage } from '@/lib/api';
 import { formatDateTimeDe } from '@/lib/format';
+import { ROLE_LABELS } from '@/lib/roleLabels';
 import { useFilterPrefs } from '@/features/prefs/filter-prefs-context';
 import { enumCodec, useStickyState } from '@/lib/useStickyState';
 import type { Me, UserRead, UserRole } from '@/lib/types';
@@ -50,7 +51,7 @@ export function UsersAdminPage() {
       .get<UserRead[]>('/users')
       .then(setUsers)
       .catch((err: unknown) => {
-        if (err instanceof ApiError) setError(err.problem.detail ?? err.problem.title);
+        setError(errorMessage(err, 'Daten konnten nicht geladen werden.'));
       });
   }, [tick]);
 
@@ -111,8 +112,8 @@ export function UsersAdminPage() {
       ) : (
         <Card padded={false}>
           {/* Desktop-Tabelle */}
-          <div className="hidden md:block">
-            <div className="grid grid-cols-[40px_1.4fr_1.6fr_1fr_1fr_1.1fr_120px] items-center gap-3 border-b-hairline border-separator px-5 py-3 text-micro text-tertiary uppercase">
+          <div className="hidden xl:block">
+            <div className="grid grid-cols-[40px_minmax(0,1.4fr)_minmax(0,1.3fr)_100px_108px_minmax(0,1.1fr)_120px] items-center gap-3 border-b-hairline border-separator px-5 py-3 text-micro text-tertiary uppercase">
               <div />
               <div>Benutzer</div>
               <div>E-Mail</div>
@@ -129,7 +130,7 @@ export function UsersAdminPage() {
           </div>
 
           {/* Mobile-Liste */}
-          <ul className="divide-y divide-separator md:hidden">
+          <ul className="divide-y divide-separator xl:hidden">
             {visible.map((u) => (
               <UserListItem key={u.id} user={u} me={me} onChanged={refresh} />
             ))}
@@ -143,15 +144,10 @@ export function UsersAdminPage() {
 function UserAvatar({ user, size = 32 }: { user: UserRead; size?: number }) {
   const initial = user.username[0]?.toUpperCase() ?? '?';
   const gradient =
-    user.role === 'admin'
-      ? 'bg-gradient-primary'
-      : 'bg-[linear-gradient(135deg,var(--electricity),var(--gas))]';
+    user.role === 'admin' ? 'text-white bg-gradient-primary' : 'bg-fill-strong text-label';
   return (
     <div
-      className={cx(
-        'flex shrink-0 items-center justify-center rounded-full font-bold text-white',
-        gradient,
-      )}
+      className={cx('flex shrink-0 items-center justify-center rounded-full font-bold', gradient)}
       style={{ width: size, height: size, fontSize: Math.round(size * 0.42) }}
     >
       {initial}
@@ -163,7 +159,10 @@ function StatusDot({ active }: { active: boolean }) {
   return (
     <span
       aria-hidden
-      className={cx('inline-block h-2 w-2 rounded-full', active ? 'bg-success' : 'bg-quaternary')}
+      className={cx(
+        'inline-block h-2 w-2 shrink-0 rounded-full',
+        active ? 'bg-success' : 'bg-quaternary',
+      )}
     />
   );
 }
@@ -172,11 +171,11 @@ function RoleBadge({ role }: { role: UserRole }) {
   return (
     <span
       className={cx(
-        'rounded-badge px-2 py-0.5 text-caption font-semibold tracking-tight uppercase',
+        'rounded-badge px-2 py-0.5 text-caption font-semibold tracking-tight',
         role === 'admin' ? 'bg-primary-soft text-primary-deep' : 'bg-fill text-secondary',
       )}
     >
-      {role}
+      {ROLE_LABELS[role]}
     </span>
   );
 }
@@ -236,7 +235,7 @@ function UserRow({
     <>
       <li
         className={cx(
-          'grid grid-cols-[40px_1.4fr_1.6fr_1fr_1fr_1.1fr_120px] items-center gap-3 px-5 py-3.5',
+          'grid grid-cols-[40px_minmax(0,1.4fr)_minmax(0,1.3fr)_100px_108px_minmax(0,1.1fr)_120px] items-center gap-3 px-5 py-3.5',
           !user.is_active && 'opacity-60',
         )}
       >
@@ -259,7 +258,7 @@ function UserRow({
         <div
           className={cx(
             'truncate text-body-sm',
-            user.email ? 'text-secondary' : 'text-quaternary italic',
+            user.email ? 'text-secondary' : 'text-tertiary italic',
           )}
         >
           {user.email ?? '—'}

@@ -28,7 +28,7 @@ import {
   Select,
   TextField,
 } from '@/components/ui';
-import { ApiError, api } from '@/lib/api';
+import { ApiError, api, errorMessage } from '@/lib/api';
 import { formatDateTimeDe } from '@/lib/format';
 import type { QrTokenRead } from '@/lib/types';
 
@@ -168,7 +168,7 @@ export function QrCodesAdminPage() {
       .get<QrTokenRead[]>('/qr-tokens')
       .then(setTokens)
       .catch((err: unknown) => {
-        if (err instanceof ApiError) setError(err.problem.detail ?? err.problem.title);
+        setError(errorMessage(err, 'Daten konnten nicht geladen werden.'));
       });
   }, [tick]);
 
@@ -645,7 +645,7 @@ function TokenRow({
       await api.delete(`/qr-tokens/${token.token}/assign`);
       onChanged();
     } catch (err) {
-      if (err instanceof ApiError) window.alert(err.problem.detail ?? err.problem.title);
+      window.alert(errorMessage(err, 'Zuordnung konnte nicht gelöst werden.'));
     } finally {
       setBusy(false);
     }
@@ -663,7 +663,7 @@ function TokenRow({
       await api.delete(`/qr-tokens/${token.token}`);
       onChanged();
     } catch (err) {
-      if (err instanceof ApiError) window.alert(err.problem.detail ?? err.problem.title);
+      window.alert(errorMessage(err, 'Löschen fehlgeschlagen.'));
     } finally {
       setBusy(false);
     }

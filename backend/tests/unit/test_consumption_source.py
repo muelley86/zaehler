@@ -11,6 +11,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from decimal import Decimal
 
+import pytest
 from sqlalchemy import event
 from sqlalchemy.orm import Session
 
@@ -22,6 +23,7 @@ from meters.services.consumption_source import (
     SourceCache,
     points_for_measuring_point,
     prime_source_cache,
+    source_for,
 )
 from meters.services.meter_replacement import install_first_meter
 
@@ -192,3 +194,22 @@ def test_prime_source_cache_monthly_fills_empty_lists_for_mps_without_rows(db: S
         event.remove(engine, "before_cursor_execute", collect)
     assert points == []
     assert queries == []
+
+
+@pytest.mark.parametrize(
+    ("from_date", "to_date", "expected"),
+    [
+        (None, None, "monthly"),
+        (date(2024, 2, 1), date(2024, 2, 29), "monthly"),
+        (date(2024, 2, 1), None, "monthly"),
+        (None, date(2024, 2, 29), "monthly"),
+        (date(2024, 2, 10), None, "raw"),
+        (None, date(2024, 2, 28), "raw"),
+        (date(2024, 2, 1), date(2024, 2, 20), "raw"),
+    ],
+)
+def test_partial_months_need_raw_points(
+    from_date: date | None, to_date: date | None, expected: str
+) -> None:
+    for granularity in ("month", "year"):
+        assert source_for(granularity, from_date, to_date) == expected

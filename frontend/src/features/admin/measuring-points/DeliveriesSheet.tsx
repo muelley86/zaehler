@@ -3,7 +3,7 @@ import type { FormEvent } from 'react';
 import { Trash2 } from 'lucide-react';
 
 import { Button, Sheet, TextField } from '@/components/ui';
-import { ApiError, api } from '@/lib/api';
+import { ApiError, api, errorMessage } from '@/lib/api';
 import { formatDateTimeDe, formatDe, localInputToIso, nowForInput, parseDe } from '@/lib/format';
 import type { DeliveryRead, RegisterRead } from '@/lib/types';
 
@@ -31,7 +31,7 @@ export function DeliveriesSheet({
       .get<DeliveryRead[]>(`/registers/${register.id}/deliveries`)
       .then(setItems)
       .catch((err: unknown) => {
-        if (err instanceof ApiError) setError(err.problem.detail ?? err.problem.title);
+        setError(errorMessage(err, 'Daten konnten nicht geladen werden.'));
       });
   }, [open, register.id, tick]);
 
@@ -65,7 +65,7 @@ export function DeliveriesSheet({
       await api.delete(`/deliveries/${id}`);
       setTick((t) => t + 1);
     } catch (err) {
-      if (err instanceof ApiError) setError(err.problem.detail ?? err.problem.title);
+      setError(errorMessage(err, 'Löschen fehlgeschlagen.'));
     }
   }
 
@@ -131,7 +131,9 @@ export function DeliveriesSheet({
                     </div>
                   </div>
                   <div className="text-right">
-                    <div className="num text-headline text-primary">+ {formatDe(d.amount)}</div>
+                    <div className="num text-headline text-primary-deep">
+                      + {formatDe(d.amount)}
+                    </div>
                     <div className="text-caption text-tertiary">{register.unit}</div>
                   </div>
                   <button

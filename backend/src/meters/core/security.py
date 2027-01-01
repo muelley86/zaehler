@@ -30,7 +30,7 @@ def hash_password(password: str) -> str:
     zustaendig — sie liefern eine feldbezogene 422 statt einer 500.
     """
     if len(password.encode("utf-8")) > MAX_PASSWORD_BYTES:
-        raise ValueError(f"Passwort darf hoechstens {MAX_PASSWORD_BYTES} Bytes lang sein.")
+        raise ValueError(f"Passwort darf höchstens {MAX_PASSWORD_BYTES} Bytes lang sein.")
     return bcrypt.hashpw(
         password.encode("utf-8"),
         bcrypt.gensalt(rounds=settings.bcrypt_rounds),

@@ -9,16 +9,18 @@ Anfangsständen anlegen — alles in einer Transaktion.
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import cast
 from zoneinfo import ZoneInfo
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session as DbSession
 
 from meters.core.config import settings
 from meters.core.obis import RegisterDef, registers_for
 from meters.core.problem import ProblemError
+from meters.core.timeutil import to_local
 from meters.models import (
     AuditAction,
     AuditEntityType,
@@ -29,6 +31,10 @@ from meters.models import (
     Register,
 )
 from meters.services.audit import record
+from meters.services.reading_plausibility import (
+    STATUS_PLAUSIBILITY_WARNING,
+    check_value_in_series,
+)
 
 UNVERAENDERT = (
     object()
@@ -42,6 +48,18 @@ def _local_combine(d: date, t: time) -> datetime:
     Wanduhrzeit (z. B. 00:00) statt UTC-Mitternacht + Offset.
     """
     return datetime.combine(d, t, ZoneInfo(settings.timezone)).astimezone(UTC)
+
+
+def _coerce_readings(values: dict[str, Decimal | str]) -> dict[str, Decimal]:
+    readings = _coerce_decimal_map(values)
+    for key, value in readings.items():
+        if value < 0:
+            raise ProblemError(
+                status_code=400,
+                title="Ungültiger Zählerstand",
+                detail=f"Der Stand für '{key}' darf nicht negativ sein.",
+            )
+    return readings
 
 
 def _coerce_decimal_map(values: dict[str, Decimal | str]) -> dict[str, Decimal]:
@@ -79,7 +97,7 @@ def install_first_meter(
     konfigurierte Liste); für andere Typen werden OBIS-Defaults aus
     ``registers_for`` benutzt, sofern ``register_defs`` nicht gesetzt ist.
     """
-    initial = _coerce_decimal_map(initial_values)
+    initial = _coerce_readings(initial_values)
     if register_defs is not None:
         defs = list(register_defs)
     else:
@@ -134,6 +152,55 @@ def install_first_meter(
     return meter
 
 
+def _final_reading_at(removed_at: date) -> datetime:
+    return _local_combine(removed_at, time(23, 59, 0))
+
+
+def _check_final_readings(
+    db: DbSession, *, meter: PhysicalMeter, finals: dict[str, Decimal], removed_at: date
+) -> None:
+    """Warnt vor Endständen, die nicht zur Zeitreihe passen (bestätigbar wie beim Erfassen).
+
+    Die Auffälligkeiten aller Register werden gesammelt, weil eine Bestätigung für alle gilt.
+    """
+    final_at = _final_reading_at(removed_at)
+    # Monatswerte liegen auf 23:59:59: erst der Folgetag zählt als „nach dem Ausbau“.
+    next_day = _local_combine(removed_at + timedelta(days=1), time(0))
+    warnings: list[str] = []
+    for register in meter.registers:
+        if not register.is_active:
+            continue
+        prefix = f"{register.label} ({register.obis_code}): "
+        later = db.scalar(
+            select(Reading)
+            .where(Reading.register_id == register.id, Reading.reading_at >= next_day)
+            .order_by(Reading.reading_at.desc())
+            .limit(1)
+        )
+        if later is not None:
+            later_day = to_local(later.reading_at, settings.timezone).strftime("%d.%m.%Y")
+            warnings.append(
+                f"{prefix}Es gibt Erfassungen nach dem Ausbau (zuletzt am {later_day})."
+            )
+            continue
+        try:
+            check_value_in_series(
+                db, register=register, reading_at=final_at, value=finals[register.obis_code]
+            )
+        except ProblemError as exc:
+            warnings.append(f"{prefix}{exc.detail or exc.title}")
+    if warnings:
+        raise ProblemError(
+            status_code=STATUS_PLAUSIBILITY_WARNING,
+            title="Endstand passt nicht zu den Erfassungen",
+            detail="\n".join(warnings),
+            extra={
+                "warning": "final_reading_implausible",
+                "acknowledge_field": "acknowledge_warnings",
+            },
+        )
+
+
 def replace_meter(
     db: DbSession,
     *,
@@ -146,6 +213,7 @@ def replace_meter(
     user_id: int | None,
     ip_address: str | None,
     new_transformer_factor: object = UNVERAENDERT,
+    acknowledge_warnings: bool = False,
 ) -> PhysicalMeter:
     """``new_transformer_factor``: Faktor des neuen Geraets.
 
@@ -169,7 +237,17 @@ def replace_meter(
             detail="Es ist kein aktiver Zähler installiert, der getauscht werden könnte.",
         )
 
-    finals = _coerce_decimal_map(final_readings)
+    if removed_at < active_meter.installed_at:
+        raise ProblemError(
+            status_code=400,
+            title="Invalid replacement",
+            detail=(
+                "Das Ausbaudatum darf nicht vor dem Einbau des alten Zählers "
+                f"({active_meter.installed_at.strftime('%d.%m.%Y')}) liegen."
+            ),
+        )
+
+    finals = _coerce_readings(final_readings)
     expected = {r.obis_code for r in active_meter.registers if r.is_active}
     missing = expected - set(finals)
     if missing:
@@ -178,14 +256,34 @@ def replace_meter(
             title="Missing final readings",
             detail=f"Endstände fehlen: {sorted(missing)}",
         )
+    final_at = _final_reading_at(removed_at)
+    taken = db.scalar(
+        select(Register.obis_code)
+        .join(Reading, Reading.register_id == Register.id)
+        .where(Register.physical_meter_id == active_meter.id, Reading.reading_at == final_at)
+        .limit(1)
+    )
+    if taken is not None:
+        raise ProblemError(
+            status_code=409,
+            title="Reading already exists at this timestamp",
+            detail=(
+                f"Für {taken} ist am {removed_at.strftime('%d.%m.%Y')} um 23:59 Uhr bereits ein "
+                "Stand erfasst. Dort wird der Endstand gespeichert — bitte den vorhandenen "
+                "Eintrag löschen oder verschieben."
+            ),
+        )
+    if not acknowledge_warnings:
+        _check_final_readings(db, meter=active_meter, finals=finals, removed_at=removed_at)
 
+    taken_over = [r for r in active_meter.registers if r.is_active]
     for register in active_meter.registers:
         if register.obis_code in finals and register.is_active:
             db.add(
                 Reading(
                     register_id=register.id,
                     value=finals[register.obis_code],
-                    reading_at=_local_combine(removed_at, time(23, 59, 0)),
+                    reading_at=final_at,
                     note="Endstand vor Tausch",
                     created_by_user_id=user_id,
                 )
@@ -193,7 +291,7 @@ def replace_meter(
         register.is_active = False
     active_meter.removed_at = removed_at
 
-    # Heating: die User-konfigurierte Register-Liste wandert 1:1 vom alten
+    # Heating: die aktiven, User-konfigurierten Register wandern vom alten
     # Meter zum neuen mit (Strom/Wasser nehmen weiter die OBIS-Defaults).
     inherited_defs: list[RegisterDef] | None = None
     if measuring_point.type is MeterType.HEATING:
@@ -204,7 +302,7 @@ def replace_meter(
                 unit=r.unit,
                 accepts_deliveries=r.accepts_deliveries,
             )
-            for r in active_meter.registers
+            for r in taken_over
         ]
     new_meter = install_first_meter(
         db,
@@ -221,6 +319,9 @@ def replace_meter(
             else cast("int | None", new_transformer_factor)
         ),
     )
+    max_values = {r.obis_code: r.max_value for r in taken_over}
+    for register in new_meter.registers:
+        register.max_value = max_values.get(register.obis_code, register.max_value)
 
     record(
         db,

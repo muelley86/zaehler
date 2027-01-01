@@ -7,13 +7,14 @@ Invarianten einer Position (je Gueltigkeitszeitraum, halboffen ``[valid_from, va
 - ``rest``: ohne Messstelle, Empfaenger und Kostenstelle Pflicht, hoechstens eine je Kreis,
   kein Unterzaehler.
 - Bezeichnung eindeutig im Kreis; eine Messstelle nur in einer Position (kreisuebergreifend).
-- Unterzaehler: Hauptzaehler im selben Kreis, Art ``meter``, keine Ketten.
+- Unterzaehler: Hauptzaehler im selben Kreis, Art ``meter``, keine Ketten, je Hauptzaehler
+  hoechstens einer gleichzeitig.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import Session, selectinload
@@ -107,15 +108,15 @@ def validate_position(
 
     if data.kind is BillingPositionKind.METER:
         if data.measuring_point_id is None:
-            raise _fehler("Eine Zaehlerposition braucht eine Messstelle.")
+            raise _fehler("Eine Zählerposition braucht eine Messstelle.")
         mp = db.get(MeasuringPoint, data.measuring_point_id)
         if mp is None:
             raise _fehler(f"Messstelle {data.measuring_point_id} existiert nicht.")
         if mp.type is not MeterType.ELECTRICITY:
-            raise _fehler("Nur Strom-Messstellen koennen abgerechnet werden.")
+            raise _fehler("Nur Strom-Messstellen können abgerechnet werden.")
         if data.owner_id is not None or data.kostenstelle is not None:
             raise _fehler(
-                "Empfaenger und Kostenstelle einer Zaehlerposition kommen aus der Messstelle."
+                "Empfänger und Kostenstelle einer Zählerposition kommen aus der Messstelle."
             )
         doppelt = db.scalars(
             andere.where(BillingPosition.measuring_point_id == data.measuring_point_id)
@@ -127,11 +128,11 @@ def validate_position(
             )
     else:
         if data.measuring_point_id is not None or data.parent_position_id is not None:
-            raise _fehler("Eine Restposition hat keine Messstelle und keinen Hauptzaehler.")
+            raise _fehler("Eine Restposition hat keine Messstelle und keinen Hauptzähler.")
         if data.owner_id is None or data.kostenstelle is None:
-            raise _fehler("Eine Restposition braucht Empfaenger und Kostenstelle.")
+            raise _fehler("Eine Restposition braucht Empfänger und Kostenstelle.")
         if db.get(Owner, data.owner_id) is None:
-            raise _fehler(f"Eigentuemer {data.owner_id} existiert nicht.")
+            raise _fehler(f"Eigentümer {data.owner_id} existiert nicht.")
         rest = db.scalars(
             andere.where(
                 BillingPosition.circle_id == circle.id,
@@ -156,19 +157,26 @@ def validate_position(
         is not None
     )
     if data.kind is BillingPositionKind.REST and hat_unterzaehler:
-        raise _fehler("Eine Position mit Unterzaehlern kann keine Restposition sein.")
+        raise _fehler("Eine Position mit Unterzählern kann keine Restposition sein.")
     if data.parent_position_id is not None:
         if data.parent_position_id == position_id:
-            raise _fehler("Eine Position kann nicht ihr eigener Hauptzaehler sein.")
+            raise _fehler("Eine Position kann nicht ihr eigener Hauptzähler sein.")
         haupt = db.get(BillingPosition, data.parent_position_id)
         if haupt is None or haupt.circle_id != circle.id:
-            raise _fehler("Der Hauptzaehler muss eine Position desselben Kreises sein.")
+            raise _fehler("Der Hauptzähler muss eine Position desselben Kreises sein.")
         if haupt.kind is not BillingPositionKind.METER or haupt.parent_position_id is not None:
-            raise _fehler(
-                "Der Hauptzaehler muss eine Zaehlerposition ohne eigenen Hauptzaehler sein."
-            )
+            raise _fehler("Der Hauptzähler muss eine Zählerposition ohne eigenen Hauptzähler sein.")
         if hat_unterzaehler:
-            raise _fehler("Unterzaehler duerfen nicht verkettet werden.")
+            raise _fehler("Unterzähler dürfen nicht verkettet werden.")
+        # Der Rechenkern zieht je Hauptzaehler genau einen Unterzaehler ab (``validiere``).
+        weiterer = db.scalars(
+            andere.where(BillingPosition.parent_position_id == data.parent_position_id)
+        ).first()
+        if weiterer is not None:
+            raise _fehler(
+                f"Der Hauptzähler {haupt.label!r} hat im selben Zeitraum bereits den Unterzähler "
+                f"{weiterer.label!r}; abrechenbar ist nur einer."
+            )
 
 
 def positions_at(db: Session, circle_id: int, stichtag: date | None) -> list[BillingPosition]:
@@ -179,6 +187,40 @@ def positions_at(db: Session, circle_id: int, stichtag: date | None) -> list[Bil
             or_(BillingPosition.valid_to.is_(None), BillingPosition.valid_to > stichtag),
         )
     return list(db.scalars(stmt.order_by(BillingPosition.sort_order, BillingPosition.label)))
+
+
+def _endet_im_monat(
+    db: Session, circle_id: int, aktive: list[BillingPosition], stichtag: date
+) -> list[BillingFinding]:
+    """Positionen, die im Monat des Stichtags noch galten, am Stichtag aber nicht mehr.
+
+    Abgerechnet wird der ganze Monat nach dem Stand am Monatsende - der Verbrauch solcher Positionen
+    fiele sonst unbemerkt in die Restposition. Fuehrt eine aktive Position dieselbe Messstelle
+    (bzw. den Rest) weiter, fehlt nichts.
+    """
+    monatserster = stichtag.replace(day=1)
+    folgemonat = (monatserster + timedelta(days=31)).replace(day=1)
+    fortgefuehrt = {(p.kind, p.measuring_point_id) for p in aktive}
+    beendet = db.scalars(
+        select(BillingPosition)
+        .where(
+            BillingPosition.circle_id == circle_id,
+            BillingPosition.valid_to > monatserster,
+            BillingPosition.valid_to <= stichtag,
+        )
+        .order_by(BillingPosition.sort_order, BillingPosition.label)
+    )
+    return [
+        BillingFinding(
+            position_id=p.id,
+            label=p.label,
+            code="position_endet_im_monat",
+            message=f"Position endet am {p.valid_to:%d.%m.%Y} und wird für diesen Monat nicht "
+            f"abgerechnet. Soll der Monat noch zählen: Gültig bis {folgemonat:%d.%m.%Y}.",
+        )
+        for p in beendet
+        if (p.kind, p.measuring_point_id) not in fortgefuehrt
+    ]
 
 
 def invoice_line_for(
@@ -382,26 +424,26 @@ def check_circle(db: Session, circle: BillingCircle, stichtag: date) -> BillingC
             mieter = je_mp.mieter.get(p.measuring_point_id)
             mieter_name = mieter.display_name if mieter is not None else None
             if p.measuring_point_id not in zaehler:
-                befund(p, "ohne_zaehler", "Messstelle hat zum Stichtag keinen eingebauten Zaehler.")
+                befund(p, "ohne_zaehler", "Messstelle hat zum Stichtag keinen eingebauten Zähler.")
             if p.measuring_point_id in je_mp.mieter_fehlt:
                 befund(
                     p,
                     "mieter_fehlt",
                     "Abrechnen an Mieter, aber zum Stichtag kein Mieter - "
-                    "die Rechnung geht an den Eigentuemer.",
+                    "die Rechnung geht an den Eigentümer.",
                 )
         else:
             empfaenger = Empfaenger.von_owner(p.owner) if p.owner is not None else None
             kostenstelle = p.kostenstelle
             mieter_name = None
         if empfaenger is None:
-            befund(p, "ohne_eigentuemer", "Kein Eigentuemer (Empfaenger) zum Stichtag.")
+            befund(p, "ohne_eigentuemer", "Kein Eigentümer (Empfänger) zum Stichtag.")
         else:
             empfaenger_je_position[p.id] = empfaenger
         if kostenstelle is None:
             befund(p, "ohne_kostenstelle", "Keine Kostenstelle zum Stichtag.")
         if p.parent_position_id is not None and p.parent_position_id not in aktive_ids:
-            befund(p, "hauptzaehler_inaktiv", "Der Hauptzaehler ist zum Stichtag nicht gueltig.")
+            befund(p, "hauptzaehler_inaktiv", "Der Hauptzähler ist zum Stichtag nicht gültig.")
         zeilen.append(
             BillingCheckRow(
                 position_id=p.id,
@@ -420,6 +462,7 @@ def check_circle(db: Session, circle: BillingCircle, stichtag: date) -> BillingC
             )
         )
     befunde += _gleichnamige_empfaenger(positionen, empfaenger_je_position)
+    befunde += _endet_im_monat(db, circle.id, positionen, stichtag)
     if not positionen:
         befunde.append(
             BillingFinding(
@@ -459,7 +502,7 @@ def _gleichnamige_empfaenger(
                     position_id=p.id,
                     label=p.label,
                     code="empfaenger_mehrdeutig",
-                    message=f"'{name}' ist teils interne Umlage, teils externer Empfaenger - "
+                    message=f"'{name}' ist teils interne Umlage, teils externer Empfänger - "
                     "bitte die Namen eindeutig machen.",
                 )
             )
@@ -469,7 +512,7 @@ def _gleichnamige_empfaenger(
                     position_id=p.id,
                     label=p.label,
                     code="empfaenger_gleichnamig",
-                    message=f"Mehrere Mieter heissen '{name}' - sie erhalten eine gemeinsame "
+                    message=f"Mehrere Mieter heißen '{name}' - sie erhalten eine gemeinsame "
                     "Rechnung.",
                 )
             )

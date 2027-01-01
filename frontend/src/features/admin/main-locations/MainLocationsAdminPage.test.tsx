@@ -60,7 +60,7 @@ describe('MainLocationsAdminPage — minimalistische Liste', () => {
     );
 
     expect(await screen.findByText('Hauptgebaeude')).toBeInTheDocument();
-    expect(screen.getByText('2 Zaehlerstandorte')).toBeInTheDocument();
+    expect(screen.getByText('2 Zählerstandorte')).toBeInTheDocument();
     expect(screen.getByRole('link')).toHaveAttribute('href', '/admin/hauptstandorte/5');
   });
 

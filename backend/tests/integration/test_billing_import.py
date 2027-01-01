@@ -244,3 +244,59 @@ def test_zu_grosse_datei(admin_client: TestClient) -> None:
     gross["circles"][0]["name"] = "x" * 1_100_000
     resp = admin_client.post(URL, json=gross)
     assert resp.status_code == 413, resp.text
+
+
+def test_import_erlaubt_je_hauptzaehler_einen_unterzaehler(admin_client: TestClient) -> None:
+    _owner(admin_client, GRUPPE_A)
+    for i in (1, 2, 3):
+        _mp(admin_client, f"NORD - {i}", f"TEST-{i}")
+
+    def datei(parent_u1: str | None, parent_u2: str | None) -> dict[str, Any]:
+        return _payload(
+            _pos("Haupt", "TEST-1"),
+            _pos("U1", "TEST-2", parent_label=parent_u1),
+            _pos("U2", "TEST-3", parent_label=parent_u2),
+        )
+
+    doppelt = _run(admin_client, datei("Haupt", "Haupt"), apply=False)
+    assert [m.split(":")[0] for m in _levels(doppelt, "fehler")] == ["U2"]
+
+    # Wechsel des Unterzaehlers in einem Import: der alte wird zuerst geloest.
+    assert _run(admin_client, datei(None, "Haupt"), apply=True)["counts"]["fehler"] == 0
+    wechsel = _run(admin_client, datei("Haupt", None), apply=True)
+    assert wechsel["counts"]["fehler"] == 0, wechsel
+    eltern = {p["label"]: p["parent_position_id"] is not None for p in _positions(admin_client)}
+    assert eltern == {"Haupt": False, "U1": True, "U2": False}
+
+
+def test_import_tauscht_unterzaehler_ueber_kreuz(admin_client: TestClient) -> None:
+    _owner(admin_client, GRUPPE_A)
+    for i in (1, 2, 3, 4):
+        _mp(admin_client, f"NORD - {i}", f"TEST-{i}")
+
+    def datei(parent_u1: str, parent_u2: str) -> dict[str, Any]:
+        return _payload(
+            _pos("H1", "TEST-1"),
+            _pos("H2", "TEST-2"),
+            _pos("U1", "TEST-3", parent_label=parent_u1),
+            _pos("U2", "TEST-4", parent_label=parent_u2),
+        )
+
+    def eltern() -> dict[str, str | None]:
+        positionen = _positions(admin_client)
+        label = {p["id"]: p["label"] for p in positionen}
+        return {
+            p["label"]: label[p["parent_position_id"]]
+            for p in positionen
+            if p["parent_position_id"] is not None
+        }
+
+    assert _run(admin_client, datei("H1", "H2"), apply=True)["counts"]["fehler"] == 0
+    tausch = _run(admin_client, datei("H2", "H1"), apply=True)
+    assert tausch["counts"]["fehler"] == 0, tausch
+    assert eltern() == {"U1": "H2", "U2": "H1"}
+
+    # Scheitert eine Zuordnung, bleibt die bisherige bestehen.
+    doppelt = _run(admin_client, datei("H2", "H2"), apply=True)
+    assert [m.split(":")[0] for m in _levels(doppelt, "fehler")] == ["U2"]
+    assert eltern() == {"U1": "H2", "U2": "H1"}

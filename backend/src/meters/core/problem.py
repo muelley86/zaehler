@@ -91,7 +91,7 @@ def install_problem_handlers(app: FastAPI) -> None:
             request,
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             title="Validation failed",
-            detail="Request body or parameters did not satisfy the schema.",
+            detail="Die Eingaben sind unvollständig oder ungültig.",
             extra={"errors": jsonable_encoder(exc.errors())},
         )
 

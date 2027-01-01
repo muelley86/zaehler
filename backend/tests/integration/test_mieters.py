@@ -217,3 +217,43 @@ def test_patch_company_with_first_name_in_same_call(admin_client: TestClient) ->
     log = _last_log(AuditAction.UPDATE)
     assert log is not None
     assert (log.diff or {})["first_name"] == {"from": "Alt", "to": None}
+
+
+_OPTIONAL_FIELDS = {
+    "address_street": "Weg 1",
+    "address_postcode": "12345",
+    "address_city": "Ort",
+    "email": "a@example.org",
+    "phone": "0123",
+    "first_name": "Erika",
+    "note": "Notiz",
+}
+
+
+def test_patch_null_clears_optional_fields(admin_client: TestClient) -> None:
+    created = admin_client.post(
+        "/api/v1/mieters", json={"last_name": "Muster", **_OPTIONAL_FIELDS}
+    ).json()
+
+    resp = admin_client.patch(
+        f"/api/v1/mieters/{created['id']}", json=dict.fromkeys(_OPTIONAL_FIELDS)
+    )
+
+    assert resp.status_code == 200, resp.text
+    assert {f: resp.json()[f] for f in _OPTIONAL_FIELDS} == dict.fromkeys(_OPTIONAL_FIELDS)
+    log = _last_log(AuditAction.UPDATE)
+    assert log is not None
+    assert (log.diff or {})["email"] == {"from": "a@example.org", "to": None}
+
+
+def test_patch_keeps_omitted_and_required_fields(admin_client: TestClient) -> None:
+    created = admin_client.post(
+        "/api/v1/mieters", json={"last_name": "Muster", **_OPTIONAL_FIELDS}
+    ).json()
+
+    resp = admin_client.patch(
+        f"/api/v1/mieters/{created['id']}", json={"last_name": None, "is_company": None}
+    )
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == created
