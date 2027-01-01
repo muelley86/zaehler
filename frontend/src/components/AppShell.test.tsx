@@ -67,6 +67,11 @@ describe('AppShell', () => {
     onlineState.pendingCount = 0;
   });
 
+  it('enthält keinen Zeitraum, der steht bei den Filtern der Seiten', () => {
+    renderShell();
+    expect(screen.queryByTestId(/global-date-range/)).not.toBeInTheDocument();
+  });
+
   it('meldet einen gescheiterten Logout statt nichts zu tun', async () => {
     logout.mockRejectedValueOnce(new Error('Netzwerkfehler'));
     const alert = vi.spyOn(window, 'alert').mockImplementation(() => undefined);

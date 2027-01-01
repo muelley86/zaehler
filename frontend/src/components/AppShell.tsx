@@ -27,7 +27,7 @@ import {
   Search,
   Settings,
 } from 'lucide-react';
-import { NavLink, useLocation } from 'react-router';
+import { NavLink } from 'react-router';
 
 import { GlobalSearchSheet } from '@/features/_shell/GlobalSearchSheet';
 import { sectionsFor } from '@/features/admin/adminNav';
@@ -37,13 +37,8 @@ import { canRecord } from '@/lib/permissions';
 import { useOnlineStatus } from '@/features/offline/offline-context';
 import { pendingAgeLevel, pendingBadgeClass } from '@/lib/offline/pendingAge';
 import { ROLE_LABELS } from '@/lib/roleLabels';
-import { GlobalDateRange } from './GlobalDateRange';
 import { OfflineBanner } from './OfflineBanner';
 import { cx } from './ui/cx';
-
-// Datums-relevante Routen: nur hier zeigt der mobile Header die Datums-Leiste
-// (auf Erfassen-Formular/Mehr/Admin wäre sie nutzlos und nähme Platz).
-const DATE_ROUTES = ['/', '/erfassungen', '/auswertungen'];
 
 interface NavItem {
   to: string;
@@ -115,7 +110,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { isOnline, pendingCount, oldestPendingAt } = useOnlineStatus();
   // Badge färbt sich, wenn Einträge zu lange liegen (iOS-Eviction-Risiko).
   const pendingBadge = pendingBadgeClass(pendingAgeLevel(oldestPendingAt));
-  const { pathname } = useLocation();
   const isAdmin = me?.role === 'admin';
   // Nicht-Admins mit dem Merkmal „Abrechnung“: direkter Einstieg ins Abrechnungsmodul.
   // Admins erreichen es ueber „Verwaltung“.
@@ -123,7 +117,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const mayRecord = canRecord(me);
   const primaryNav = PRIMARY_NAV.filter((n) => !n.recordOnly || mayRecord);
   const [searchOpen, setSearchOpen] = useState(false);
-  const showMobileDateBar = DATE_ROUTES.includes(pathname);
 
   const handleLogout = useLogoutFlow();
 
@@ -179,11 +172,6 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Search size={18} className="shrink-0 opacity-70" />
           Suchen
         </button>
-
-        {/* Globaler Datumsbereich — direkt unter „Suchen", immer sichtbar. */}
-        <div className="mb-3 shrink-0 border-b-hairline border-separator pb-3">
-          <GlobalDateRange variant="sidebar" />
-        </div>
 
         {/* Einzige scrollende Zone der Sidebar. -mx/px lässt Platz für die
             Aktiv-Markierung (-left-1.5), die overflow sonst abschneiden würde. */}
@@ -328,14 +316,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span className="text-caption text-tertiary">{me?.username}</span>
           </div>
         </header>
-
-        {/* Mobile Datums-Leiste — nur auf datums-relevanten Seiten, direkt
-            unter dem Sticky-Header. */}
-        {showMobileDateBar ? (
-          <div className="border-b-hairline border-border bg-surface px-4 py-1 md:hidden">
-            <GlobalDateRange variant="mobile" />
-          </div>
-        ) : null}
 
         <OfflineBanner />
 

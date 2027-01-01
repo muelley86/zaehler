@@ -31,7 +31,6 @@ export function Dropdown({
   children,
   align = 'left',
   variant = 'pill',
-  dense = false,
   large = false,
   hideChevron = false,
   id,
@@ -47,9 +46,7 @@ export function Dropdown({
   variant?: 'pill' | 'field';
   /** Blendet das Chevron aus — schafft Textbreite in sehr engen Triggern. */
   hideChevron?: boolean;
-  /** Kompaktere Schrift/Höhe für enge Container (z. B. Sidebar). */
-  dense?: boolean;
-  /** Größere Schrift/Höhe für Touch-Leisten (nur ``pill``); hat Vorrang vor ``dense``. */
+  /** Größere Schrift/Höhe für Touch-Leisten (nur ``pill``). */
   large?: boolean;
   /** DOM-id des Trigger-Buttons (z. B. für ``aria-labelledby``). */
   id?: string;
@@ -144,15 +141,13 @@ export function Dropdown({
           isField
             ? cx(
                 'flex w-full items-center justify-between gap-2 rounded-pill border-hairline border-border bg-fill text-label transition-colors hover:bg-fill-strong',
-                dense ? 'h-9 px-3 text-body-sm' : 'h-11 px-3.5 text-body',
+                'h-11 px-3.5 text-body',
               )
             : cx(
                 'flex items-center gap-1.5 rounded-pill border-hairline tracking-tight transition-[background,color,border-color]',
                 large
                   ? 'px-4 py-2 text-body font-semibold'
-                  : dense
-                    ? 'px-3 py-1 text-caption font-medium'
-                    : 'px-3 py-1.5 text-body-sm font-medium',
+                  : 'px-3 py-1.5 text-body-sm font-medium',
                 active
                   ? 'border-primary bg-primary-soft text-primary-deep'
                   : 'border-border bg-fill text-secondary hover:bg-fill-strong',

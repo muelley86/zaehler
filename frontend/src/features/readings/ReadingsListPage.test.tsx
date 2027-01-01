@@ -147,6 +147,12 @@ describe('ReadingsListPage — Mehrfach-Löschen', () => {
     await user.click(selectBtn);
   }
 
+  it('bietet den Zeitraum bei den Filtern an', async () => {
+    _mockEndpoints([_reading(501, '120', '2025-05-01T12:00:00')]);
+    renderWithRouter(<ReadingsListPage />);
+    expect(await screen.findByTestId('global-date-range')).toBeInTheDocument();
+  });
+
   it('löscht einen einzeln markierten Datensatz per Bulk-Endpoint', async () => {
     _mockEndpoints([
       _reading(501, '120', '2025-05-01T12:00:00'),

@@ -35,6 +35,7 @@ import { Filter, Loader2, Plus } from 'lucide-react';
 import { Link } from 'react-router';
 
 import { Button, Card, EmptyState, LargeTitle, Section } from '@/components/ui';
+import { GlobalDateRange } from '@/components/GlobalDateRange';
 import { StaleDataHint } from '@/components/StaleDataHint';
 import { formatDateDe } from '@/lib/format';
 import { useFilterPrefs } from '@/features/prefs/filter-prefs-context';
@@ -201,6 +202,7 @@ export function DashboardPage() {
   return (
     <PageContainer>
       <LargeTitle title="Dashboard" />
+      <GlobalDateRange />
       <StaleDataHint servedAt={servedAt} fromCache={fromCache} />
 
       {/* Cache-Hit mit Hintergrund-Refetch (z. B. Monatswechsel per ◀/▶): die

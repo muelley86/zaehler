@@ -123,6 +123,15 @@ describe('ReportsPage — explizites Auswerten', () => {
     await waitFor(() => expect(screen.queryByText(/erneut auswerten/)).toBeNull());
   });
 
+  it('zeigt den seitenübergreifenden Zeitraum nur, wenn er auch gilt', async () => {
+    mockEndpoints();
+    renderWithRouter(<ReportsPage />);
+    expect(await screen.findByTestId('global-date-range')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Zeitraum'), { target: { value: 'fixed' } });
+    expect(screen.queryByTestId('global-date-range')).not.toBeInTheDocument();
+  });
+
   it('„Benutzerdefiniert" ohne Daten deaktiviert „Auswerten" mit Hinweis', async () => {
     mockEndpoints();
     renderWithRouter(<ReportsPage />);

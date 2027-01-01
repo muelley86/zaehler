@@ -26,6 +26,7 @@ import {
   TypeBadge,
 } from '@/components/ui';
 import type { DropdownOption } from '@/components/ui';
+import { GlobalDateRange } from '@/components/GlobalDateRange';
 import { StaleDataHint } from '@/components/StaleDataHint';
 import { PendingEntriesSection } from '@/features/offline/PendingEntriesSection';
 import { ApiError, api, isPlausibilityWarning, errorMessage } from '@/lib/api';
@@ -678,6 +679,7 @@ export function ReadingsListPage() {
 
       <Section header="Filter">
         <div className="space-y-3 p-5">
+          <GlobalDateRange />
           <TextField
             type="text"
             placeholder="Suchen (Messstelle, Notiz, SN…)"

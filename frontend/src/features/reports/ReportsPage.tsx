@@ -13,6 +13,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { GlobalDateRange } from '@/components/GlobalDateRange';
 import { Download, Loader2, Play, RotateCcw, Save } from 'lucide-react';
 
 import { useAuth } from '@/features/auth/auth-context';
@@ -651,6 +652,7 @@ export function ReportsPage() {
                 </option>
               ))}
             </Select>
+            {periodKind === 'shared_range' ? <GlobalDateRange /> : null}
             {periodKind === 'fixed' ? (
               <div className="flex flex-wrap gap-3">
                 <label className="text-caption text-tertiary">

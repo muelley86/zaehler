@@ -23,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { GlobalDateRange } from '@/components/GlobalDateRange';
 import {
   Area,
   AreaChart,
@@ -107,7 +108,7 @@ export function MeasuringPointDetailPage() {
   const [mapOpen, setMapOpen] = useState(false);
   const [tick, setTick] = useState(0);
 
-  // Globaler Datumsbereich aus der Navigation — treibt die Verbrauchskurve
+  // Seitenübergreifender Zeitraum — treibt die Verbrauchskurve
   // (wie das Dashboard). `from`/`to` als lokale Aliase für die Query.
   const { dateRange } = useFilterPrefs();
   const from = dateRange.from;
@@ -1303,8 +1304,12 @@ function ConsumptionChart({
   if (consumption.length === 0) {
     return (
       <Section header="Verbrauchskurve">
-        <div className="p-5 text-caption text-tertiary">
-          Noch keine Verbrauchsdaten — mindestens zwei Erfassungen pro Register werden benötigt.
+        <div className="space-y-3 p-5 text-caption text-tertiary">
+          <GlobalDateRange />
+          <p>
+            Im gewählten Zeitraum gibt es keine Verbrauchsdaten. Jedes Register braucht dafür
+            mindestens zwei Erfassungen.
+          </p>
         </div>
       </Section>
     );
@@ -1315,8 +1320,9 @@ function ConsumptionChart({
 
   return (
     <Section header={`Verbrauchskurve · ${consumption.length} Punkte`}>
-      <div className="p-5">
-        <div className="mb-3 flex flex-wrap items-baseline gap-x-8 gap-y-3">
+      <div className="space-y-3 p-5">
+        <GlobalDateRange />
+        <div className="flex flex-wrap items-baseline gap-x-8 gap-y-3">
           {totals.map((t) => (
             <div key={t.key}>
               <div className="num text-headline text-label">

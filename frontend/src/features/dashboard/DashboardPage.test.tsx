@@ -140,6 +140,14 @@ afterEach(() => {
 });
 
 describe('DashboardPage — Datenabruf', () => {
+  it('bietet den Zeitraum auf der Seite an, auch bevor Daten da sind', async () => {
+    mockEndpoints();
+    renderWithRouter(<DashboardPage />);
+    expect(screen.getByTestId('global-date-range')).toBeInTheDocument();
+    // Anfrage abwarten, sonst zählt sie der nächste Test mit.
+    await screen.findByRole('button', { name: /^Filter/ });
+  });
+
   it('lädt /dashboard mit fester Monats-Granularität (keine Diagramm-Einstellungen mehr)', async () => {
     const { granularityCalls } = mockEndpoints();
     renderWithRouter(<DashboardPage />);
