@@ -3,12 +3,14 @@
 import { http, HttpResponse } from 'msw';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useEffect } from 'react';
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router';
 import type { NavigateFunction } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { FilterPrefsProvider } from '@/features/prefs/FilterPrefsProvider';
 import { useFilterPrefs } from '@/features/prefs/filter-prefs-context';
+import { api } from '@/lib/api';
 import { server } from '@/tests/server';
 
 import { clearReadingsListCache } from './readingsListCache';
@@ -53,8 +55,12 @@ let navigate: NavigateFunction;
 let setFrom: (v: string) => void;
 
 function Remote() {
-  navigate = useNavigate();
-  setFrom = useFilterPrefs().setFrom;
+  const nav = useNavigate();
+  const prefs = useFilterPrefs();
+  useEffect(() => {
+    navigate = nav;
+    setFrom = prefs.setFrom;
+  }, [nav, prefs]);
   return null;
 }
 
@@ -85,10 +91,12 @@ function holdResponses() {
   server.use(
     http.get('/api/v1/measuring-points', async () => {
       await gate;
+      return HttpResponse.error();
     }),
     http.get('/api/v1/entries', async ({ request }) => {
       queries.push(new URL(request.url).searchParams);
       await gate;
+      return HttpResponse.error();
     }),
   );
   return () => release();
@@ -99,6 +107,9 @@ describe('ReadingsListPage — Zurück', () => {
     window.sessionStorage.clear();
     window.localStorage.clear();
     clearReadingsListCache();
+    // msw verträgt unter jsdom keine abgebrochenen Anfragen, daher ohne Signal.
+    const realGet = api.getWithMeta.bind(api);
+    vi.spyOn(api, 'getWithMeta').mockImplementation((path) => realGet(path));
     queries = [];
     server.use(
       http.get('/api/v1/measuring-points', () => HttpResponse.json([MP])),

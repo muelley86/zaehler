@@ -24,9 +24,9 @@ import { clearMeSnapshot, loadMeSnapshot, saveMeSnapshot } from './meSnapshot';
 
 /**
  * Leert die Caches, die API-Antworten eines Users über einen User-Wechsel
- * hinweg halten können: den modul-weiten Dashboard-Cache, die
- * gemerkte Erfassungsliste und den NetworkFirst-Cache des Service-Workers (Same-Origin, gleiches
- * Cookie-Bucket — ohne Purge sähe ein Folge-User offline oder bei langsamem
+ * hinweg halten können: den modul-weiten Dashboard-Cache, die gemerkte
+ * Erfassungsliste und den NetworkFirst-Cache des Service-Workers (Same-Origin,
+ * gleiches Cookie-Bucket — ohne Purge sähe ein Folge-User offline oder bei langsamem
  * Server die Antworten des Vorgängers, inkl. nicht zugeordneter Messstellen).
  */
 async function purgeUserCaches(): Promise<void> {
