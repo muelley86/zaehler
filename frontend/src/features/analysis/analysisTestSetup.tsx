@@ -24,7 +24,7 @@ export function renderAnalysis(path = '/auswertungen', role: UserRole = 'admin')
   );
 }
 
-/** jsdom kennt das AbortSignal von undici nicht, siehe `DashboardPage.test.tsx`. */
+/** `fetch` (undici) nimmt das AbortSignal von jsdom nicht an; ohne es lädt MSW normal. */
 export function stripAbortSignal(): void {
   const real = api.getWithMeta;
   vi.spyOn(api, 'getWithMeta').mockImplementation(<T,>(path: string) => real<T>(path));
@@ -46,7 +46,7 @@ export function mockDesktop(): void {
 /** Meldet wie der Server den angefragten Zeitraum zurück; liefert die Anfragen. */
 export function mockDashboard(
   body: Partial<DashboardResponse> = {},
-  before: (url: URL) => Promise<void> | Response | undefined = () => undefined,
+  before: (url: URL) => Promise<void | undefined> | Response | undefined = () => undefined,
 ): URL[] {
   const urls: URL[] = [];
   server.use(

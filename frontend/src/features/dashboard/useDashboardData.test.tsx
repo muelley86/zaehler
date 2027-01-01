@@ -5,7 +5,7 @@
  *
  * AbortSignal-Strip: MSW/undici unter jsdom akzeptiert die jsdom-
  * AbortSignal-Instanz nicht zuverlässig — wir strippen sie über einen
- * `api.getWithMeta`-Spy (Muster `DashboardPage.test.tsx`).
+ * `api.getWithMeta`-Spy.
  */
 
 import { delay, http, HttpResponse } from 'msw';
@@ -155,7 +155,7 @@ describe('useDashboardData', () => {
     expect(result.current.loading).toBe(false);
   });
 
-  it('behält bei einem Fehler MIT gecachten Daten die Daten und setzt keinen Fehler', async () => {
+  it('behält bei einem Fehler MIT gecachten Daten die Daten und meldet ihn', async () => {
     server.use(http.get('/api/v1/dashboard', () => HttpResponse.json(dashboardResponse())));
     const first = renderHook(() => useDashboardData('2026-08-01', '2026-09-30'));
     await waitFor(() => expect(first.result.current.data).not.toBeNull());
@@ -170,7 +170,7 @@ describe('useDashboardData', () => {
     expect(second.result.current.data).not.toBeNull();
 
     await waitFor(() => expect(second.result.current.refreshing).toBe(false));
-    expect(second.result.current.error).toBeNull();
+    expect(second.result.current.error).toBe('Serverfehler');
     expect(second.result.current.data).not.toBeNull();
   });
 

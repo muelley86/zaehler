@@ -131,11 +131,64 @@ describe('Verbrauch', () => {
     broken = true;
     fireEvent.click(screen.getByRole('button', { name: 'Einen Monat zurück' }));
     expect(screen.getByText('Aktualisiere…')).toBeInTheDocument();
-    expect(await screen.findByRole('alert')).toHaveTextContent('01.12.2026 – 31.01.2027');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Kaputt Die Zahlen gelten für 01.12.2026 – 31.01.2027.',
+    );
+    expect(await block('Verbrauch im Zeitraum')).toHaveTextContent('310 kWh');
     expect(urls.at(-1)?.searchParams.get('from_at')).toBe('2026-11-01');
     broken = false;
     fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }));
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
+  it('verdrehter Zeitraum: nennt den Grund des Servers in verständlichen Worten', async () => {
+    mockDashboard({ items: [HAUS, STALL] }, (url) =>
+      url.searchParams.get('from_at') === '2026-11-01'
+        ? HttpResponse.json(
+            { title: 'Validation failed', detail: 'from_at darf nicht nach to_at liegen.' },
+            { status: 422 },
+          )
+        : undefined,
+    );
+    show();
+    await block('Verbrauch im Zeitraum');
+    fireEvent.click(screen.getByRole('button', { name: 'Einen Monat zurück' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Das Von-Datum darf nicht nach dem Bis-Datum liegen. Die Zahlen gelten für 01.12.2026 – 31.01.2027.',
+    );
+  });
+
+  it('scheitert nur das Aktualisieren, bleiben die Zahlen mit Meldung', async () => {
+    let broken = false;
+    mockDashboard({ items: [HAUS, STALL] }, () =>
+      broken ? HttpResponse.json({ title: 'Kaputt' }, { status: 500 }) : undefined,
+    );
+    const first = show();
+    await block('Verbrauch im Zeitraum');
+    first.unmount();
+    broken = true;
+    show();
+    expect(await screen.findByText('Aktualisiere…')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Kaputt');
+    expect(screen.queryByText('Aktualisiere…')).toBeNull();
+    expect(await block('Verbrauch im Zeitraum')).toHaveTextContent('310 kWh');
+  });
+
+  it('ohne Kennzahlen: sagt, dass Werte fehlen, nicht dass nichts verbraucht wurde', async () => {
+    mockDashboard({ items: [dashboardItem({ id: 5 })] });
+    show();
+    expect(await screen.findByText('Keine Verbrauchswerte im Zeitraum.')).toBeInTheDocument();
+  });
+
+  it('sagt dazu, wenn die Vorperiode auf die abgelesenen Tage gekürzt ist', async () => {
+    const totals = HAUS.totals.map((total) => ({ ...total, previous_shortened: true }));
+    mockDashboard({ items: [{ ...HAUS, totals }] });
+    show();
+    expect(
+      await screen.findByText(
+        'Vergleich mit 01.06.2026 – 31.07.2026, davon nur so viele Tage, wie aktuell abgelesen sind',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('Fehler beim ersten Laden und leere Einrichtung ohne Rechte', async () => {

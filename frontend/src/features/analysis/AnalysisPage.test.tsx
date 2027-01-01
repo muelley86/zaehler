@@ -205,6 +205,29 @@ describe('Monate', () => {
     expect(screen.getByRole('status')).not.toHaveTextContent('Lädt');
   });
 
+  it('Weiterblättern, während noch geladen wird, führt zum zuletzt gewählten Fenster', async () => {
+    mockDesktop();
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const answered: (string | null)[] = [];
+    mockDashboard({ items: [STROM] }, async (url) => {
+      const to = url.searchParams.get('to_at');
+      if (to === '2026-01-31') await gate;
+      answered.push(to);
+      return undefined;
+    });
+    renderAnalysis();
+    await table();
+    fireEvent.click(older());
+    fireEvent.click(older());
+    await waitFor(() => expect(columns()[0]).toBe('Februar 2024'));
+    release();
+    await waitFor(() => expect(answered).toContain('2026-01-31'));
+    expect(columns()[0]).toBe('Februar 2024');
+    fireEvent.click(newer());
+    await waitFor(() => expect(columns()[0]).toBe('Februar 2025'));
+  });
+
   it('scheitert das Nachladen, bleibt die Tabelle mit Meldung und neuem Versuch', async () => {
     mockDesktop();
     let broken = true;

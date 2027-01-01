@@ -12,7 +12,6 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { api, errorMessage } from '@/lib/api';
 import type { DashboardGranularity, DashboardResponse } from '@/lib/types';
-import { useLatestRef } from '@/lib/useLatestRef';
 
 interface CacheEntry {
   data: DashboardResponse;
@@ -89,11 +88,6 @@ export function useDashboardData(from: string, to: string): DashboardData {
     setError(null);
   }
 
-  // "Latest ref" — der Fehler-Zweig im Effekt braucht den AKTUELLEN
-  // Daten-Stand (nicht den zum Effekt-Start erfassten), um zu entscheiden,
-  // ob ein Fehler angezeigt oder verworfen wird.
-  const dataRef = useLatestRef(data);
-
   const retry = useCallback(() => {
     setRefreshing(true);
     setError(null);
@@ -127,11 +121,12 @@ export function useDashboardData(from: string, to: string): DashboardData {
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
         setRefreshing(false);
-        if (dataRef.current === null) setError(errorMessage(err, 'Konnte Daten nicht laden.'));
+        // Auch mit vorhandenen Daten: Die Ansicht sagt dann, für wann sie gelten.
+        setError(errorMessage(err, 'Konnte Daten nicht laden.'));
       });
 
     return () => controller.abort();
-  }, [key, from, to, retryTick, dataRef]);
+  }, [key, from, to, retryTick]);
 
   const loading = data === null && error === null;
   return { data, servedAt, fromCache, loading, refreshing, error, retry };

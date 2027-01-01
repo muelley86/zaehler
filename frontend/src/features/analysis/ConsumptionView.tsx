@@ -31,27 +31,24 @@ export function ConsumptionView({ filter }: { filter: DashboardFiltersState }) {
   const { dateRange } = useFilterPrefs();
   const { from, to } = dateRange;
   const { data, servedAt, fromCache, refreshing, error, retry } = useDashboardData(from, to);
-  // Scheitert ein neuer Zeitraum, behält der Hook die alten Zahlen ohne Meldung.
-  const shownRange = { from: data?.from_date ?? '', to: data?.to_date ?? '' };
-  const outdated =
-    data !== null && !refreshing && (shownRange.from !== from || shownRange.to !== to);
 
   return (
     <>
       <GlobalDateRange />
       <StaleDataHint servedAt={servedAt} fromCache={fromCache} />
       {refreshing && data !== null ? <RefreshHint /> : null}
-      {error !== null && data === null ? <LoadError message={error} onRetry={retry} /> : null}
-      {outdated ? (
-        <LoadError
-          message={`Der gewählte Zeitraum konnte nicht geladen werden. Die Zahlen gelten für ${formatRangeDe(shownRange)}.`}
-          onRetry={retry}
-        />
-      ) : null}
+      {error !== null ? <LoadError message={errorText(error, data)} onRetry={retry} /> : null}
       {data !== null ? <ConsumptionContent data={data} filter={filter} /> : null}
       {data === null && error === null ? <PageSkeleton /> : null}
     </>
   );
+}
+
+/** Scheitert das Laden, bleiben die alten Zahlen stehen; gesagt wird, für wann sie gelten. */
+function errorText(error: string, data: DashboardResponse | null): string {
+  if (data === null) return error;
+  const range = formatRangeDe({ from: data.from_date ?? '', to: data.to_date ?? '' });
+  return `${error} Die Zahlen gelten für ${range}.`;
 }
 
 function RefreshHint() {
@@ -109,7 +106,7 @@ function Figures({ data, selection }: { data: DashboardResponse; selection: Sele
         {tiles.length > 0 ? (
           <KpiTiles tiles={tiles} {...(compareLabel ? { compareLabel } : {})} />
         ) : (
-          <EmptyText>Kein Verbrauch im Zeitraum.</EmptyText>
+          <EmptyText>Keine Verbrauchswerte im Zeitraum.</EmptyText>
         )}
       </Block>
       <Block title="Verbrauch je Monat">

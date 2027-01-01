@@ -14,6 +14,13 @@ describe('deutsche Fehlertitel', () => {
     expect(err.message).toBe('Nur für Admins.');
   });
 
+  it('übersetzt ein detail, das technische Namen nennt', () => {
+    const detail = 'from_at darf nicht nach to_at liegen.';
+    const err = new ApiError({ title: 'Validation failed', detail, status: 422 });
+    expect(err.message).toBe('Das Von-Datum darf nicht nach dem Bis-Datum liegen.');
+    expect(err.problem.detail).toBe(err.message);
+  });
+
   it('lässt unbekannte Titel stehen', () => {
     expect(new ApiError({ title: 'Teapot', status: 418 }).message).toBe('Teapot');
   });
