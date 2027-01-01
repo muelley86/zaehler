@@ -218,6 +218,7 @@ export function MeasuringPointDetailPage() {
     return (
       <>
         <BackLink />
+        <LargeTitle title="Messstelle" />
         <div className="text-tertiary">Lade…</div>
       </>
     );

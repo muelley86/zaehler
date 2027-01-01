@@ -969,3 +969,10 @@ it('nennt die Seite auch, wenn die Messstelle fehlt', async () => {
   expect(await screen.findByText('Messstelle nicht gefunden.')).toBeInTheDocument();
   expect(screen.getByRole('heading', { level: 1, name: 'Messstelle' })).toBeInTheDocument();
 });
+
+it('nennt die Seite schon, während die Messstelle lädt', () => {
+  _mockMp(_strom);
+  renderWithRouter(<MeasuringPointDetailPage />);
+  expect(screen.getByText('Lade…')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 1, name: 'Messstelle' })).toBeInTheDocument();
+});
