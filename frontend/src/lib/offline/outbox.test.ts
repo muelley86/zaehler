@@ -1,10 +1,11 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { getOfflineDb, resetOfflineDbForTests } from './db';
 import {
   acknowledgeConflict,
+  claimItem,
   clearUserData,
   completeItem,
   countOpen,
@@ -13,7 +14,9 @@ import {
   latestPendingByRegister,
   listItems,
   openSummary,
+  subscribeOutbox,
   updateItem,
+  withdrawItems,
 } from './outbox';
 
 const READING = {
@@ -26,6 +29,8 @@ const READING = {
   readingAt: '2026-07-11T18:00:00Z',
   note: null,
 };
+
+const PHOTO = { blob: new Blob(['x']), gpsLat: null, gpsLon: null };
 
 beforeEach(() => {
   globalThis.indexedDB = new IDBFactory();
@@ -201,4 +206,109 @@ describe('outbox', () => {
     expect(await getGroupPhotos(other[0]?.groupId ?? '')).toHaveLength(1);
     expect(await db.get('master-data', 1)).toBeDefined();
   });
+
+  it('enqueueGroup nennt die Kennungen', async () => {
+    const { itemIds } = await enqueueGroup({
+      userId: 1,
+      readings: [
+        { ...READING, readingAt: '2026-07-11T18:00:00Z' },
+        { ...READING, registerId: 13, readingAt: '2026-07-09T18:00:00Z' },
+      ],
+      photos: [],
+    });
+
+    // Reihenfolge wie readings, nicht wie die sortierte Liste.
+    const byRegister = new Map((await listItems(1)).map((item) => [item.registerId, item.id]));
+    expect(itemIds).toEqual([byRegister.get(12), byRegister.get(13)]);
+  });
+
+  it('withdrawItems entfernt ungesendete Einträge und ihre Fotos', async () => {
+    const { itemIds } = await enqueueGroup({
+      userId: 1,
+      readings: [READING, { ...READING, registerId: 13 }],
+      photos: [PHOTO],
+    });
+    const groupId = (await listItems(1))[0]?.groupId ?? '';
+    const listener = vi.fn();
+    const unsubscribe = subscribeOutbox(listener);
+
+    const result = await withdrawItems(itemIds);
+    unsubscribe();
+
+    expect(result).toEqual({ withdrawn: itemIds, tooLate: [] });
+    expect(await listItems(1)).toHaveLength(0);
+    expect(await getGroupPhotos(groupId)).toHaveLength(0);
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it('withdrawItems lässt Fotos stehen, solange ein Eintrag der Gruppe bleibt', async () => {
+    const { itemIds } = await enqueueGroup({
+      userId: 1,
+      readings: [READING, { ...READING, registerId: 13 }],
+      photos: [PHOTO],
+    });
+    const groupId = (await listItems(1))[0]?.groupId ?? '';
+
+    await withdrawItems(itemIds.slice(0, 1));
+
+    expect(await listItems(1)).toHaveLength(1);
+    expect(await getGroupPhotos(groupId)).toHaveLength(1);
+  });
+
+  it('withdrawItems meldet gesendete und verschwundene Einträge als zu spät', async () => {
+    const { itemIds } = await enqueueGroup({
+      userId: 1,
+      readings: [READING, READING, READING],
+      photos: [PHOTO],
+    });
+    const [attempted = '', photosPending = '', failed = ''] = itemIds;
+    await updateItem(attempted, { attempts: 1 });
+    await updateItem(photosPending, { status: 'photos_pending', serverId: 5 });
+    await updateItem(failed, { status: 'error' });
+    const groupId = (await listItems(1))[0]?.groupId ?? '';
+    const listener = vi.fn();
+    const unsubscribe = subscribeOutbox(listener);
+
+    const result = await withdrawItems([...itemIds, 'gibt-es-nicht']);
+    unsubscribe();
+
+    expect(result).toEqual({ withdrawn: [], tooLate: [...itemIds, 'gibt-es-nicht'] });
+    expect(await listItems(1)).toHaveLength(3);
+    expect(await getGroupPhotos(groupId)).toHaveLength(1);
+    expect(listener).not.toHaveBeenCalled();
+  });
+
+  it('claimItem zählt den Versuch nur bei vorhandenem, sendbarem Eintrag', async () => {
+    const { itemIds } = await enqueueGroup({ userId: 1, readings: [READING], photos: [] });
+    const [id = ''] = itemIds;
+
+    expect(await claimItem(id)).toBe(true);
+    expect((await listItems(1))[0]?.attempts).toBe(1);
+
+    await updateItem(id, { status: 'error' });
+    expect(await claimItem(id)).toBe(false);
+    expect((await listItems(1))[0]).toMatchObject({ status: 'error', attempts: 1 });
+
+    expect(await claimItem('gibt-es-nicht')).toBe(false);
+    expect(await listItems(1)).toHaveLength(1);
+  });
+
+  it.each(['claim', 'withdraw'])(
+    'gleichzeitiges Senden und Zurücknehmen gewinnt nur einer (%s zuerst)',
+    async (first) => {
+      const { itemIds } = await enqueueGroup({ userId: 1, readings: [READING], photos: [] });
+      const [id = ''] = itemIds;
+      const claim = () => claimItem(id);
+      const withdraw = () => withdrawItems([id]);
+
+      const [claimed, result] =
+        first === 'claim'
+          ? await Promise.all([claim(), withdraw()])
+          : await Promise.all([withdraw(), claim()]).then(([w, c]) => [c, w] as const);
+
+      expect(claimed).toBe(first === 'claim');
+      expect(result.withdrawn).toEqual(first === 'claim' ? [] : [id]);
+      expect(await listItems(1)).toHaveLength(first === 'claim' ? 1 : 0);
+    },
+  );
 });

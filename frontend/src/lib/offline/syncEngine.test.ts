@@ -5,9 +5,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { server } from '@/tests/server';
 import { resetOfflineDbForTests } from './db';
-import { enqueueGroup, getGroupPhotos, listItems } from './outbox';
+import { enqueueGroup, getGroupPhotos, listItems, withdrawItems } from './outbox';
 import * as outbox from './outbox';
-import { MAX_SERVER_ERRORS, getSyncPhase, runSync } from './syncEngine';
+import { MAX_SERVER_ERRORS, getSyncPhase, runSync, subscribeTransferred } from './syncEngine';
 
 const READING = {
   registerId: 12,
@@ -339,5 +339,38 @@ describe('syncEngine.runSync', () => {
 
     expect(getSyncPhase()).toBe('idle');
     spy.mockRestore();
+  });
+
+  it('Sync sendet einen während des Laufs zurückgenommenen Eintrag nicht', async () => {
+    let secondId = '';
+    const posted: number[] = [];
+    const withdrawals: string[][] = [];
+    server.use(
+      http.post('/api/v1/readings', async ({ request }) => {
+        posted.push(((await request.json()) as PostedBody).register_id);
+        withdrawals.push((await withdrawItems([secondId])).withdrawn);
+        return HttpResponse.json({ id: 1 }, { status: 201 });
+      }),
+    );
+    const { itemIds } = await enqueueGroup({
+      userId: 1,
+      readings: [
+        { ...READING, readingAt: '2026-07-09T18:00:00Z' },
+        { ...READING, registerId: 13, readingAt: '2026-07-11T18:00:00Z' },
+      ],
+      photos: [],
+    });
+    secondId = itemIds[1] ?? '';
+    const transferred: number[] = [];
+    const unsubscribe = subscribeTransferred((item) => transferred.push(item.registerId));
+
+    const result = await runSync(1);
+    unsubscribe();
+
+    expect(withdrawals).toEqual([[secondId]]);
+    expect(posted).toEqual([12]);
+    expect(transferred).toEqual([12]);
+    expect(result).toEqual({ synced: 1, conflicts: 0, stopped: 'done' });
+    expect(await listItems(1)).toHaveLength(0);
   });
 });
