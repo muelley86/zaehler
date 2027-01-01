@@ -14,12 +14,16 @@
 
 import { http, HttpResponse } from 'msw';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState } from 'react';
 
 import { api } from '@/lib/api';
 import { server } from '@/tests/server';
 import { clearDashboardCache } from '@/features/dashboard/useDashboardData';
+import {
+  readReadingsListSnapshot,
+  saveReadingsListSnapshot,
+} from '@/features/readings/readingsListCache';
 import { AuthProvider } from './AuthProvider';
 import { useAuth } from './auth-context';
 
@@ -29,6 +33,27 @@ vi.mock('@/features/dashboard/useDashboardData', async (importOriginal) => {
 });
 
 const ME_SNAPSHOT_KEY = 'offline.me';
+
+// Jeder Test beginnt mit der Erfassungsliste eines angemeldeten Nutzers.
+beforeEach(() => {
+  saveReadingsListSnapshot({
+    query: 'limit=50',
+    entries: [],
+    total: 0,
+    nextCursor: null,
+    servedAt: null,
+    fromCache: false,
+    points: [],
+    filters: {
+      location: new Set(),
+      type: new Set(),
+      mp: new Set(),
+      obis: new Set(),
+      kind: new Set(),
+      search: '',
+    },
+  });
+});
 
 const testMe = {
   id: 7,
@@ -164,6 +189,7 @@ describe('AuthProvider — Offline-Kaltstart', () => {
     expect(await screen.findByText('kein-user')).toBeInTheDocument();
     expect(localStorage.getItem(ME_SNAPSHOT_KEY)).toBeNull();
     expect(clearDashboardCache).toHaveBeenCalled();
+    expect(readReadingsListSnapshot()).toBeNull();
   });
 
   it('kaputter Snapshot (ungültiges JSON) wird ignoriert', async () => {
@@ -203,6 +229,7 @@ describe('AuthProvider — logout()', () => {
     expect(await screen.findByText('kein-user')).toBeInTheDocument();
     await waitFor(() => expect(localStorage.getItem(ME_SNAPSHOT_KEY)).toBeNull());
     expect(clearDashboardCache).toHaveBeenCalled();
+    expect(readReadingsListSnapshot()).toBeNull();
   });
 });
 
@@ -301,6 +328,7 @@ describe('AuthProvider — Service-Worker-Cache (api-get)', () => {
     expect(await screen.findByText('user:jonas')).toBeInTheDocument();
     await waitFor(() => expect(del).toHaveBeenCalledWith('api-get'));
     expect(clearDashboardCache).toHaveBeenCalled();
+    expect(readReadingsListSnapshot()).toBeNull();
   });
 
   it('erneuter Login desselben Users behält den api-get-Cache', async () => {

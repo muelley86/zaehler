@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { useSearchParams } from 'react-router';
+import { NavigationType, useNavigationType, useSearchParams } from 'react-router';
 import {
   Camera,
   Download,
@@ -62,7 +62,11 @@ import { useFilterPrefs } from '@/features/prefs/filter-prefs-context';
 import { setCodec, stringCodec, useStickyState } from '@/lib/useStickyState';
 import { useObjectUrl } from '@/lib/useObjectUrl';
 
-type ItemKind = 'reading' | 'correction' | 'delivery';
+import {
+  readReadingsListSnapshot,
+  saveReadingsListSnapshot,
+  type ItemKind,
+} from './readingsListCache';
 
 // Session-Memory der Erfassungs-Filter („Filter merken"). Namespace + Codecs als
 // Modul-Consts → stabile Referenzen.
@@ -168,18 +172,17 @@ const ALL_CONFIRM_THRESHOLD = 500;
 
 export function ReadingsListPage() {
   const { me } = useAuth();
-  const [points, setPoints] = useState<MeasuringPointRead[] | null>(null);
-  // Serverseitig paginierte, gefilterte Einträge (Readings + Lieferungen gemischt).
-  const [entries, setEntries] = useState<EntryRead[]>([]);
-  const [total, setTotal] = useState(0);
-  // Fortsetzungspunkt des Servers; `null` = alle Treffer geladen.
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const navigationType = useNavigationType();
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Nach „Zurück“ weiter mit dem letzten Stand. Ein Link mit Filtern geht vor.
+  const [restored] = useState(() =>
+    navigationType === NavigationType.Pop && !searchParams.has('mp') && !searchParams.has('obis')
+      ? readReadingsListSnapshot()
+      : null,
+  );
+  const [points, setPoints] = useState<MeasuringPointRead[] | null>(restored?.points ?? null);
   const [pointsError, setPointsError] = useState<string | null>(null);
   const [entriesError, setEntriesError] = useState<string | null>(null);
-  // Zeitpunkt der (ggf. aus dem SW-Cache stammenden) Listen-Antwort —
-  // offline als "Stand von <Datum>" angezeigt.
-  const [servedAt, setServedAt] = useState<Date | null>(null);
-  const [fromCache, setFromCache] = useState(false);
   const [tick, setTick] = useState(0);
   const [pointsTick, setPointsTick] = useState(0);
   // Generationszähler: jede Filter-/Refresh-Neuladung erhöht ihn; späte
@@ -197,25 +200,25 @@ export function ReadingsListPage() {
   const { rememberFilters, dateRange } = useFilterPrefs();
   const [locationFilter, setLocationFilter] = useStickyState<Set<number | null>>(
     FILTER_NS + 'location',
-    new Set(),
+    restored?.filters.location ?? new Set(),
     rememberFilters,
     ID_CODEC,
   );
   const [typeFilter, setTypeFilter] = useStickyState<Set<MeterType>>(
     FILTER_NS + 'type',
-    new Set(),
+    restored?.filters.type ?? new Set(),
     rememberFilters,
     TYPE_CODEC,
   );
   const [mpFilter, setMpFilter] = useStickyState<Set<number>>(
     FILTER_NS + 'mp',
-    new Set(),
+    restored?.filters.mp ?? new Set(),
     rememberFilters,
     MP_CODEC,
   );
   const [obisFilter, setObisFilter] = useStickyState<Set<string>>(
     FILTER_NS + 'obis',
-    new Set(),
+    restored?.filters.obis ?? new Set(),
     rememberFilters,
     OBIS_CODEC,
   );
@@ -224,7 +227,6 @@ export function ReadingsListPage() {
   // setzt Messstellen-/OBIS-Filter EINMALIG (überschreibt evtl. gemerkte Filter
   // — gewollt: „zeig genau dieses Register") und räumt die Query danach ab,
   // damit Refresh/spätere Filteränderungen sie nicht erneut anwenden.
-  const [searchParams, setSearchParams] = useSearchParams();
   const deepLinkConsumed = useRef(false);
   useEffect(() => {
     if (deepLinkConsumed.current) return;
@@ -252,7 +254,7 @@ export function ReadingsListPage() {
   const to = dateRange.to;
   const [search, setSearch] = useStickyState<string>(
     FILTER_NS + 'search',
-    '',
+    restored?.filters.search ?? '',
     rememberFilters,
     stringCodec,
   );
@@ -260,10 +262,11 @@ export function ReadingsListPage() {
   // Tastendruck statt nach jedem Zeichen. Das Eingabefeld selbst zeigt
   // weiterhin sofort den aktuellen `search`-Wert, nur die teure Filter-
   // Pipeline (über tausende Readings) wird debounced.
-  const [debouncedSearch, setDebouncedSearch] = useState('');
+  // Nach „Zurück“ gilt der gemerkte Text sofort, sonst lüde die Liste doppelt.
+  const [debouncedSearch, setDebouncedSearch] = useState(restored?.filters.search ?? '');
   const [kindFilter, setKindFilter] = useStickyState<Set<ItemKind>>(
     FILTER_NS + 'kind',
-    new Set(),
+    restored?.filters.kind ?? new Set(),
     rememberFilters,
     KIND_CODEC,
   );
@@ -317,6 +320,26 @@ export function ReadingsListPage() {
     [mpFilter, locationFilter, typeFilter, obisFilter, kindFilter, from, to, debouncedSearch],
   );
 
+  // Gemerkte Einträge gelten nur, wenn die Abfrage noch dieselbe ist (der
+  // Zeitraum kann sich auf einer anderen Seite geändert haben).
+  const [restoredList] = useState(() =>
+    restored?.query === buildEntriesQuery(null, PAGE_SIZE) ? restored : null,
+  );
+  // Serverseitig paginierte, gefilterte Einträge (Readings + Lieferungen gemischt).
+  const [entries, setEntries] = useState<EntryRead[]>(restoredList?.entries ?? []);
+  const [total, setTotal] = useState(restoredList?.total ?? 0);
+  // Fortsetzungspunkt des Servers; `null` = alle Treffer geladen.
+  const [nextCursor, setNextCursor] = useState<string | null>(restoredList?.nextCursor ?? null);
+  // Zeitpunkt der (ggf. aus dem SW-Cache stammenden) Listen-Antwort —
+  // offline als "Stand von <Datum>" angezeigt.
+  const [servedAt, setServedAt] = useState<Date | null>(restoredList?.servedAt ?? null);
+  const [fromCache, setFromCache] = useState(restoredList?.fromCache ?? false);
+  const [loadedQuery, setLoadedQuery] = useState<string | null>(restoredList?.query ?? null);
+
+  // Die erste Abfrage nach „Zurück“ holt so viel, wie schon zu sehen war.
+  const [restoredQuery] = useState(() => (restoredList ? buildEntriesQuery : null));
+  const restoredCount = restoredList?.entries.length ?? 0;
+
   // Andere Filter → andere Liste: eine Auswahl aus der alten würde sonst
   // unsichtbar mitgelöscht (beim Rendern, nicht im Effekt).
   const [selectionFor, setSelectionFor] = useState(() => buildEntriesQuery);
@@ -330,11 +353,14 @@ export function ReadingsListPage() {
     genRef.current += 1;
     const gen = genRef.current;
     const controller = new AbortController();
+    const isRestored = restoredQuery === buildEntriesQuery && tick === 0;
+    const limit = isRestored ? Math.min(Math.max(PAGE_SIZE, restoredCount), MAX_LIMIT) : PAGE_SIZE;
     api
-      .getWithMeta<EntriesPage>(`/entries?${buildEntriesQuery(null, PAGE_SIZE)}`, controller.signal)
+      .getWithMeta<EntriesPage>(`/entries?${buildEntriesQuery(null, limit)}`, controller.signal)
       .then(({ data: page, servedAt: responseServedAt, fromCache: responseFromCache }) => {
         if (gen !== genRef.current) return;
         setEntries(page.items);
+        setLoadedQuery(buildEntriesQuery(null, PAGE_SIZE));
         setTotal(page.total);
         setNextCursor(page.next_cursor);
         setServedAt(responseServedAt);
@@ -347,7 +373,41 @@ export function ReadingsListPage() {
         setEntriesError(errorMessage(err, 'Daten konnten nicht geladen werden.'));
       });
     return () => controller.abort();
-  }, [buildEntriesQuery, tick]);
+  }, [buildEntriesQuery, tick, restoredQuery, restoredCount]);
+
+  useEffect(() => {
+    saveReadingsListSnapshot({
+      query: loadedQuery,
+      entries,
+      total,
+      nextCursor,
+      servedAt,
+      fromCache,
+      points,
+      filters: {
+        location: locationFilter,
+        type: typeFilter,
+        mp: mpFilter,
+        obis: obisFilter,
+        kind: kindFilter,
+        search,
+      },
+    });
+  }, [
+    loadedQuery,
+    entries,
+    total,
+    nextCursor,
+    servedAt,
+    fromCache,
+    points,
+    locationFilter,
+    typeFilter,
+    mpFilter,
+    obisFilter,
+    kindFilter,
+    search,
+  ]);
 
   // Stabile Referenz für memoizierte Item-Komponenten.
   const refresh = useCallback(() => setTick((t) => t + 1), []);

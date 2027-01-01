@@ -26,7 +26,11 @@ import { server } from '@/tests/server';
 import { api } from '@/lib/api';
 import { formatDateTimeDe } from '@/lib/format';
 
+import { clearReadingsListCache } from './readingsListCache';
 import { ReadingsListPage } from './ReadingsListPage';
+
+// Der gemerkte Stand gilt über Seitenwechsel, nicht über Tests hinweg.
+beforeEach(clearReadingsListCache);
 
 const { authState } = vi.hoisted(() => ({
   authState: { role: 'admin' },
