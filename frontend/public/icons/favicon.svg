@@ -1,6 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="96" fill="#1d1814"/>
-  <text x="50%" y="50%" text-anchor="middle" dominant-baseline="central"
-        font-family="Inter Tight, Inter, system-ui, sans-serif"
-        font-size="320" font-weight="700" fill="#fbf8f3">Z</text>
+  <rect width="512" height="512" rx="96" fill="#14382b"/>
+  <g transform="translate(100 105) scale(13)" fill="none" stroke="#ffd21f" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">
+    <path d="m12 14 4-4"/>
+    <path d="M3.34 19a10 10 0 1 1 17.32 0"/>
+  </g>
 </svg>
