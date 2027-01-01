@@ -72,7 +72,10 @@ Wasser: ein Register (interne Bezeichnung `water`, Einheit m³, kein OBIS-Standa
 
 Heizung: keine Vorgabe — die Register (Bezeichnung, Einheit, Lieferungen ja/nein)
 stellt der Anwender beim Anlegen zusammen, z. B. Tankstand und Betriebsstunden
-(`core/obis.py`, `MeasuringPointCreate.registers`).
+(`core/obis.py`, `MeasuringPointCreate.registers`). „Nachfüllbar (Lieferungen)“
+(`accepts_deliveries`) kehrt die Rechenrichtung um (alter Stand + Lieferungen −
+neuer Stand) und gehört nur an Tank/Vorrat, nie an Betriebsstunden. Nachträglich
+änderbar unter Messstelle ▸ Register ▸ Bearbeiten, Ausschalten nur ohne Lieferungen.
 
 Bei der Erfassung werden ausschließlich die aktiven Register des
 aktuell gültigen PhysicalMeter abgefragt.

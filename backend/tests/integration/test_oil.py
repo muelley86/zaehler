@@ -492,3 +492,25 @@ def test_lieferung_mit_offset_und_in_der_zukunft(admin_client: TestClient) -> No
     assert offset.json()["delivery_at"] == "2024-06-01T10:00:00Z"
     zukunft = admin_client.post(url, json={"delivery_at": "2099-01-01T10:00:00Z", "amount": "10"})
     assert zukunft.status_code == 422, zukunft.text
+
+
+def test_nachfuellbar_ausschalten_rechnet_den_verbrauch_neu(admin_client: TestClient) -> None:
+    mp = _create_oil(admin_client)
+    hours_id = _hours_register(mp)["id"]
+    url = f"/api/v1/registers/{hours_id}"
+    assert admin_client.patch(url, json={"accepts_deliveries": True}).status_code == 200
+    ablesung = admin_client.post(
+        "/api/v1/readings",
+        json={"register_id": hours_id, "value": "100", "reading_at": "2024-01-20T12:00:00Z"},
+    )
+    assert ablesung.status_code == 201, ablesung.text
+
+    def monatswerte() -> list[str]:
+        resp = admin_client.get(
+            f"/api/v1/measuring-points/{mp['id']}/consumption", params={"granularity": "month"}
+        )
+        return [p["consumption"] for p in resp.json() if p["register_id"] == hours_id]
+
+    assert monatswerte() == ["-100"]
+    assert admin_client.patch(url, json={"accepts_deliveries": False}).status_code == 200
+    assert monatswerte() == ["100"]

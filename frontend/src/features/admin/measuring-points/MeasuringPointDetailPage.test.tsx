@@ -473,6 +473,85 @@ describe('MeasuringPointDetailPage Register-Section', () => {
   });
 });
 
+describe('MeasuringPointDetailPage Register bearbeiten: Nachfüllbar', () => {
+  const SWITCH_NAME = 'Tankstand: Nachfüllbar (Lieferungen)';
+
+  async function openRegisterEditor(mp: MeasuringPointRead) {
+    _mockMp(mp);
+    renderWithRouter(<MeasuringPointDetailPage />, {
+      initialEntries: ['/admin/messstellen/1'],
+    });
+    const editButtons = await screen.findAllByRole('button', { name: /^Bearbeiten$/ });
+    fireEvent.click(editButtons[editButtons.length - 1]!);
+  }
+
+  function withDeliveries(accepts_deliveries: boolean): MeasuringPointRead {
+    return {
+      ..._heizung,
+      physical_meters: _heizung.physical_meters.map((m) => ({
+        ...m,
+        registers: m.registers.map((r) => ({ ...r, accepts_deliveries })),
+      })),
+    };
+  }
+
+  it('schaltet ein bestehendes Register per PATCH um und zeigt den neuen Stand', async () => {
+    await openRegisterEditor(_heizung);
+    let body: unknown = null;
+    server.use(
+      http.patch('/api/v1/registers/200', async ({ request }) => {
+        body = await request.json();
+        server.use(
+          http.get('/api/v1/measuring-points/1', () => HttpResponse.json(withDeliveries(false))),
+        );
+        return HttpResponse.json({});
+      }),
+    );
+
+    const toggle = screen.getByRole('switch', { name: SWITCH_NAME });
+    expect(toggle).toBeChecked();
+    fireEvent.click(toggle);
+
+    await waitFor(() =>
+      expect(screen.getByRole('switch', { name: SWITCH_NAME })).not.toBeChecked(),
+    );
+    expect(body).toEqual({ accepts_deliveries: false });
+  });
+
+  it('zeigt am Register, warum das Ausschalten abgelehnt wurde', async () => {
+    await openRegisterEditor(_heizung);
+    server.use(
+      http.patch('/api/v1/registers/200', () =>
+        HttpResponse.json(
+          {
+            title: 'Cannot disable deliveries',
+            status: 409,
+            detail: 'Es existieren bereits 2 Lieferungen an diesem Register.',
+          },
+          { status: 409 },
+        ),
+      ),
+    );
+
+    fireEvent.click(screen.getByRole('switch', { name: SWITCH_NAME }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('2 Lieferungen');
+    expect(screen.getByRole('switch', { name: SWITCH_NAME })).toBeChecked();
+    expect(screen.getByRole('switch', { name: SWITCH_NAME })).toBeEnabled();
+  });
+
+  it('bietet den Schalter bei Fernwärme nur an, wenn er fälschlich an ist', async () => {
+    await openRegisterEditor({ ...withDeliveries(false), heating_source: 'district_heat' });
+    expect(screen.getByRole('button', { name: 'Register löschen' })).toBeInTheDocument();
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+  });
+
+  it('lässt ein fälschlich nachfüllbares Fernwärme-Register ausschalten', async () => {
+    await openRegisterEditor({ ..._heizung, heating_source: 'district_heat' });
+    expect(screen.getByRole('switch', { name: SWITCH_NAME })).toBeChecked();
+  });
+});
+
 describe('MeasuringPointDetailPage Eigentümer-Historie', () => {
   const _owners = [
     { id: 5, name: 'Alice GmbH' },

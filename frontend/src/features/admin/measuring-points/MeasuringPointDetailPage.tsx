@@ -1517,12 +1517,66 @@ function RegisterTable({
 }
 
 /**
+ * Schalter „Nachfüllbar“ eines bestehenden Registers, speichert sofort. Er
+ * bestimmt die Rechenrichtung: Tank = alter minus neuer Stand, Zähler umgekehrt.
+ */
+function DeliveriesToggle({
+  register,
+  onChanged,
+}: {
+  register: RegisterRead;
+  onChanged: () => void;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function toggle(accepts_deliveries: boolean) {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.patch(`/registers/${register.id}`, { accepts_deliveries });
+      onChanged();
+    } catch (err) {
+      setError(errorMessage(err, 'Änderung nicht gespeichert.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex min-h-10 items-center justify-between gap-3">
+        <div>
+          <div className="text-body-sm text-label">Nachfüllbar (Lieferungen)</div>
+          <div className="text-caption text-tertiary">
+            Nur für Tank oder Vorrat. Bei Zählern, die hochzählen, ausschalten.
+          </div>
+        </div>
+        <Switch
+          checked={register.accepts_deliveries}
+          onChange={(v) => void toggle(v)}
+          disabled={busy}
+          ariaLabel={`${register.label}: Nachfüllbar (Lieferungen)`}
+        />
+      </div>
+      {error ? (
+        <div
+          role="alert"
+          className="rounded-card border-hairline border-danger/40 bg-danger/10 p-2 text-caption text-danger"
+        >
+          {error}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
  * Heizungs-Register-Editor für den aktiven Zähler. Listet alle Register
- * mit Lösch-Knopf und bietet ein "Register hinzufügen"-Formular.
+ * mit Lösch-Knopf und Schalter „Nachfüllbar“ und bietet ein "Register hinzufügen"-Formular.
  *
- * 1:1 von der alten ``MeasuringPointsAdminPage`` übernommen — Backend-
- * Endpoints (`POST /physical-meters/{id}/registers`,
- * `DELETE /registers/{id}`) sind unverändert.
+ * Endpoints: `POST /physical-meters/{id}/registers`,
+ * `PATCH|DELETE /registers/{id}`.
  */
 function HeatingRegisterEditor({
   meter,
@@ -1605,24 +1659,24 @@ function HeatingRegisterEditor({
         {meter.registers.map((r) => (
           <li
             key={r.id}
-            className="flex items-center gap-2 rounded-card border-hairline border-border bg-fill px-3 py-2"
+            className="space-y-2 rounded-card border-hairline border-border bg-fill px-3 py-2"
           >
-            <span className="flex-1 text-body-sm text-label">
-              {r.label} <span className="text-tertiary">({r.unit})</span>
-              {r.accepts_deliveries ? (
-                <span className="ml-2 rounded-full bg-primary-soft px-2 py-0.5 text-caption text-primary-deep">
-                  Lieferungen
-                </span>
-              ) : null}
-            </span>
-            <button
-              type="button"
-              onClick={() => void remove(r.id, r.label)}
-              aria-label="Register löschen"
-              className="flex h-7 w-7 items-center justify-center rounded-full text-danger transition-colors hover:bg-danger/10"
-            >
-              <Trash2 size={13} />
-            </button>
+            <div className="flex items-center gap-2">
+              <span className="flex-1 text-body-sm text-label">
+                {r.label} <span className="text-tertiary">({r.unit})</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => void remove(r.id, r.label)}
+                aria-label="Register löschen"
+                className="flex h-7 w-7 items-center justify-center rounded-full text-danger transition-colors hover:bg-danger/10"
+              >
+                <Trash2 size={13} />
+              </button>
+            </div>
+            {allowDeliveries || r.accepts_deliveries ? (
+              <DeliveriesToggle register={r} onChanged={onChanged} />
+            ) : null}
           </li>
         ))}
       </ul>
