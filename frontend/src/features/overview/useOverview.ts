@@ -11,8 +11,9 @@ import { monthWindow, type MonthWindow } from './monthWindow';
 import {
   EMPTY_ENTRY,
   loadOverview,
+  pendingFor,
   readEntry,
-  readPending,
+  readOverlay,
   subscribeOverview,
   watchOverview,
 } from './overviewStore';
@@ -42,8 +43,9 @@ export function useOverview(range: MonthWindow, enabled = true): Overview {
   }, [from, to, enabled, userId, role]);
 
   const entry = useSyncExternalStore(subscribeOverview, () => readEntry({ from, to }));
-  const pending = useSyncExternalStore(subscribeOverview, readPending);
+  const overlay = useSyncExternalStore(subscribeOverview, readOverlay);
   const current = entry ?? EMPTY_ENTRY;
+  const pending = useMemo(() => pendingFor(overlay, current.asOf), [overlay, current.asOf]);
 
   const items = useMemo(
     () =>

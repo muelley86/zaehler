@@ -11,8 +11,9 @@ import { AuthContext, type AuthState } from '@/features/auth/auth-context';
 import { dashboardItem, dashboardResponse } from '@/features/dashboard/testFixtures';
 import { getOfflineDb, resetOfflineDbForTests } from '@/lib/offline/db';
 import { discardItem, enqueueGroup, listItems, updateItem } from '@/lib/offline/outbox';
-import { SYNCED_EVENT } from '@/lib/offline/syncEngine';
+import { SYNCED_EVENT, runSync } from '@/lib/offline/syncEngine';
 import type { DashboardMeasuringPoint, UserRole } from '@/lib/types';
+import { FROM_CACHE_HEADER } from '@/lib/offline/apiCache';
 import { server } from '@/tests/server';
 
 import { monthWindow } from './monthWindow';
@@ -26,6 +27,7 @@ const OLDER = monthWindow(NOW, -12);
 const PENDING_AT = '2026-12-31T10:00:00Z';
 
 function as(userId: number, role: UserRole = 'recorder') {
+  // Teil-Mock: der Hook liest vom Auth-Kontext nur `me.id` und `me.role`.
   const auth = { me: { id: userId, username: 'test', role } } as unknown as AuthState;
   return function Wrapper({ children }: { children: ReactNode }) {
     return <AuthContext.Provider value={auth}>{children}</AuthContext.Provider>;
@@ -48,28 +50,52 @@ function mockNetworkDown(): void {
   server.use(http.get('/api/v1/dashboard', () => HttpResponse.error()));
 }
 
+/** Antwort, wie sie der Service Worker aus seinem Cache liefert. */
+function mockCached(items: DashboardMeasuringPoint[]): void {
+  server.use(
+    http.get('/api/v1/dashboard', () =>
+      HttpResponse.json(dashboardResponse({ items }), {
+        headers: { [FROM_CACHE_HEADER]: '1' },
+      }),
+    ),
+  );
+}
+
 const putSnapshot = async () => {
   const db = await getOfflineDb();
-  await db.put('master-data', snapshot([snapshotPoint(3, [31])]));
+  await db.put('master-data', snapshot([snapshotPoint(3, [31]), snapshotPoint(4, [41])]));
 };
 
-const enqueue = () =>
+const enqueue = (registerId = 31, readingAt = PENDING_AT) =>
   enqueueGroup({
     userId: 1,
     readings: [
       {
-        registerId: 31,
-        mpName: 'Messstelle 3',
+        registerId,
+        mpName: 'Messstelle',
         registerLabel: 'Bezug',
         registerUnit: 'kWh',
         obisCode: '1.8.0',
         value: '10',
-        readingAt: PENDING_AT,
+        readingAt,
         note: null,
       },
     ],
     photos: [],
   });
+
+/** Blockiert eine Antwort, bis `release` gerufen wird. */
+function gate() {
+  let release: () => void = () => {};
+  const opened = new Promise<void>((resolve) => (release = resolve));
+  return { opened, release: () => release() };
+}
+
+const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+
+function mockPost(): void {
+  server.use(http.post('/api/v1/readings', () => HttpResponse.json({ id: 99 }, { status: 201 })));
+}
 
 const renderOverview = (range = WINDOW) =>
   renderHook((w) => useOverview(w), { wrapper: as(1), initialProps: range });
@@ -204,13 +230,37 @@ describe('useOverview', () => {
     await putSnapshot();
     const { result } = renderOverview();
     await waitFor(() => expect(result.current.snapshotOnly).toBe(true));
-    expect(result.current.items!.map((i) => i.id)).toEqual([3]);
+    expect(result.current.items!.map((i) => i.id)).toEqual([3, 4]);
     expect(result.current).toMatchObject({
       fromCache: true,
       servedAt: new Date('2026-12-30T08:00:00Z'),
       error: null,
       partial: true,
     });
+  });
+
+  it.each([
+    ['admin', false],
+    ['reader', false],
+    ['recorder', true],
+  ] as const)('offline aus dem Abbild: partial für %s ist %s', async (role, partial) => {
+    mockNetworkDown();
+    await putSnapshot();
+    const { result } = renderHook(() => useOverview(WINDOW), { wrapper: as(1, role) });
+    await waitFor(() => expect(result.current.snapshotOnly).toBe(true));
+    expect(result.current.partial).toBe(partial);
+  });
+
+  it('lädt eine Antwort aus dem Zwischenspeicher beim nächsten Einhängen sofort nach', async () => {
+    mockCached([dashboardItem({ id: 3 })]);
+    const first = renderOverview();
+    await waitFor(() => expect(first.result.current.fromCache).toBe(true));
+    first.unmount();
+
+    const urls = mockDashboard();
+    const second = renderOverview();
+    await waitFor(() => expect(second.result.current.fromCache).toBe(false));
+    expect(urls).toHaveLength(1);
   });
 
   it('offline ohne Abbild: Fehlermeldung, retry versucht es erneut', async () => {
@@ -332,5 +382,127 @@ describe('useDueCount', () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
     expect(result.current).toBe(0);
     expect(urls).toHaveLength(0);
+  });
+});
+
+describe('übertragene Stände', () => {
+  const due = [dashboardItem({ id: 3 })];
+
+  /** Ein offener Stand von jetzt, angezeigt als abgelesen. */
+  async function renderPending() {
+    await putSnapshot();
+    await enqueue(31, new Date().toISOString());
+    mockDashboard(() => due);
+    const seen: number[] = [];
+    const hook = renderHook(
+      () => {
+        const count = useDueCount(true);
+        seen.push(count);
+        return { count, overview: useOverview(monthWindow(new Date())) };
+      },
+      { wrapper: as(1) },
+    );
+    await waitFor(() => expect(hook.result.current.overview.refreshing).toBe(false));
+    await waitFor(() => expect(hook.result.current.count).toBe(0));
+    seen.length = 0;
+    mockPost();
+    return { ...hook, seen };
+  }
+
+  const sync = () => act(() => runSync(1));
+
+  it('bleiben abgelesen, solange das Nachladen noch läuft', async () => {
+    const { result, seen } = await renderPending();
+    const slow = gate();
+    server.use(
+      http.get('/api/v1/dashboard', async () => {
+        await slow.opened;
+        const items = [dashboardItem({ id: 3, last_reading_at: new Date().toISOString() })];
+        return HttpResponse.json(dashboardResponse({ items }));
+      }),
+    );
+    await sync();
+    await settle();
+    expect(result.current.count).toBe(0);
+    slow.release();
+    await waitFor(() => expect(result.current.overview.refreshing).toBe(false));
+    expect(result.current.overview.items![0]!.pending_reading_at).toBeNull();
+    expect(seen).not.toContain(1);
+  });
+
+  it('bleiben nach gescheitertem Nachladen und ohne Netz abgelesen', async () => {
+    const { result, seen } = await renderPending();
+    server.use(
+      http.get('/api/v1/dashboard', () =>
+        HttpResponse.json({ title: 'Fehler', status: 500 }, { status: 500 }),
+      ),
+    );
+    await sync();
+    await waitFor(() => expect(result.current.overview.error).not.toBeNull());
+    await settle();
+    expect(result.current.count).toBe(0);
+
+    mockNetworkDown();
+    await enqueue(41, new Date().toISOString());
+    await act(() => refreshOverview());
+    expect(result.current.count).toBe(0);
+    expect(seen).not.toContain(1);
+  });
+
+  it('bleiben bei einer Antwort aus dem Zwischenspeicher abgelesen', async () => {
+    const { result, seen } = await renderPending();
+    mockCached(due);
+    await sync();
+    await waitFor(() => expect(result.current.overview.fromCache).toBe(true));
+    await settle();
+    expect(result.current.count).toBe(0);
+    expect(seen).not.toContain(1);
+  });
+
+  it('überstehen eine Antwort, deren Anfrage vor der Übertragung startete', async () => {
+    const { result, seen } = await renderPending();
+    // Jünger als der Stand der Messstelle 3, geht also danach auf die Reise.
+    await enqueue(41, new Date(Date.now() + 1000).toISOString());
+    const dashboard = gate();
+    const secondPost = gate();
+    let posts = 0;
+    server.use(
+      http.get('/api/v1/dashboard', async () => {
+        await dashboard.opened;
+        return HttpResponse.json(dashboardResponse({ items: due }));
+      }),
+      http.post('/api/v1/readings', async () => {
+        posts += 1;
+        if (posts === 2) await secondPost.opened;
+        return HttpResponse.json({ id: posts }, { status: 201 });
+      }),
+    );
+    act(() => result.current.overview.retry());
+    const run = runSync(1);
+    await waitFor(() => expect(posts).toBe(2));
+    // Ein weiteres Fenster liest die Warteschlange neu, der Stand ist dort schon weg.
+    const other = renderHook(() => useOverview(OLDER), { wrapper: as(1) });
+    dashboard.release();
+    await waitFor(() => expect(result.current.overview.refreshing).toBe(false));
+    await settle();
+    expect(result.current.count).toBe(0);
+    expect(seen).not.toContain(1);
+
+    other.unmount();
+    secondPost.release();
+    await act(() => run);
+  });
+
+  it('vergisst clearOverview', async () => {
+    const first = await renderPending();
+    server.use(http.get('/api/v1/dashboard', () => HttpResponse.error()));
+    await sync();
+    await settle();
+    first.unmount();
+    act(() => clearOverview());
+
+    mockCached(due);
+    const second = renderHook(() => useDueCount(true), { wrapper: as(1) });
+    await waitFor(() => expect(second.result.current).toBe(1));
   });
 });

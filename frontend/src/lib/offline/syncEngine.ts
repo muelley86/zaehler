@@ -39,6 +39,17 @@ export interface SyncResult {
 /** Wird nach jedem erfolgreichen Sync-Lauf mit synced > 0 gefeuert. */
 export const SYNCED_EVENT = 'zaehler:synced';
 
+type TransferListener = (item: OutboxReading) => void;
+const transferListeners = new Set<TransferListener>();
+
+/** Je Eintrag, dessen Stand beim Server liegt, noch bevor er aus der Warteschlange fällt. */
+export function subscribeTransferred(listener: TransferListener): () => void {
+  transferListeners.add(listener);
+  return () => {
+    transferListeners.delete(listener);
+  };
+}
+
 type SyncPhaseListener = (phase: SyncPhase) => void;
 const phaseListeners = new Set<SyncPhaseListener>();
 let currentPhase: SyncPhase = 'idle';
@@ -213,6 +224,7 @@ async function runSyncLocked(userId: number): Promise<SyncResult> {
         });
       }
       if (serverId === null) continue;
+      for (const listener of transferListeners) listener(item);
 
       // Ein Eintrag im Status „pending“ hat eben erfolgreich gesendet: Zählung beginnt neu.
       const forPhotos = item.status === 'pending' ? { ...item, serverErrors: 0 } : item;

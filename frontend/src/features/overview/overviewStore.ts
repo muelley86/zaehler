@@ -1,14 +1,15 @@
 /**
  * Gemeinsamer Speicher der Übersichtsdaten: je Monatsfenster die Serverantwort
- * (höchstens `MAX_WINDOWS`), daneben die noch nicht übertragenen Stände. Diese
+ * (höchstens `MAX_WINDOWS`), daneben die Stände aus der Warteschlange. Diese
  * werden erst beim Lesen darübergelegt (`useOverview`), damit ein
- * zurückgenommener Eintrag sofort wieder fällig ist.
+ * zurückgenommener Eintrag sofort wieder fällig ist. Übertragene Stände bleiben
+ * je Fenster darüber, bis dessen Serverantwort sie kennen muss.
  */
 
 import { NetworkError, api, errorMessage } from '@/lib/api';
 import { loadMasterDataSnapshot } from '@/lib/offline/masterData';
 import { latestPendingByRegister } from '@/lib/offline/outbox';
-import { SYNCED_EVENT } from '@/lib/offline/syncEngine';
+import { SYNCED_EVENT, subscribeTransferred } from '@/lib/offline/syncEngine';
 import type { DashboardResponse, DashboardVirtualMeasuringPoint, Me } from '@/lib/types';
 
 import type { OverviewItem } from './monthTable';
@@ -27,6 +28,8 @@ export interface OverviewEntry {
   snapshotOnly: boolean;
   refreshing: boolean;
   error: string | null;
+  /** Nummer der Anfrage, von der die letzte frische Serverantwort stammt. */
+  asOf: number;
   /** 0 = veraltet, beim nächsten Einhängen neu laden. */
   fetchedAt: number;
 }
@@ -40,6 +43,7 @@ export const EMPTY_ENTRY: OverviewEntry = {
   snapshotOnly: false,
   refreshing: false,
   error: null,
+  asOf: 0,
   fetchedAt: 0,
 };
 
@@ -55,7 +59,24 @@ const inflight = new Map<string, Promise<void>>();
 const latest = new Map<string, number>();
 const listeners = new Set<() => void>();
 let user: User | null = null;
-let pending: ReadonlyMap<number, string> = new Map();
+
+/** `mark`: Nur eine später gestartete Anfrage kennt den übertragenen Stand sicher. */
+interface Transfer {
+  userId: number;
+  registerId: number;
+  readingAt: string;
+  mark: number;
+}
+
+export interface Overlay {
+  /** Messstelle → Zeitpunkt des jüngsten Standes in der Warteschlange. */
+  queued: ReadonlyMap<number, string>;
+  transferred: { mpId: number; readingAt: string; mark: number }[];
+}
+
+const NO_OVERLAY: Overlay = { queued: new Map(), transferred: [] };
+let transfers: Transfer[] = [];
+let overlay = NO_OVERLAY;
 let sequence = 0;
 let pendingSequence = 0;
 
@@ -74,8 +95,21 @@ export function subscribeOverview(listener: () => void): () => void {
 
 export const readEntry = (range: Range): OverviewEntry | undefined => entries.get(keyOf(range));
 
-/** Messstelle → Zeitpunkt des jüngsten offenen Standes. */
-export const readPending = (): ReadonlyMap<number, string> => pending;
+export const readOverlay = (): Overlay => overlay;
+
+function keepNewest(byMp: Map<number, string>, mpId: number, readingAt: string): void {
+  const known = byMp.get(mpId);
+  if (known === undefined || Date.parse(readingAt) > Date.parse(known)) byMp.set(mpId, readingAt);
+}
+
+/** Messstelle → jüngster Stand, den die Serverzahlen mit `asOf` noch nicht kennen. */
+export function pendingFor({ queued, transferred }: Overlay, asOf: number): Map<number, string> {
+  const result = new Map(queued);
+  for (const { mpId, readingAt, mark } of transferred) {
+    if (mark > asOf) keepNewest(result, mpId, readingAt);
+  }
+  return result;
+}
 
 function write(key: string, entry: OverviewEntry): void {
   entries.delete(key);
@@ -88,39 +122,44 @@ function write(key: string, entry: OverviewEntry): void {
   emit();
 }
 
-async function pendingByMp(userId: number): Promise<Map<number, string>> {
+async function buildOverlay(userId: number): Promise<Overlay> {
   const byRegister = await latestPendingByRegister(userId);
-  const result = new Map<number, string>();
-  if (byRegister.size === 0) return result;
+  const own = transfers.filter((t) => t.userId === userId);
+  if (byRegister.size === 0 && own.length === 0) return NO_OVERLAY;
   const snapshot = await loadMasterDataSnapshot(userId);
-  if (!snapshot) return result;
+  if (!snapshot) return NO_OVERLAY;
   const mpIds = mpIdByRegister(snapshot);
+  const queued = new Map<number, string>();
   for (const [registerId, { readingAt }] of byRegister) {
     const mpId = mpIds.get(registerId);
-    if (mpId === undefined) continue;
-    const known = result.get(mpId);
-    if (known === undefined || Date.parse(readingAt) > Date.parse(known)) {
-      result.set(mpId, readingAt);
-    }
+    if (mpId !== undefined) keepNewest(queued, mpId, readingAt);
   }
-  return result;
+  const transferred = own.flatMap(({ registerId, readingAt, mark }) => {
+    const mpId = mpIds.get(registerId);
+    return mpId === undefined ? [] : [{ mpId, readingAt, mark }];
+  });
+  return { queued, transferred };
 }
 
-async function reloadPending(): Promise<void> {
+async function reloadOverlay(): Promise<void> {
   if (user === null) return;
   const request = ++pendingSequence;
-  let next: Map<number, string>;
+  let next: Overlay;
   try {
-    next = await pendingByMp(user.id);
+    next = await buildOverlay(user.id);
   } catch {
     return; // IndexedDB nicht verfügbar: dann kein Overlay.
   }
   if (request !== pendingSequence) return;
-  pending = next;
+  overlay = next;
   emit();
 }
 
-async function fromServer({ from, to }: Range): Promise<OverviewEntry> {
+async function fromServer(
+  { from, to }: Range,
+  previous: OverviewEntry,
+  request: number,
+): Promise<OverviewEntry> {
   const params = new URLSearchParams({ granularity: 'month', from_at: from, to_at: to });
   const { data, servedAt, fromCache } = await api.getWithMeta<DashboardResponse>(
     `/dashboard?${params}`,
@@ -132,7 +171,9 @@ async function fromServer({ from, to }: Range): Promise<OverviewEntry> {
     partial: data.partial,
     servedAt,
     fromCache,
-    fetchedAt: Date.now(),
+    // Aus dem Zwischenspeicher: nicht frisch, beim nächsten Einhängen neu versuchen.
+    asOf: fromCache ? previous.asOf : request,
+    fetchedAt: fromCache ? 0 : Date.now(),
   };
 }
 
@@ -142,7 +183,8 @@ async function fromSnapshot({ id, role }: User): Promise<OverviewEntry | null> {
   return {
     ...EMPTY_ENTRY,
     items: itemsFromSnapshot(snapshot),
-    partial: role !== 'admin',
+    // Wie das Backend: nur Erfasser sehen nicht alle Messstellen.
+    partial: role === 'recorder',
     servedAt: new Date(snapshot.fetchedAt),
     fromCache: true,
     snapshotOnly: true,
@@ -150,9 +192,13 @@ async function fromSnapshot({ id, role }: User): Promise<OverviewEntry | null> {
 }
 
 /** Lehnt nie ab: Ein Fehler steht im Eintrag, die alten Zahlen bleiben. */
-async function fetchEntry(range: Range, previous: OverviewEntry): Promise<OverviewEntry> {
+async function fetchEntry(
+  range: Range,
+  previous: OverviewEntry,
+  request: number,
+): Promise<OverviewEntry> {
   try {
-    return await fromServer(range);
+    return await fromServer(range, previous, request);
   } catch (err) {
     const noServerData = previous.items === null || previous.snapshotOnly;
     if (err instanceof NetworkError && noServerData && user !== null) {
@@ -172,7 +218,7 @@ export function loadOverview(range: Range, force = false): Promise<void> {
   latest.set(key, id);
   const previous = entries.get(key) ?? EMPTY_ENTRY;
   write(key, { ...previous, refreshing: true, error: null });
-  const request = fetchEntry(range, previous).then((next) => {
+  const request = fetchEntry(range, previous, id).then((next) => {
     if (latest.get(key) !== id) return;
     inflight.delete(key);
     write(key, next);
@@ -190,7 +236,7 @@ export function watchOverview(range: Range, nextUser: User): () => void {
   const entry = entries.get(key);
   if (!entry || Date.now() - entry.fetchedAt > FRESH_MS) void loadOverview(range);
   else write(key, entry);
-  void reloadPending();
+  void reloadOverlay();
   return () => {
     const watched = mounted.get(key);
     if (!watched) return;
@@ -211,7 +257,7 @@ export async function refreshOverview(): Promise<void> {
     entries.set(key, { ...entry, refreshing: shown && entry.refreshing, fetchedAt: 0 });
   }
   const reloads = [...mounted.values()].map(({ range }) => loadOverview(range, true));
-  await Promise.all([reloadPending(), ...reloads]);
+  await Promise.all([reloadOverlay(), ...reloads]);
 }
 
 /** Abmelden und Benutzerwechsel: nichts vom Vorgänger behalten. */
@@ -219,11 +265,16 @@ export function clearOverview(): void {
   entries.clear();
   inflight.clear();
   latest.clear();
-  pending = new Map();
+  transfers = [];
+  overlay = NO_OVERLAY;
   pendingSequence += 1;
   user = null;
   emit();
 }
+
+subscribeTransferred(({ userId, registerId, readingAt }) => {
+  transfers = [...transfers, { userId, registerId, readingAt, mark: ++sequence }];
+});
 
 if (typeof window !== 'undefined') {
   window.addEventListener(SYNCED_EVENT, () => void refreshOverview());
