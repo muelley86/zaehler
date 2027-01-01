@@ -65,10 +65,10 @@ Die fachliche Spezifikation steht in [`CLAUDE.md`](./CLAUDE.md).
   Tage unsynchronisiert liegen; auf iOS empfiehlt die App die Installation
   (schützt vor Safaris 7-Tage-Speicherbereinigung). Historische Daten
   bleiben offline als letzter bekannter Stand sichtbar.
-- **Liquid-Glass-UI** in OKLCH-Farben mit warmem Orange-Akzent,
-  Light/Dark-Modus erst- und gleichrangig (System-Setting + manueller
-  Toggle), JetBrains Mono mit `tabular-nums` für alle Zahlen, responsive
-  (Mobile: Bottom-Tab-Bar, Desktop: Sidebar).
+- **Ruhige Oberfläche** in Tannengrün und Weiß, Gelb nur für die wichtigste Handlung.
+  Light/Dark-Modus gleichrangig (System-Setting + manueller Toggle), Schrift
+  Atkinson Hyperlegible Next mit gut unterscheidbaren Ziffern. Mobil Kopfzeile und
+  Tab-Leiste, ab 768 px Leiste links; Zurück führt an die alte Stelle der Liste.
 
 ## Repo-Struktur
 
