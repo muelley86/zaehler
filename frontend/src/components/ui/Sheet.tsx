@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 import { cx } from './cx';
+import { useSheetDrag } from './useSheetDrag';
 
 // Auswahl deckt die im Sheet üblichen Steuerelemente ab (Buttons, Inputs,
 // Links, Formularfelder) — ausreichend für Fokus-erstes-Element und den
@@ -29,6 +30,7 @@ export function Sheet({
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const dragHandlers = useSheetDrag(panelRef, onClose);
 
   useEffect(() => {
     if (!open) return;
@@ -114,7 +116,7 @@ export function Sheet({
         type="button"
         aria-label="Sheet schließen"
         onClick={onClose}
-        className="absolute inset-0 bg-black/40"
+        className="sheet-backdrop absolute inset-0 bg-black/40"
       />
       <div
         ref={panelRef}
@@ -123,15 +125,19 @@ export function Sheet({
         aria-labelledby={titleId}
         onKeyDown={handlePanelKeyDown}
         className={cx(
-          'relative z-10 w-full max-w-lg border-hairline border-border bg-surface-high',
+          'sheet-panel relative z-10 w-full max-w-lg border-hairline border-border bg-surface-high',
           'shadow-float',
           'rounded-t-sheet md:rounded-card',
           'md:max-h-[80vh]',
           'max-h-[90vh] overflow-y-auto pb-[env(safe-area-inset-bottom)]',
         )}
       >
-        {/* Handle-Bar nur auf Mobile sichtbar */}
-        <div className="sticky top-0 z-10 bg-surface-high">
+        {/* Am Handy lässt sich der Dialog an der ganzen Kopfzeile wegziehen. */}
+        <div
+          data-testid="sheet-handle"
+          className="sticky top-0 z-10 touch-none bg-surface-high md:touch-auto"
+          {...dragHandlers}
+        >
           <div className="flex justify-center pt-2 md:hidden">
             <div className="h-1 w-9 rounded-full bg-fill-strong" />
           </div>
@@ -144,7 +150,7 @@ export function Sheet({
               type="button"
               onClick={onClose}
               aria-label="Schließen"
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-fill text-secondary transition-colors hover:bg-fill-strong"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-fill text-secondary transition-colors hover:bg-fill-strong md:h-8 md:w-8"
             >
               <X size={16} />
             </button>
