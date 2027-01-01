@@ -2,7 +2,7 @@
 
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -85,20 +85,25 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** Speichert A, scannt sofort und lässt beide Antworten offen. */
-async function saveThenScan(ids = [1, 2, 3]) {
+async function startSave(ids = [1, 2, 3]) {
   const post = held();
   server.use(http.post('/api/v1/readings', post.handler));
   const token = holdToken();
   writeRound(1, startRound(ids));
-  const { user } = openPage();
+  const { user, hold, release } = openPage();
   await atPoint('Allgemein');
   await user.type(field(), '5');
   await user.click(button(SAVE_ON));
   await waitFor(() => expect(post.handler).toHaveBeenCalled());
-  await user.click(button(SCAN));
-  await waitFor(() => expect(token.handler).toHaveBeenCalled());
-  return { user, post, token };
+  return { user, post, token, hold, release };
+}
+
+/** Speichert A, scannt sofort und lässt beide Antworten offen. */
+async function saveThenScan(ids?: number[]) {
+  const page = await startSave(ids);
+  await page.user.click(button(SCAN));
+  await waitFor(() => expect(page.token.handler).toHaveBeenCalled());
+  return page;
 }
 const savedA = () => waitFor(() => expect(readRound(1)?.status[1]).toBe('saved'));
 
@@ -230,6 +235,113 @@ describe('Scan aus dem Formular', () => {
     await savedA();
     await user.click(button('Abbrechen'));
     await atPoint('Brunnen');
+  });
+});
+
+describe('Antworten, während der Adresswechsel noch nicht gerendert ist', () => {
+  const waiting = () => screen.queryByText(WAITING, { selector: 'p' });
+  const saveArrives = async (post: ReturnType<typeof held>) => {
+    post.answer(created());
+    await screen.findByTestId('undo-notice');
+  };
+  const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+
+  it('Hinweis und freies Formular kommen gemeinsam', async () => {
+    const { token, hold, release } = await saveThenScan();
+    hold();
+    token.answer(unknown());
+    await settle();
+    expect(warning() === null).toBe(waiting() !== null);
+    release();
+    await waitFor(() => expect(warning()).toBeInTheDocument());
+    expect(waiting()).not.toBeInTheDocument();
+  });
+
+  it('gespeichert nach dem Fehlscan: geht mit Hinweis weiter', async () => {
+    const { post, token, hold, release } = await saveThenScan();
+    hold();
+    token.answer(unknown());
+    await settle();
+    await saveArrives(post);
+    release();
+    await atPoint('Brunnen');
+    expect(warning()).toHaveTextContent(/keine Zuordnung gefunden/);
+    expect(waiting()).not.toBeInTheDocument();
+  });
+
+  it('gespeichert nach dem Abbrechen: geht weiter, mit Fokus', async () => {
+    const { user, post, hold, release } = await saveThenScan();
+    hold();
+    await user.click(button('Abbrechen'));
+    await saveArrives(post);
+    release();
+    await atPoint('Brunnen');
+    await waitFor(() => expect(field()).toHaveFocus());
+  });
+
+  it.each([
+    ['gelesen', () => resolved(9)],
+    ['gescheitert', unknown],
+  ])('nach dem Abbrechen zählt eine späte Antwort nicht mehr (%s)', async (_, answer) => {
+    const { user, token, hold, release } = await saveThenScan();
+    hold();
+    await user.click(button('Abbrechen'));
+    token.answer(answer());
+    await settle();
+    release();
+    await settle();
+    expect(address()).toBe('/erfassen?mp=1');
+    expect(warning()).not.toBeInTheDocument();
+  });
+
+  it('zweimal „Abbrechen“ verlässt die Seite nicht', async () => {
+    holdToken();
+    const { user, hold, release } = openPage();
+    await user.click(await screen.findByRole('button', { name: 'QR-Code scannen' }));
+    await user.click(await screen.findByText('scan-code'));
+    const cancel = await screen.findByRole('button', { name: 'Abbrechen' });
+    hold();
+    await user.click(cancel);
+    await user.click(cancel);
+    release();
+    expect(await screen.findByRole('searchbox')).toBeInTheDocument();
+  });
+
+  it('gespeichert, während der gelesene Code schon weiterleitet: der gescannte Zähler gewinnt', async () => {
+    const { post, token, hold, release } = await saveThenScan();
+    hold();
+    token.answer(resolved(9));
+    await settle();
+    await saveArrives(post);
+    release();
+    await atPoint('Werkstatt');
+    await settle();
+    expect(address()).toBe('/erfassen?mp=9');
+  });
+
+  it.each([
+    ['scan-code', 'Werkstatt'],
+    ['scan-messstelle', 'Carport'],
+  ])('gespeichert direkt nach dem Scan: der Scan wird nicht verdrängt (%s)', async (scan, name) => {
+    // Am Desktop steht der Scanner neben dem Titel, am Handy in der Kopfzeile der App.
+    vi.spyOn(window, 'matchMedia').mockImplementation((query) =>
+      Object.assign(new EventTarget(), {
+        matches: query.includes('min-width'),
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+      }),
+    );
+    const { user, post, token, hold, release } = await startSave();
+    await user.click(button('QR-Code scannen'));
+    const scanned = await screen.findByText(scan);
+    hold();
+    await user.click(scanned);
+    await saveArrives(post);
+    release();
+    token.answer(resolved(9));
+    await atPoint(name);
   });
 });
 

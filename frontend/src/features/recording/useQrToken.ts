@@ -1,6 +1,6 @@
 /** QR-Code aus der Adresse (`/erfassen?token=`). */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 
 import { isValidToken } from '@/features/scanner/parseScannedUrl';
@@ -35,10 +35,27 @@ function tokenErrorText(err: unknown): string {
     : 'QR-Code konnte nicht aufgelöst werden.';
 }
 
+interface TokenResult {
+  mpId: number | null;
+  text: string | null;
+  /** Der Code selbst, wenn dieser Benutzer ihn zuordnen darf. */
+  free: string | null;
+}
+
+async function readToken(token: string): Promise<TokenResult> {
+  try {
+    const { measuring_point_id: mpId, can_assign: canAssign } = await resolveToken(token);
+    if (mpId !== null) return { mpId, text: null, free: null };
+    return { mpId, text: canAssign ? null : NOT_ASSIGNED, free: canAssign ? token : null };
+  } catch (err) {
+    return { mpId: null, text: tokenErrorText(err), free: null };
+  }
+}
+
 interface QrTokenHandlers {
   onResolved: (mpId: number) => void;
-  /** Gescheitert, abgebrochen oder frei. `true`: Die Seite wechselt selbst die Adresse. */
-  onDropped: () => boolean;
+  /** Gescheitert oder frei; der Token fällt danach aus der Adresse. */
+  onFailed: () => void;
 }
 
 interface QrToken {
@@ -72,44 +89,47 @@ function useRemoveToken() {
 }
 
 /** Löst `?token=` auf. `onResolved` ersetzt die Adresse durch `?mp=`. */
-export function useQrToken({ onResolved, onDropped }: QrTokenHandlers): QrToken {
+export function useQrToken({ onResolved, onFailed }: QrTokenHandlers): QrToken {
   const [searchParams] = useSearchParams();
   const removeToken = useRemoveToken();
   const [warning, setWarning] = useState<string | null>(null);
   const [assignToken, setAssignToken] = useState<string | null>(null);
   const token = searchParams.get('token')?.trim() ?? null;
 
-  const drop = () => {
-    if (!onDropped()) removeToken();
+  const { key } = useLocation();
+  // Ein Code endet genau einmal, auch solange seine Adresse noch gerendert ist.
+  const ended = useRef(false);
+
+  const cancel = () => {
+    if (ended.current) return;
+    ended.current = true;
+    removeToken();
   };
-  const handlers = useLatestRef({ onResolved, drop });
+  const handlers = useLatestRef({ onResolved, onFailed, removeToken });
 
   useEffect(() => {
     if (token === null) return;
-    let cancelled = false;
-    const finish = (text: string | null, free: string | null = null) => {
+    let left = false;
+    ended.current = false;
+    void readToken(token).then(({ mpId, text, free }) => {
+      // Abgebrochen, oder die Adresse ist schon eine andere.
+      if (left || ended.current) return;
+      ended.current = true;
       setWarning(text);
+      if (mpId !== null) {
+        handlers.current.onResolved(mpId);
+        return;
+      }
       setAssignToken(free);
-      handlers.current.drop();
-    };
-    resolveToken(token)
-      .then((resolved) => {
-        if (cancelled) return;
-        if (resolved.measuring_point_id !== null) {
-          setWarning(null);
-          handlers.current.onResolved(resolved.measuring_point_id);
-        } else if (resolved.can_assign) finish(null, token);
-        else finish(NOT_ASSIGNED);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) finish(tokenErrorText(err));
-      });
+      handlers.current.onFailed();
+      handlers.current.removeToken();
+    });
     return () => {
-      cancelled = true;
+      left = true;
     };
-  }, [token, handlers]);
+  }, [token, key, handlers]);
 
   const dismiss = useCallback(() => setWarning(null), []);
   const closeAssign = useCallback(() => setAssignToken(null), []);
-  return { pending: token !== null, cancel: drop, warning, dismiss, assignToken, closeAssign };
+  return { pending: token !== null, cancel, warning, dismiss, assignToken, closeAssign };
 }

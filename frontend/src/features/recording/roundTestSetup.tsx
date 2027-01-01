@@ -1,9 +1,18 @@
 /** Seite „Erfassen“ mit Adresse, Verlauf und Server für die Tests zu Auswahl und Rundgang. */
 
-import { render, screen } from '@testing-library/react';
+import { startTransition, useState } from 'react';
+import type { ReactNode } from 'react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
-import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
+import {
+  Route,
+  Router,
+  Routes,
+  UNSAFE_createMemoryHistory as createMemoryHistory,
+  useLocation,
+  useNavigate,
+} from 'react-router';
 
 import { dashboardItem, dashboardResponse } from '@/features/dashboard/testFixtures';
 import type { DashboardMeasuringPoint, MeasuringPointRead } from '@/lib/types';
@@ -68,6 +77,44 @@ export function mockServer(initial: MeasuringPointRead[]) {
 
 export const address = () => screen.getByTestId('adresse').textContent;
 
+/**
+ * Verlauf wie im `MemoryRouter`. Nach `hold()` ändert er sich weiter sofort, die
+ * Seite sieht die neue Adresse aber erst mit `release()`: So steht das Fenster
+ * offen, das React sonst nur unter Last zwischen Navigation und Rendern lässt.
+ */
+function heldHistory(entry: string) {
+  const history = createMemoryHistory({
+    initialEntries: ['/', entry],
+    initialIndex: 1,
+    v5Compat: true, // Sonst meldet der Verlauf nur „Zurück“.
+  });
+  const current = () => ({ location: history.location, navigationType: history.action });
+  let held = false;
+  let show = () => {};
+  function HeldRouter({ children }: { children: ReactNode }) {
+    const [shown, setShown] = useState(() => {
+      history.listen(() => {
+        if (!held) show();
+      });
+      return current();
+    });
+    show = () => startTransition(() => setShown(current()));
+    return (
+      <Router navigator={history} {...shown}>
+        {children}
+      </Router>
+    );
+  }
+  const hold = () => {
+    held = true;
+  };
+  const release = () => {
+    held = false;
+    act(() => show());
+  };
+  return { HeldRouter, hold, release };
+}
+
 /** Der Verlauf beginnt mit der Übersicht, danach die Adresse. */
 export function openPage(entry = '/erfassen') {
   function Probe() {
@@ -87,16 +134,17 @@ export function openPage(entry = '/erfassen') {
       </>
     );
   }
+  const { HeldRouter, hold, release } = heldHistory(entry);
   const view = render(
-    <MemoryRouter initialEntries={['/', entry]} initialIndex={1}>
+    <HeldRouter>
       <Probe />
       <Routes>
         <Route path="/" element={<p>Übersichtsseite</p>} />
         <Route path="/erfassen" element={<RecordPage />} />
       </Routes>
-    </MemoryRouter>,
+    </HeldRouter>,
   );
-  return { ...view, user: userEvent.setup() };
+  return { ...view, hold, release, user: userEvent.setup() };
 }
 
 export const atPoint = (name: string) => screen.findByRole('heading', { level: 2, name });
