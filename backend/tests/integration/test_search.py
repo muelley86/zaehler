@@ -293,3 +293,31 @@ def test_suche_findet_umlaute_unabhaengig_von_gross_und_klein(admin_client: Test
         assert [t["measuring_point_name"] for t in treffer] == ["Öltank Süd"], suche
         entries = admin_client.get("/api/v1/entries", params={"search": suche}).json()
         assert entries["total"] == 1, suche
+
+
+def test_owner_note_is_only_searchable_for_admins(
+    admin_client: TestClient,
+    recorder_client: TestClient,
+    reader_client: TestClient,
+) -> None:
+    owner_id = _create_owner_with_name(admin_client, "Eigentümer Nord", note="Mahnstufe 3")
+    mp_id = _create_mp(admin_client, "Strom-Notiz", "SN-GEHEIM-1")
+    admin_client.post(
+        f"/api/v1/measuring-points/{mp_id}/change-owner",
+        json={"owner_id": owner_id, "valid_from": "2024-01-01"},
+    )
+    with SessionLocal() as db:
+        recorder = db.query(User).filter_by(username="recorder").one()
+        admin = db.query(User).filter_by(username="admin").one()
+        db.add(
+            UserMeasuringPointAccess(
+                user_id=recorder.id, measuring_point_id=mp_id, granted_by_user_id=admin.id
+            )
+        )
+        db.commit()
+
+    assert admin_client.get("/api/v1/search?q=mahnstufe").json()
+    for client in (recorder_client, reader_client):
+        assert client.get("/api/v1/search?q=mahnstufe").json() == []
+        # Der Name bleibt findbar, er steht auch an der Messstelle.
+        assert client.get("/api/v1/search?q=nord").json()[0]["matched_via"] == "owner"
