@@ -66,7 +66,6 @@ describe('submitForm — Abmelden während des ersten POST', () => {
     async (_name, reply) => {
       const { posted, answer } = holdFirstPost();
       const upload = vi.spyOn(api, 'upload').mockResolvedValue({});
-      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
       editForm(KEY, () => ({
         values: { 1: '10', 2: '20' },
         photos: [new File(['x'], 'z.jpg', { type: 'image/jpeg' })],
@@ -80,7 +79,7 @@ describe('submitForm — Abmelden während des ersten POST', () => {
 
       expect(posted).toEqual([1]);
       expect(upload).not.toHaveBeenCalled();
-      expect(confirm).not.toHaveBeenCalled();
+      expect(readForm(KEY).warnings).toEqual([]);
       expect(await listItems(1)).toEqual([]);
     },
   );

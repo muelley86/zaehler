@@ -1,5 +1,7 @@
 /** Regeln für den Ablesezeitpunkt: „jetzt“, eigene Eingabe oder Monatsende. */
 
+import { formatDateDe, formatDateTimeDe, nowForInput } from '@/lib/format';
+
 import type { ReadingTime } from './recordDraft';
 
 /** datetime-local-String für den letzten Tag des Monats "YYYY-MM" um 23:59:59 lokal
@@ -15,34 +17,49 @@ function monthEndInput(month: string): string {
 }
 
 /** Letzter abgeschlossener Monat "YYYY-MM" — Vorbelegung und Obergrenze für
- * historische Monatswerte (ein laufender Monat endet in der Zukunft, das lehnt
- * der Server ab). */
+ * Monatsenden (ein laufender Monat endet in der Zukunft, das lehnt der Server ab). */
 export function lastCompletedMonth(): string {
   const now = new Date();
   const d = new Date(now.getFullYear(), now.getMonth() - 1, 1);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 }
 
+export const isCompletedMonth = (month: string): boolean =>
+  /^\d{4}-(0[1-9]|1[0-2])$/.test(month) && month <= lastCompletedMonth();
+
 /** Gleiche Toleranz wie der Server (`_FUTURE_TOLERANCE` in schemas/reading.py). */
 const FUTURE_TOLERANCE_MS = 5 * 60 * 1000;
 
-/** Zeitpunkt als datetime-local-String; „jetzt“ ist der angezeigte `openedAt`. */
-export function readingInput(time: ReadingTime, openedAt: string): string {
+/** Zeitpunkt als datetime-local-String; „jetzt“ ist der Augenblick des Aufrufs. */
+export function readingInput(time: ReadingTime): string {
   if (time.kind === 'monthEnd') return monthEndInput(time.month);
-  return time.kind === 'at' ? time.input : openedAt;
+  return time.kind === 'at' ? time.input : nowForInput();
 }
+
+/** Zeitpunkt zum Vergleichen; ungültig, solange das Datum fehlt. */
+export const readingDate = (time: ReadingTime): Date =>
+  time.kind === 'now' ? new Date() : new Date(readingInput(time));
 
 /** Prüft den Zeitpunkt vor dem Absenden — offline würde ein Eintrag in der
  * Zukunft sonst erst beim Synchronisieren abgelehnt. */
-export function readingTimeError(time: ReadingTime, openedAt: string): string | null {
+export function readingTimeError(time: ReadingTime): string | null {
   if (time.kind === 'monthEnd') {
-    const valid = /^\d{4}-\d{2}$/.test(time.month);
-    return valid && time.month <= lastCompletedMonth()
+    return isCompletedMonth(time.month)
       ? null
       : 'Bitte einen abgeschlossenen Monat wählen (JJJJ-MM).';
   }
-  const at = new Date(readingInput(time, openedAt)).getTime();
+  const at = readingDate(time).getTime();
+  if (Number.isNaN(at)) return 'Bitte Datum und Uhrzeit der Ablesung angeben.';
   return at > Date.now() + FUTURE_TOLERANCE_MS
     ? 'Das Ablesedatum darf nicht in der Zukunft liegen.'
     : null;
+}
+
+/** Kurztext für die zugeklappte Zeile. */
+export function readingTimeLabel(time: ReadingTime): string {
+  if (time.kind === 'now') return 'Jetzt';
+  if (time.kind === 'at') return formatDateTimeDe(time.input) || 'Datum fehlt';
+  return isCompletedMonth(time.month)
+    ? `Monatsende ${formatDateDe(monthEndInput(time.month))}`
+    : 'Monat fehlt';
 }

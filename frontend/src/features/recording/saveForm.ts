@@ -1,17 +1,17 @@
-/** Speichert ein Formular samt Rückfragen; läuft weiter, wenn die Seite verlassen wird. */
+/** Speichert ein Formular; läuft weiter, wenn die Seite verlassen wird. */
 
 import { refreshOverview } from '@/features/overview/overviewStore';
 import { localInputToIso, parseDe } from '@/lib/format';
 import type { MeasuringPointRead, RegisterRead, RegisterStateRead } from '@/lib/types';
 
-import { beginSave, readForm, showMessages, timeOf } from './formStore';
+import { beginSave, finishIfDone, readForm, renewForm, showMessages } from './formStore';
 import type { FormState, SaveRun } from './formStore';
 import { withoutStored } from './recordDraft';
 import { readingInput, readingTimeError } from './readingTime';
 import { NO_MESSAGES, messagesOf } from './saveMessages';
-import type { Messages } from './saveMessages';
+import type { Messages, StoredReading } from './saveMessages';
 import { saveReadings } from './saveReadings';
-import type { ReadingEntry, SaveInput, SaveOutcome, SaveWarning } from './saveReadings';
+import type { ReadingEntry, SaveInput, SaveOutcome } from './saveReadings';
 
 export interface FormSubmit {
   userId: number;
@@ -20,11 +20,25 @@ export interface FormSubmit {
   states: ReadonlyMap<number, RegisterStateRead>;
 }
 
+/** Ein Durchgang: diese Werte mit diesem einen Zeitpunkt. */
+interface Pass {
+  entries: ReadingEntry[];
+  /** datetime-local-String. */
+  input: string;
+  acknowledged: SaveInput['acknowledged'];
+}
+
+const keyOf = ({ userId, mp }: FormSubmit) => ({ userId, mpId: mp.id });
+const errorOnly = (error: string): Messages => ({ ...NO_MESSAGES, error });
+
+const isFilled = (form: FormState, registerId: number): boolean =>
+  (form.values[registerId] ?? '').trim() !== '';
+
 /** Ausgefüllte Register mit geprüften Werten, sonst der Fehlertext. */
 function entriesOf(registers: RegisterRead[], form: FormState): ReadingEntry[] | string {
-  const filled = registers.filter((r) => (form.values[r.id] ?? '').trim() !== '');
+  const filled = registers.filter(({ id }) => isFilled(form, id));
   if (filled.length === 0) return 'Bitte mindestens einen Wert eingeben.';
-  const timeError = readingTimeError(timeOf(form), form.openedAt);
+  const timeError = readingTimeError(form.time);
   if (timeError) return timeError;
   const entries: ReadingEntry[] = [];
   for (const { id, label, obis_code: obisCode, unit } of filled) {
@@ -40,78 +54,136 @@ function entriesOf(registers: RegisterRead[], form: FormState): ReadingEntry[] |
   return entries;
 }
 
-function isConfirmed(entry: ReadingEntry, { text, source }: SaveWarning): boolean {
-  const question = source === 'offline' ? 'Trotzdem offline speichern?' : 'Trotzdem speichern?';
-  return window.confirm(`${entry.label} (${entry.obisCode}): ${text}\n\n${question}`);
+function storedBy(outcome: SaveOutcome, { entries, input }: Pass): StoredReading[] {
+  const readingAt = localInputToIso(input);
+  const labels = new Map(entries.map(({ registerId, label }) => [registerId, label]));
+  const base = (registerId: number) => ({
+    registerId,
+    label: labels.get(registerId) ?? '',
+    readingAt,
+  });
+  return [
+    ...outcome.saved.map(({ registerId, readingId }) => ({
+      ...base(registerId),
+      readingId,
+      itemId: null,
+    })),
+    ...outcome.queued.map(({ registerId, itemId }) => ({
+      ...base(registerId),
+      readingId: null,
+      itemId,
+    })),
+  ];
 }
 
-/**
- * Was eine Warnung zurückhält, geht nach Rückfrage noch einmal hinaus. Endet
- * spätestens beim dritten Mal: Nach einer Bestätigung gegenüber dem Server warnt
- * `saveReadings` nicht mehr, nach einer offline nur noch der Server.
- */
-async function saveWithConfirm(input: SaveInput): Promise<SaveOutcome[]> {
-  const outcomes: SaveOutcome[] = [];
-  let next = input;
-  while (next.entries.length > 0) {
-    const outcome = await saveReadings(next);
-    outcomes.push(outcome);
-    if (input.isCurrent?.() === false) break; // überholt: nicht mehr nachfragen
-    const acknowledged = new Map<number, SaveWarning['source']>();
-    for (const warning of outcome.warnings) {
-      const entry = next.entries.find((e) => e.registerId === warning.registerId);
-      if (entry && isConfirmed(entry, warning)) acknowledged.set(entry.registerId, warning.source);
-    }
-    const entries = next.entries.filter((e) => acknowledged.has(e.registerId));
-    next = { ...next, entries, acknowledged };
-  }
-  return outcomes;
+/** Vergleichswerte ohne Server, mit dessen Regeln: nie nachfüllbar, nie vor der letzten Ablesung. */
+function lastKnownAt({ registers, states }: FormSubmit, input: string): SaveInput['lastKnown'] {
+  const at = new Date(input).getTime();
+  return new Map(
+    registers.map(({ id, accepts_deliveries: refillable }) => {
+      const state = states.get(id);
+      const earlier = state?.last_reading_at ? at <= Date.parse(state.last_reading_at) : false;
+      return [id, refillable || earlier ? null : (state?.current_value ?? null)];
+    }),
+  );
 }
 
 async function save(
   form: FormState,
   submit: FormSubmit,
-  entries: ReadingEntry[],
+  pass: Pass,
   run: SaveRun,
 ): Promise<Partial<FormState>> {
-  const { registers, states } = submit;
   const { values, note, photos } = form;
-  const input: SaveInput = {
+  const { entries, input, acknowledged } = pass;
+  const outcome = await saveReadings({
     userId: submit.userId,
     mpName: submit.mp.name,
     entries,
-    readingAt: localInputToIso(readingInput(timeOf(form), form.openedAt)),
+    readingAt: localInputToIso(input),
     note: note || null,
     photos,
-    acknowledged: new Map(),
-    lastKnown: new Map(registers.map((r) => [r.id, states.get(r.id)?.current_value ?? null])),
+    acknowledged,
+    lastKnown: lastKnownAt(submit, input),
     onStored: (registerId) =>
       run.update(withoutStored({ registerId, raw: values[registerId] ?? '' }, note)),
     isCurrent: run.isCurrent,
+  });
+  const added = storedBy(outcome, pass);
+  if (added.length > 0) void refreshOverview();
+  const stored = [...form.stored, ...added];
+  const sent = new Set(entries.map(({ registerId }) => registerId));
+  return {
+    stored,
+    warnings: [
+      ...form.warnings.filter(({ registerId }) => !sent.has(registerId)),
+      ...outcome.warnings.map((warning) => ({ ...warning, input })),
+    ],
+    messages: messagesOf({
+      outcome,
+      stored,
+      earlierPhotoWarning: form.stored.length > 0 ? form.messages.photoWarning : null,
+      photosSent: photos.length,
+    }),
   };
-  const outcomes = await saveWithConfirm(input);
-  const messages = messagesOf(outcomes, input);
-  const stored = outcomes.some(({ saved, queued }) => saved.length + queued.length > 0);
-  if (stored) void refreshOverview();
-  return stored && messages.error === null ? { messages, note: '', photos: [] } : { messages };
 }
 
-const errorOnly = (error: string): Messages => ({ ...NO_MESSAGES, error });
-
-export async function submitForm(submit: FormSubmit): Promise<void> {
-  const key = { userId: submit.userId, mpId: submit.mp.id };
+async function send(submit: FormSubmit, pass: Pass): Promise<void> {
+  const key = keyOf(submit);
   const form = readForm(key);
-  if (form.saving) return;
-  const entries = entriesOf(submit.registers, form);
-  if (typeof entries === 'string') {
-    showMessages(key, errorOnly(entries));
-    return;
-  }
-  const run = beginSave(key);
+  const run = beginSave(key, pass.input);
   try {
-    run.finish(await save(form, submit, entries, run));
+    const result = await save(form, submit, pass, run);
+    if (!run.isCurrent()) return;
+    run.finish(result);
+    finishIfDone(
+      key,
+      submit.registers.map(({ id }) => id),
+    );
   } catch (err) {
     console.error('Speichern abgebrochen', err);
     run.finish({ messages: errorOnly('Konnte Eintrag nicht speichern.') });
   }
+}
+
+/** „Speichern“: alle ausgefüllten Register, „jetzt“ ist dieser Augenblick. */
+export async function submitForm(submit: FormSubmit): Promise<void> {
+  const key = keyOf(submit);
+  const { registers } = submit;
+  if (readForm(key).saving) return;
+  if (renewForm(key)) {
+    const text = 'Ein neuer Tag hat begonnen. Bitte den Stand noch einmal eingeben.';
+    showMessages(key, errorOnly(text));
+    return;
+  }
+  // Das zurückgehaltene Feld ist geleert: Das Übrige ist schon gesichert.
+  const registerIds = registers.map(({ id }) => id);
+  if (finishIfDone(key, registerIds)) return;
+  const form = readForm(key);
+  const { success, error } = form.messages;
+  // Gerade fertig geworden (Feld verlassen oder zweimal getippt): Die Meldung steht schon da.
+  if (success && !error && !registerIds.some((id) => isFilled(form, id))) return;
+  const entries = entriesOf(registers, form);
+  if (typeof entries === 'string') {
+    showMessages(key, errorOnly(entries));
+    return;
+  }
+  await send(submit, { entries, input: readingInput(form.time), acknowledged: new Map() });
+}
+
+/** „Trotzdem speichern“: nur dieses Register, mit dem Zeitpunkt, zu dem gewarnt wurde. */
+export async function confirmWarning(submit: FormSubmit, registerId: number): Promise<void> {
+  const form = readForm(keyOf(submit));
+  const warning = form.warnings.find((w) => w.registerId === registerId);
+  if (form.saving || !warning) return;
+  const entries = entriesOf(
+    submit.registers.filter(({ id }) => id === registerId),
+    form,
+  );
+  if (typeof entries === 'string') {
+    showMessages(keyOf(submit), errorOnly(entries));
+    return;
+  }
+  const acknowledged = new Map([[registerId, warning.source]]);
+  await send(submit, { entries, input: warning.input, acknowledged });
 }

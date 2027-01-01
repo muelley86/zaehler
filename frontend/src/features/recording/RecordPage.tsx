@@ -1,30 +1,17 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { Gauge, QrCode } from 'lucide-react';
 
 import { StaleDataHint } from '@/components/StaleDataHint';
-import {
-  EmptyState,
-  LargeTitle,
-  Pill,
-  Section,
-  SingleSelectDropdown,
-  TypeBadge,
-} from '@/components/ui';
+import { EmptyState, LargeTitle, Section, SingleSelectDropdown } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
-import { MeasuringPointNotes } from '@/features/measuring-point-notes/MeasuringPointNotes';
-import { refreshOverview } from '@/features/overview/overviewStore';
-import { activeRegisters } from '@/features/overview/snapshotItems';
-import { describeMeterType } from '@/lib/meterLabels';
 import { isMeasuringPointReadable } from '@/lib/readingDue';
 import type { MeasuringPointRead } from '@/lib/types';
 
-import { DeliveryForm } from './DeliveryForm';
-import { ReadingsForm } from './ReadingsForm';
+import { RecordPanel } from './RecordPanel';
 import { useQrToken } from './useQrToken';
 import { useRecordData } from './useRecordData';
-import type { RecordData } from './useRecordData';
 
 // Lazy-Load: der QR-Scanner zieht ``html5-qrcode`` nach (~70 KB) und wird
 // nur beim ersten Tap auf "Scannen" tatsächlich geladen.
@@ -34,6 +21,9 @@ const QrScanSheet = lazy(() =>
 const TokenAssignSheet = lazy(() =>
   import('@/features/scanner/TokenAssignSheet').then((m) => ({ default: m.TokenAssignSheet })),
 );
+
+/** Das Ergebnis zeigt das Formular selbst; die Seite hat noch nichts zu tun. */
+const handleSaved = (): void => {};
 
 function rememberedMp(state: unknown): number | null {
   if (typeof state !== 'object' || state === null || !('mpId' in state)) return null;
@@ -110,7 +100,7 @@ export function RecordPage() {
   const [scannerOpen, setScannerOpen] = useState(false);
   // Noch unzugeordneter Token (Admin und Erfasser mit can_assign_qr_tokens).
   const [assignToken, setAssignToken] = useState<string | null>(null);
-  const data = useRecordData(mpId);
+  const data = useRecordData(null); // nur für die Auswahl, Stände lädt `RecordPanel`
   const { points } = data;
 
   useQrToken({ onResolved: setMpId, onAssign: setAssignToken, onWarning: setParamWarning });
@@ -120,12 +110,11 @@ export function RecordPage() {
   // Stabil, sonst fragt der Scanner bei jedem Render neu nach der Kamera.
   const closeScanner = useCallback(() => setScannerOpen(false), []);
   const closeAssign = useCallback(() => setAssignToken(null), []);
-  const openScanner = () => setScannerOpen(true);
   if (!points) return <LoadingPage error={data.error} />;
   const recordable = points.filter(isMeasuringPointReadable);
   if (recordable.length === 0) return <EmptyPage />;
   const selected = points.find((mp) => mp.id === mpId) ?? null;
-
+  const openScanner = () => setScannerOpen(true);
   return (
     <PageContainer>
       <div className="space-y-5">
@@ -138,7 +127,9 @@ export function RecordPage() {
           onSelect={setMpId}
           onScan={openScanner}
         />
-        {selected ? <MpForms mp={selected} data={data} /> : null}
+        {selected ? (
+          <RecordPanel mpId={selected.id} suggestedMonth={null} onSaved={handleSaved} />
+        ) : null}
         <RecordSheets
           scannerOpen={scannerOpen}
           onCloseScanner={closeScanner}
@@ -204,48 +195,6 @@ function ScanTitle({ onScan }: { onScan: () => void }) {
   );
 }
 
-interface MpFormsProps {
-  mp: MeasuringPointRead;
-  data: RecordData;
-}
-
-/** Stände oder, bei nachfüllbaren Registern, Lieferung. */
-function MpForms({ mp, data }: MpFormsProps) {
-  const { reloadStates } = data;
-  const handleDelivered = () => {
-    reloadStates();
-    void refreshOverview();
-  };
-  const [mode, setMode] = useState<'reading' | 'delivery'>('reading');
-  const registers = useMemo(() => activeRegisters(mp), [mp]);
-  const deliveryRegisters = registers.filter((register) => register.accepts_deliveries);
-  return (
-    <>
-      {deliveryRegisters.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Pill active={mode === 'reading'} onClick={() => setMode('reading')}>
-            Stände
-          </Pill>
-          <Pill active={mode === 'delivery'} onClick={() => setMode('delivery')}>
-            Lieferung
-          </Pill>
-        </div>
-      ) : null}
-      {mode === 'reading' ? (
-        <ReadingsForm
-          mp={mp}
-          registers={registers}
-          states={data.states}
-          pendingRegisterIds={data.pendingRegisterIds}
-          onSaved={reloadStates}
-        />
-      ) : (
-        <DeliveryForm registers={deliveryRegisters} onSaved={handleDelivered} />
-      )}
-    </>
-  );
-}
-
 interface MpSectionProps {
   recordable: MeasuringPointRead[];
   selected: MeasuringPointRead | null;
@@ -276,28 +225,8 @@ function MpSection({ recordable, selected, onSelect, onScan }: MpSectionProps) {
             <QrCode size={20} />
           </button>
         </div>
-        {selected ? <MpDetails mp={selected} /> : null}
       </div>
     </Section>
-  );
-}
-
-function MpDetails({ mp }: { mp: MeasuringPointRead }) {
-  return (
-    <>
-      <div className="mt-3 flex items-center gap-2.5 text-caption text-tertiary">
-        <TypeBadge type={mp.type} size="sm" />
-        <span>{describeMeterType(mp.type, mp.heating_source)}</span>
-        {mp.location_name ? <span>· {mp.location_name}</span> : null}
-      </div>
-      {mp.transformer_factor !== null ? (
-        <div className="mt-3 rounded-card border-hairline border-primary/40 bg-primary-soft p-3 text-caption text-primary-deep">
-          Wandlerfaktor ×{mp.transformer_factor} — gib hier den Sekundärwert vom Zähler ein.
-          Verbräuche werden mit diesem Faktor multipliziert.
-        </div>
-      ) : null}
-      <MeasuringPointNotes key={mp.id} mpId={mp.id} variant="compact" />
-    </>
   );
 }
 

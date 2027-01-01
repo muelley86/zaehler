@@ -1,67 +1,69 @@
 import { Check } from 'lucide-react';
 
-import { Button } from '@/components/ui';
+import { Button, cx } from '@/components/ui';
+
+interface SaveBarProps {
+  label?: string;
+  busy: boolean;
+  disabled: boolean;
+  error: string | null;
+  /** Register, die auf eine Entscheidung warten. */
+  held?: string | null;
+  warning?: string | null;
+  success: string | null;
+}
 
 /**
  * Speichern-Leiste samt Rückmeldung. Die Meldungen stehen bewusst hier und
  * nicht am Formularende: auf dem Smartphone klebt die Leiste im Sichtbereich,
  * das Formularende liegt weit darunter.
  */
-export function SaveBar({
-  busy,
-  disabled,
-  error,
-  warning = null,
-  success,
-}: {
-  busy: boolean;
-  disabled: boolean;
-  error: string | null;
-  warning?: string | null;
-  success: string | null;
-}) {
+export function SaveBar(props: SaveBarProps) {
+  const { label = 'Speichern', busy, disabled, error, held, warning, success } = props;
   return (
     <div
       data-testid="save-bar"
       className="fixed right-0 bottom-(--app-bottom) left-0 z-20 space-y-2 border-t-hairline border-border bg-surface-high px-4 py-3 md:static md:bottom-auto md:border-0 md:bg-transparent md:p-0 md:pt-2"
     >
-      {error ? (
-        <div
-          role="alert"
-          data-testid="record-error"
-          className="rounded-card border-hairline border-danger/40 bg-danger/10 p-3 text-caption text-danger"
-        >
-          {error}
-        </div>
-      ) : null}
-      {warning ? (
-        <div
-          role="status"
-          data-testid="record-photo-warning"
-          className="rounded-card border-hairline border-warning/40 bg-warning/10 p-3 text-caption text-secondary"
-        >
-          {warning}
-        </div>
-      ) : null}
-      {success ? (
-        <div
-          role="status"
-          data-testid="record-success"
-          className="rounded-card border-hairline border-success/40 bg-success/10 p-3 text-caption text-success"
-        >
-          {success}
-        </div>
-      ) : null}
+      <Message tone="danger" testId="record-error" text={error} />
+      <Message tone="warning" testId="record-held" text={held} />
+      <Message tone="warning" testId="record-photo-warning" text={warning} />
+      <Message tone="success" testId="record-success" text={success} />
       <Button
         type="submit"
         variant="filled"
         size="lg"
         fullWidth
-        leftIcon={<Check size={18} />}
+        leftIcon={<Check size={18} aria-hidden />}
         disabled={busy || disabled}
       >
-        {busy ? 'Speichere…' : 'Speichern'}
+        {busy ? 'Speichere…' : label}
       </Button>
+    </div>
+  );
+}
+
+const TONES = {
+  danger: 'border-danger/40 bg-danger/10 text-danger',
+  warning: 'border-warning/40 bg-warning/10 text-secondary',
+  success: 'border-success/40 bg-success/10 text-success',
+};
+
+interface MessageProps {
+  tone: keyof typeof TONES;
+  testId: string;
+  text: string | null | undefined;
+}
+
+function Message({ tone, testId, text }: MessageProps) {
+  if (!text) return null;
+  return (
+    <div
+      role={tone === 'danger' ? 'alert' : 'status'}
+      data-testid={testId}
+      className={cx('rounded-card border-hairline p-3 text-caption', TONES[tone])}
+    >
+      {text}
     </div>
   );
 }

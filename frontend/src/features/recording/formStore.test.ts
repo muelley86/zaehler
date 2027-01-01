@@ -16,6 +16,7 @@ import { readDraft } from './recordDraft';
 import { NO_MESSAGES } from './saveMessages';
 
 const KEY = { userId: 1, mpId: 10 };
+const AT = '2026-07-10T12:00';
 const type = (raw: string) => editForm(KEY, () => ({ values: { 100: raw } }));
 
 beforeEach(() => {
@@ -28,7 +29,7 @@ describe('formStore', () => {
   it('verlassen: ein laufendes Speichern bleibt, sonst kommt das Formular aus dem Entwurf', () => {
     const release = watchForm(KEY);
     type('5');
-    const run = beginSave(KEY);
+    const run = beginSave(KEY, AT);
     release();
     expect(readForm(KEY).saving).toBe(true);
 
@@ -41,20 +42,20 @@ describe('formStore', () => {
 
   it('ein nicht gesehenes Ergebnis erscheint genau einmal und nur am selben Tag', () => {
     type('5');
-    beginSave(KEY).finish({ messages: { ...NO_MESSAGES, error: 'x' } });
+    beginSave(KEY, AT).finish({ messages: { ...NO_MESSAGES, error: 'x' } });
     const release = watchForm(KEY);
     expect(readForm(KEY)).toMatchObject({ values: { 100: '5' }, messages: { error: 'x' } });
     release();
     expect(readForm(KEY).messages.error).toBeNull();
 
-    beginSave(KEY).finish({ messages: { ...NO_MESSAGES, error: 'x' } });
+    beginSave(KEY, AT).finish({ messages: { ...NO_MESSAGES, error: 'x' } });
     vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 24 * 60 * 60 * 1000 });
     expect(readForm(KEY)).toMatchObject({ values: {}, messages: { error: null } });
   });
 
   it('Abmelden während des Speicherns: das Ende schreibt keinen Entwurf mehr', () => {
     type('5');
-    const run = beginSave(KEY);
+    const run = beginSave(KEY, AT);
     clearRecordForms(1);
     run.finish({});
     expect(run.isCurrent()).toBe(false);
@@ -64,7 +65,7 @@ describe('formStore', () => {
 
   it('Benutzerwechsel beendet nur fremdes Speichern, der Entwurf bleibt entsperrt stehen', () => {
     type('5');
-    const run = beginSave(KEY);
+    const run = beginSave(KEY, AT);
     endSavesOfOthers(1);
     expect(run.isCurrent()).toBe(true);
     endSavesOfOthers(null);
@@ -74,7 +75,7 @@ describe('formStore', () => {
 
   it('Tageswechsel während des Speicherns leert das Formular nicht', () => {
     type('5');
-    beginSave(KEY);
+    beginSave(KEY, AT);
     vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 24 * 60 * 60 * 1000 });
     renewForm(KEY);
     expect(readForm(KEY)).toMatchObject({ values: { 100: '5' }, saving: true });

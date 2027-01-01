@@ -17,6 +17,7 @@ import { act, render, fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation, useNavigate, type Location } from 'react-router';
 
+import { dashboardResponse } from '@/features/dashboard/testFixtures';
 import * as overviewStore from '@/features/overview/overviewStore';
 import { api } from '@/lib/api';
 import { nowForInput, todayIso } from '@/lib/format';
@@ -93,7 +94,19 @@ function _mockListEndpoints(mps: ReturnType<typeof _mp>[]) {
 beforeEach(() => {
   sessionStorage.clear();
   resetRecordFormsForTests();
+  overviewStore.clearOverview();
+  server.use(
+    http.get('/api/v1/dashboard', () => HttpResponse.json(dashboardResponse({ items: [] }))),
+    http.get('/api/v1/measuring-points/:id/notes', () => HttpResponse.json([])),
+  );
 });
+
+const confirmButton = () => screen.getByRole('button', { name: 'Trotzdem speichern' });
+
+/** Zeitpunkt, Foto und Notiz sind zugeklappt; danach steht das Feld da. */
+function openRow(name: 'Zeitpunkt' | 'Foto' | 'Notiz') {
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${name} (?!hinzufügen)`) }));
+}
 
 describe('RecordPage', () => {
   it('zeigt empty-state, wenn es keine aktiven Register gibt', async () => {
@@ -162,8 +175,8 @@ describe('RecordPage', () => {
     renderWithRouter(<RecordPage />);
     // Pill „Lieferung" sichtbar
     expect(await screen.findByRole('button', { name: /^Lieferung$/i })).toBeInTheDocument();
-    // Pill „Stände" auch
-    expect(screen.getByRole('button', { name: /^Stände$/i })).toBeInTheDocument();
+    // Pill „Stand" auch
+    expect(screen.getByRole('button', { name: /^Stand$/i })).toBeInTheDocument();
   });
 
   it('Submit ohne Werte zeigt Inline-Fehler', async () => {
@@ -275,6 +288,7 @@ describe('RecordPage', () => {
     const input = screen.getByPlaceholderText(/leer = nicht erfassen/i);
     await user.type(input, '123');
 
+    openRow('Foto');
     const fileInput = screen.getByTestId('record-photo-camera-input');
     const file = new File([new Uint8Array([0xff, 0xd8, 0xff])], 'meter.jpg', {
       type: 'image/jpeg',
@@ -310,6 +324,7 @@ describe('RecordPage', () => {
     renderWithRouter(<RecordPage />);
     await screen.findByText('Bezug');
 
+    openRow('Foto');
     const fileInput = screen.getByTestId('record-photo-camera-input');
     const file = new File([new Uint8Array([0xff, 0xd8, 0xff])], 'meter.heic', {
       type: 'image/heic',
@@ -384,6 +399,7 @@ describe('RecordPage', () => {
     renderWithRouter(<RecordPage />);
     await screen.findByText('Bezug');
     await user.type(screen.getByPlaceholderText(/leer = nicht erfassen/i), '123');
+    openRow('Foto');
     const fileInput = screen.getByTestId('record-photo-camera-input');
     fireEvent.change(fileInput, {
       target: { files: [new File([new Uint8Array([0xff])], 'a.jpg', { type: 'image/jpeg' })] },
@@ -426,6 +442,7 @@ describe('RecordPage', () => {
     renderWithRouter(<RecordPage />);
     await screen.findByText('Bezug');
     await user.type(screen.getByPlaceholderText(/leer = nicht erfassen/i), '123');
+    openRow('Foto');
     const fileInput = screen.getByTestId('record-photo-camera-input');
     fireEvent.change(fileInput, {
       target: { files: [new File([new Uint8Array([0])], 'x.heic', { type: 'image/heic' })] },
@@ -592,7 +609,8 @@ describe('RecordPage', () => {
     renderWithRouter(<RecordPage />);
     await screen.findByText('Bezug');
 
-    await user.click(screen.getByRole('button', { name: 'Historischer Monatswert' }));
+    openRow('Zeitpunkt');
+    await user.click(screen.getByRole('button', { name: 'Monatsende' }));
     fireEvent.change(screen.getByLabelText(/Abrechnungsmonat/i), { target: { value: '2024-05' } });
     await user.type(screen.getByPlaceholderText(/leer = nicht erfassen/i), '5');
     await user.click(screen.getByRole('button', { name: /^Speichern$/i }));
@@ -619,7 +637,8 @@ describe('RecordPage', () => {
     const user = userEvent.setup();
     renderWithRouter(<RecordPage />);
     await screen.findByText('Bezug');
-    await user.click(screen.getByRole('button', { name: 'Historischer Monatswert' }));
+    openRow('Zeitpunkt');
+    await user.click(screen.getByRole('button', { name: 'Monatsende' }));
 
     const month = screen.getByLabelText(/Abrechnungsmonat/i);
     expect(month).toHaveValue(key(-1));
@@ -674,6 +693,7 @@ describe('RecordPage', () => {
     const fields = screen.getAllByPlaceholderText(/leer = nicht erfassen/i);
     await user.type(fields[0]!, '10');
     await user.type(fields[1]!, '20');
+    openRow('Foto');
     await user.upload(
       screen.getByTestId('record-photo-gallery-input'),
       new File(['x'], 'z.jpg', { type: 'image/jpeg' }),
@@ -762,8 +782,10 @@ describe('RecordPage — Offline-Erfassung', () => {
 
     renderWithRouter(<RecordPage />);
 
-    const hint = await screen.findByText(/ausstehend/i);
-    expect(hint.textContent).toMatch(/120/);
+    await screen.findByText(/ausstehend/i);
+    expect(screen.getByPlaceholderText(/leer = nicht erfassen/i)).toHaveAccessibleDescription(
+      /ausstehend 120 kWh/,
+    );
   });
 
   it('Offline-Plausibilität vergleicht gegen den ausstehenden Offline-Wert', async () => {
@@ -776,25 +798,23 @@ describe('RecordPage — Offline-Erfassung', () => {
     );
     await enqueueGroup({ userId: 1, readings: [PENDING_120], photos: [] });
 
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
-    try {
-      const user = userEvent.setup();
-      renderWithRouter(<RecordPage />);
-      // Erst warten, bis der Outbox-Overlay geladen ist.
-      await screen.findByText(/ausstehend/i);
+    const user = userEvent.setup();
+    renderWithRouter(<RecordPage />);
+    // Erst warten, bis der Outbox-Overlay geladen ist.
+    await screen.findByText(/ausstehend/i);
 
-      await user.type(screen.getByPlaceholderText(/leer = nicht erfassen/i), '110');
-      await user.click(screen.getByRole('button', { name: /^Speichern$/i }));
-      await waitFor(() =>
-        expect(screen.getByTestId('record-success')).toHaveTextContent(/offline gespeichert/i),
-      );
+    await user.type(screen.getByPlaceholderText(/leer = nicht erfassen/i), '110');
+    await user.click(screen.getByRole('button', { name: /^Speichern$/i }));
 
-      // 110 > 100 (Serverstand), aber < 120 (ausstehend) — die Warnung kann
-      // nur vom Outbox-Overlay kommen.
-      expect(confirmSpy).toHaveBeenCalledTimes(1);
-    } finally {
-      confirmSpy.mockRestore();
-    }
+    // 110 > 100 (Serverstand), aber < 120 (ausstehend) — die Warnung kann
+    // nur vom Outbox-Overlay kommen.
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /letzten bekannten Stand \(120 kWh\)/,
+    );
+    await user.click(confirmButton());
+    await waitFor(() =>
+      expect(screen.getByTestId('record-success')).toHaveTextContent(/offline gespeichert/i),
+    );
   });
 });
 
@@ -815,6 +835,15 @@ describe('RecordPage — gemerkte Eingaben', () => {
   });
   const fields = () => screen.getAllByPlaceholderText(/leer = nicht erfassen/i);
   const saveButton = () => screen.getByRole('button', { name: /^Speichern$/i });
+
+  /** Öffnet die Zeile und wählt einen eigenen Zeitpunkt. */
+  function chooseDate(value = nowForInput()) {
+    openRow('Zeitpunkt');
+    fireEvent.click(screen.getByRole('button', { name: 'Datum und Uhrzeit' }));
+    fireEvent.change(screen.getByLabelText(/Ablesedatum/), { target: { value } });
+  }
+  const expectNow = () =>
+    expect(screen.getByRole('button', { name: 'Zeitpunkt Jetzt' })).toBeInTheDocument();
 
   async function open() {
     const view = renderWithRouter(<RecordPage />);
@@ -839,13 +868,15 @@ describe('RecordPage — gemerkte Eingaben', () => {
     const user = userEvent.setup();
     const first = await open();
     await user.type(fields()[0]!, '12,5');
-    await user.type(screen.getByLabelText(/Notiz/), 'Keller');
+    openRow('Notiz');
+    await user.type(screen.getByLabelText(/^Notiz/), 'Keller');
     first.unmount();
 
     await open();
     expect(fields()[0]).toHaveValue('12,5');
     expect(fields()[1]).toHaveValue('');
-    expect(screen.getByLabelText(/Notiz/)).toHaveValue('Keller');
+    openRow('Notiz');
+    expect(screen.getByLabelText(/^Notiz/)).toHaveValue('Keller');
   });
 
   it('löscht den Entwurf eines gespeicherten Registers', async () => {
@@ -879,6 +910,7 @@ describe('RecordPage — gemerkte Eingaben', () => {
     const user = userEvent.setup();
     const first = await open();
     await user.type(fields()[0]!, '10');
+    openRow('Foto');
     await user.upload(
       screen.getByTestId('record-photo-gallery-input'),
       new File(['x'], 'z.jpg', { type: 'image/jpeg' }),
@@ -908,26 +940,24 @@ describe('RecordPage — gemerkte Eingaben', () => {
           : HttpResponse.json({ id: body.register_id }, { status: 201 });
       }),
     );
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
-    try {
-      const user = userEvent.setup();
-      await open();
-      await user.type(fields()[0]!, '10');
-      await user.type(fields()[1]!, '20');
-      await user.click(saveButton());
+    const user = userEvent.setup();
+    await open();
+    await user.type(fields()[0]!, '10');
+    await user.type(fields()[1]!, '20');
+    await user.click(saveButton());
 
-      expect(await screen.findByTestId('record-success')).toHaveTextContent('2 Stände gespeichert');
-      expect(confirmSpy).toHaveBeenCalledWith(
-        'Bezug HT (1.8.1): Wert ist kleiner als der vorherige.\n\nTrotzdem speichern?',
-      );
-      expect(posted).toEqual([
-        [100, false],
-        [101, false],
-        [100, true],
-      ]);
-    } finally {
-      confirmSpy.mockRestore();
-    }
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Wert ist kleiner als der vorherige.',
+    );
+    await user.click(confirmButton());
+    await waitFor(() =>
+      expect(screen.getByTestId('record-success')).toHaveTextContent('2 Stände gespeichert'),
+    );
+    expect(posted).toEqual([
+      [100, false],
+      [101, false],
+      [100, true],
+    ]);
   });
 
   it.each([
@@ -953,19 +983,18 @@ describe('RecordPage — gemerkte Eingaben', () => {
 
   it('behält ein nicht bestätigtes Register im Formular', async () => {
     _mockListEndpoints([TWO_REGISTERS]);
-    server.use(http.post('/api/v1/readings', belowPrevious));
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
-    try {
-      const user = userEvent.setup();
-      await open();
-      await user.type(fields()[0]!, '10');
-      await user.click(saveButton());
+    const posts = vi.fn(belowPrevious);
+    server.use(http.post('/api/v1/readings', posts));
+    const user = userEvent.setup();
+    await open();
+    await user.type(fields()[0]!, '10');
+    await user.click(saveButton());
 
-      expect(await screen.findByTestId('record-error')).toHaveTextContent('Nichts gespeichert.');
-      expect(fields()[0]).toHaveValue('10');
-    } finally {
-      confirmSpy.mockRestore();
-    }
+    await user.click(await screen.findByRole('button', { name: 'Korrigieren' }));
+    expect(screen.getByTestId('record-held')).toHaveTextContent('Noch nicht gespeichert: Bezug HT');
+    expect(screen.queryByTestId('record-success')).not.toBeInTheDocument();
+    expect(fields()[0]).toHaveValue('10');
+    expect(posts).toHaveBeenCalledTimes(1);
   });
 
   it('getippter Wert übersteht das Nachladen nach der Synchronisation', async () => {
@@ -990,13 +1019,14 @@ describe('RecordPage — gemerkte Eingaben', () => {
     _mockListEndpoints([TWO_REGISTERS]);
     const user = userEvent.setup();
     await open();
+    chooseDate();
     await user.type(fields()[0]!, '10');
     const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
     vi.useFakeTimers({ toFake: ['Date'], now: tomorrow });
     try {
       fireEvent(document, new Event('visibilitychange'));
       expect(fields()[0]).toHaveValue('');
-      expect(screen.getByLabelText(/Ablesedatum/)).toHaveValue(nowForInput());
+      expectNow();
     } finally {
       vi.useRealTimers();
     }
@@ -1170,7 +1200,8 @@ describe('RecordPage — gemerkte Eingaben', () => {
     const { bodies, answer } = holdPosts();
     const user = userEvent.setup();
     const first = await open();
-    await user.click(screen.getByRole('button', { name: 'Historischer Monatswert' }));
+    openRow('Zeitpunkt');
+    await user.click(screen.getByRole('button', { name: 'Monatsende' }));
     await user.type(fields()[0]!, '10');
     await user.click(saveButton());
     await waitFor(() => expect(bodies).toHaveLength(1));
@@ -1180,8 +1211,7 @@ describe('RecordPage — gemerkte Eingaben', () => {
 
     await open();
     expect(await screen.findByTestId('record-success')).toBeInTheDocument();
-    expect(screen.getByLabelText(/Ablesedatum/)).toBeInTheDocument();
-    expect(screen.queryByLabelText(/Abrechnungsmonat/)).not.toBeInTheDocument();
+    expectNow();
   });
 
   it('unbeobachtet gescheitert: Meldung, Foto und selbst gewählter Zeitpunkt bleiben', async () => {
@@ -1189,10 +1219,9 @@ describe('RecordPage — gemerkte Eingaben', () => {
     const { bodies, answer } = holdPosts();
     const user = userEvent.setup();
     const first = await open();
-    fireEvent.change(screen.getByLabelText(/Ablesedatum/), {
-      target: { value: '2026-07-01T09:30' },
-    });
+    chooseDate('2026-07-01T09:30');
     await user.type(fields()[0]!, '10');
+    openRow('Foto');
     await user.upload(
       screen.getByTestId('record-photo-gallery-input'),
       new File(['x'], 'z.jpg', { type: 'image/jpeg' }),
@@ -1205,7 +1234,9 @@ describe('RecordPage — gemerkte Eingaben', () => {
 
     expect(await screen.findByTestId('record-error')).toHaveTextContent('Abgelehnt');
     expect(fields()[0]).toHaveValue('10');
+    openRow('Foto');
     expect(screen.getByAltText('Vorschau')).toBeInTheDocument();
+    openRow('Zeitpunkt');
     expect(screen.getByLabelText(/Ablesedatum/)).toHaveValue('2026-07-01T09:30');
   });
 
@@ -1232,36 +1263,34 @@ describe('RecordPage — gemerkte Eingaben', () => {
         return body.acknowledge_warnings ? created() : belowPrevious();
       }),
     );
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
-    try {
-      const user = userEvent.setup();
-      await open();
-      await screen.findByText(/letzter Stand: 100/);
-      await user.type(fields()[0]!, '10');
-      await user.click(saveButton());
-      await screen.findByTestId('record-success');
-      expect(confirmSpy.mock.calls).toEqual([
-        [
-          'Bezug HT (1.8.1): Wert liegt unter dem letzten bekannten Stand (100 kWh).\n\nTrotzdem offline speichern?',
-        ],
-        ['Bezug HT (1.8.1): Wert ist kleiner als der vorherige.\n\nTrotzdem speichern?'],
-      ]);
-      expect(acknowledged).toEqual([false, false, true]);
-    } finally {
-      confirmSpy.mockRestore();
-    }
+    const user = userEvent.setup();
+    await open();
+    await waitFor(() => expect(fields()[0]).toHaveAccessibleDescription(/100 kWh/));
+    await user.type(fields()[0]!, '10');
+    await user.click(saveButton());
+
+    const offline = await screen.findByText(/unter dem letzten bekannten Stand \(100 kWh\)/);
+    expect(offline).toHaveTextContent(/nur offline gespeichert/);
+    await user.click(confirmButton());
+
+    const online = await screen.findByText('Wert ist kleiner als der vorherige.');
+    expect(online).not.toHaveTextContent(/offline/);
+    await user.click(confirmButton());
+    await screen.findByTestId('record-success');
+    expect(acknowledged).toEqual([false, false, true]);
   });
 
   it('erste Eingabe nach Mitternacht verwirft gestrige Werte und übersteht den Tabwechsel', async () => {
     _mockListEndpoints([TWO_REGISTERS]);
     const user = userEvent.setup();
     await open();
+    chooseDate();
     await user.type(fields()[0]!, '10');
     vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 24 * 60 * 60 * 1000 });
     try {
       await user.type(fields()[1]!, '20');
       expect(fields()[0]).toHaveValue('');
-      expect(screen.getByLabelText(/Ablesedatum/)).toHaveValue(nowForInput());
+      expectNow();
       fireEvent(document, new Event('visibilitychange'));
       expect(fields()[1]).toHaveValue('20');
       expect(readDraft(1, 1, todayIso())?.values).toEqual({ 101: '20' });

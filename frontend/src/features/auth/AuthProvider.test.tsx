@@ -302,7 +302,7 @@ describe('AuthProvider — gemerkte Eingaben', () => {
     );
     render(<AuthProvider>{probe}</AuthProvider>);
     expect(await screen.findByText('user:katrin')).toBeInTheDocument();
-    const run = beginSave({ userId: testMe.id, mpId: 1 });
+    const run = beginSave({ userId: testMe.id, mpId: 1 }, '2026-07-10T12:00');
     expect(run.isCurrent()).toBe(true);
 
     fireEvent.click(screen.getByRole('button', { name: button }));

@@ -1,91 +1,162 @@
-import { memo, useCallback, useMemo } from 'react';
+import { memo, useId, useRef } from 'react';
+import type { ReactNode, RefObject } from 'react';
+import { TriangleAlert } from 'lucide-react';
 
-import { TextField } from '@/components/ui';
-import { cx } from '@/components/ui/cx';
-import { formatDateTimeDe, formatDe, parseDe } from '@/lib/format';
+import { Button, TextField } from '@/components/ui';
+import { formatDateDe, formatDe } from '@/lib/format';
 import { isObisCode } from '@/lib/meterLabels';
-import type { RegisterRead, RegisterStateRead } from '@/lib/types';
+import type { ConsumptionPoint, RegisterRead, RegisterStateRead } from '@/lib/types';
 
-// React.memo: Beim Tippen rendert nur das betroffene Feld neu; `setValue` muss
-// dafür eine stabile Referenz haben.
-export const RegisterField = memo(function RegisterField({
-  register,
-  state,
-  statePending,
-  value,
-  setValue,
-  transformerFactor,
-}: {
+import type { OpenWarning } from './formStore';
+import { readingDate } from './readingTime';
+import type { ReadingTime } from './recordDraft';
+import { usageNotice } from './usageHint';
+
+interface RegisterFieldProps {
   register: RegisterRead;
   state: RegisterStateRead | null;
   /** true, wenn der angezeigte letzte Stand ein noch nicht gesyncter Offline-Wert ist. */
   statePending: boolean;
   value: string;
-  setValue: (registerId: number, v: string) => void;
+  time: ReadingTime;
   transformerFactor: number | null;
-}) {
-  const onChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => setValue(register.id, e.target.value),
-    [setValue, register.id],
-  );
+  /** Monatswerte dieses Registers als Maßstab, leer ohne Übersicht. */
+  months: ConsumptionPoint[];
+  /** Was ein leeres Feld bedeutet; null, solange nichts zu sagen ist. */
+  emptyHint: string | null;
+  warning: OpenWarning | null;
+  setValue: (registerId: number, v: string) => void;
+  onConfirm: (registerId: number) => void;
+}
 
-  const { delta, negative } = useMemo(() => {
-    let parsed: number | null;
-    try {
-      parsed = value.trim() === '' ? null : Number(parseDe(value));
-    } catch {
-      parsed = null;
-    }
-    const lastValue = state?.last_reading_value ? Number(state.last_reading_value) : null;
-    const rawDelta = parsed !== null && lastValue !== null ? parsed - lastValue : null;
-    const d =
-      rawDelta !== null && transformerFactor !== null ? rawDelta * transformerFactor : rawDelta;
-    const neg = d !== null && d < 0 && !register.accepts_deliveries;
-    return { delta: d, negative: neg };
-  }, [value, state, transformerFactor, register.accepts_deliveries]);
-
+// React.memo: Beim Tippen rendert nur das betroffene Feld neu; alle Props
+// müssen dafür stabile Referenzen haben.
+export const RegisterField = memo(function RegisterField(props: RegisterFieldProps) {
+  const { register, value, warning, setValue, onConfirm } = props;
+  const inputRef = useRef<HTMLInputElement>(null);
+  const inputId = useId();
+  const lastId = useId();
   return (
-    <div className="space-y-1.5">
-      <div className="flex flex-wrap items-baseline gap-2">
-        <span className="text-body font-semibold text-label">{register.label}</span>
+    <div className="space-y-1">
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <label htmlFor={inputId} className="text-body font-semibold text-label">
+          {register.label}
+        </label>
         {isObisCode(register.obis_code) ? (
-          <code className="num rounded-badge bg-fill px-1.5 py-0.5 text-caption text-tertiary">
-            {register.obis_code}
-          </code>
+          <code className="num text-caption text-tertiary">{register.obis_code}</code>
         ) : null}
-        <span className="text-caption text-tertiary">
-          letzter Stand:{' '}
-          {state?.last_reading_value
-            ? `${formatDe(state.last_reading_value)} ${register.unit}`
-            : '—'}
-          {statePending ? ' (ausstehend)' : ''}
-          {state?.last_reading_at ? ` · ${formatDateTimeDe(state.last_reading_at)}` : ''}
-        </span>
       </div>
-      <div className="flex items-stretch gap-2">
-        <TextField
-          label={<span className="normal-case">{register.unit}</span>}
-          type="text"
-          inputMode="decimal"
-          pattern="[0-9.,]+"
-          value={value}
-          onChange={onChange}
-          placeholder="leer = nicht erfassen"
-          numeric
-          inputClassName="text-headline"
+      <LastReading id={lastId} {...props} />
+      <TextField
+        ref={inputRef}
+        id={inputId}
+        aria-describedby={lastId}
+        type="text"
+        inputMode="decimal"
+        pattern="[0-9.,]+"
+        value={value}
+        onChange={(e) => setValue(register.id, e.target.value)}
+        placeholder="leer = nicht erfassen"
+        trailing={<Unit>{register.unit}</Unit>}
+        numeric
+        inputClassName="text-right text-headline"
+      />
+      <p role="status" className="px-3.5 text-right text-caption text-secondary">
+        {warning ? null : <FieldMessage {...props} />}
+      </p>
+      {warning ? (
+        <ServerWarning
+          warning={warning}
+          inputRef={inputRef}
+          onConfirm={() => onConfirm(register.id)}
         />
-      </div>
-      {delta !== null ? (
-        <div
-          className={cx(
-            'mx-auto w-fit rounded-full px-3 py-1 text-caption font-semibold',
-            negative ? 'bg-danger/15 text-danger' : 'bg-success/15 text-success',
-          )}
-        >
-          {negative ? '⚠ ' : '+'}
-          {formatDe(delta)} {register.unit}
-        </div>
       ) : null}
     </div>
   );
 });
+
+function Unit({ children }: { children: string }) {
+  return <span className="shrink-0 text-body text-tertiary normal-case">{children}</span>;
+}
+
+/** Letzter Stand mit denselben Abständen wie das Feld darunter: Ziffer über Ziffer. */
+function LastReading(props: { id: string } & RegisterFieldProps) {
+  const { id, register, state, statePending } = props;
+  const value = state?.last_reading_value ?? null;
+  const date = state?.last_reading_at ? ` ${formatDateDe(state.last_reading_at)}` : '';
+  return (
+    <div id={id} className="flex items-baseline gap-2 px-3.5">
+      <span className="text-caption text-tertiary">
+        {value === null ? 'zuletzt' : `zuletzt${date}${statePending ? ', ausstehend' : ''}`}
+      </span>{' '}
+      <span className="num min-w-0 flex-1 text-right text-headline text-label">
+        {value === null ? '—' : formatDe(value)}
+      </span>{' '}
+      {value === null ? null : <Unit>{register.unit}</Unit>}
+    </div>
+  );
+}
+
+function Attention({ children }: { children: ReactNode }) {
+  return (
+    <span className="flex items-start justify-end gap-1.5 font-semibold text-warning">
+      <TriangleAlert size={16} aria-hidden className="mt-px shrink-0" />
+      <span>{children}</span>
+    </span>
+  );
+}
+
+function FieldMessage(props: RegisterFieldProps) {
+  const { register, state, value, time, transformerFactor, months, emptyHint } = props;
+  if (value.trim() === '') return emptyHint;
+  const at = readingDate(time);
+  const notice = usageNotice({ state, raw: value, at, transformerFactor, months });
+  if (notice === null) return null;
+  const amount = `${formatDe(notice.amount)} ${register.unit}`;
+  if (notice.below) return <Attention>Kleiner als der letzte Stand ({amount})</Attention>;
+  return (
+    <>
+      <span>{amount} seit der letzten Ablesung</span>
+      {notice.factor !== null ? (
+        <Attention>
+          Etwa {formatDe(Math.round(notice.factor))}-mal so viel wie im stärksten Monat
+        </Attention>
+      ) : null}
+    </>
+  );
+}
+
+interface ServerWarningProps {
+  warning: OpenWarning;
+  inputRef: RefObject<HTMLInputElement | null>;
+  onConfirm: () => void;
+}
+
+/** Zurückgehaltener Stand: Die Entscheidung fällt hier am Register. */
+function ServerWarning({ warning, inputRef, onConfirm }: ServerWarningProps) {
+  const textId = useId();
+  return (
+    <div
+      role="alert"
+      className="mt-2 space-y-2.5 rounded-card border-hairline border-warning/40 bg-warning/10 p-3 text-caption text-secondary"
+    >
+      <p id={textId} className="flex items-start gap-2">
+        <TriangleAlert size={16} aria-hidden className="mt-px shrink-0 text-warning" />
+        <span className="min-w-0 break-words">
+          {warning.text}
+          {warning.source === 'offline'
+            ? ' Der Server ist nicht erreichbar, der Stand wird nur offline gespeichert.'
+            : null}
+        </span>
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" variant="bordered" aria-describedby={textId} onClick={onConfirm}>
+          Trotzdem speichern
+        </Button>
+        <Button size="sm" variant="plain" onClick={() => inputRef.current?.focus()}>
+          Korrigieren
+        </Button>
+      </div>
+    </div>
+  );
+}

@@ -2,7 +2,7 @@
 
 import { formatDateTimeDe } from '@/lib/format';
 
-import type { SaveInput, SaveOutcome } from './saveReadings';
+import type { SaveOutcome } from './saveReadings';
 
 export interface Messages {
   error: string | null;
@@ -11,6 +11,15 @@ export interface Messages {
 }
 
 export const NO_MESSAGES: Messages = { error: null, success: null, photoWarning: null };
+
+/** Ein gesicherter Stand: online mit `readingId`, offline mit `itemId`. */
+export interface StoredReading {
+  registerId: number;
+  label: string;
+  readingAt: string;
+  readingId: number | null;
+  itemId: string | null;
+}
 
 const joinTexts = (texts: (string | null)[]): string | null =>
   [...new Set(texts.filter((text) => text !== null))].join(' ') || null;
@@ -23,31 +32,50 @@ function queuedMessage(queued: number, saved: number): string {
   return saved > 0 ? `${saved} direkt gespeichert; ${text}` : text;
 }
 
-function savedMessage(saved: number, photoCount: number, input: SaveInput): string {
+function savedMessage(saved: StoredReading[], photosAttached: number): string {
+  const [first] = saved;
+  const sameTime = saved.every(({ readingAt }) => readingAt === first?.readingAt);
+  const when = first && sameTime ? ` (${formatDateTimeDe(first.readingAt)})` : '';
   const text =
-    saved === 1
-      ? '1 Stand gespeichert.'
-      : `${saved} Stände gespeichert (${formatDateTimeDe(input.readingAt)}).`;
-  if (photoCount === 0) return text;
-  return `${text} ${input.photos.length === 1 ? 'Foto' : `${input.photos.length} Fotos`} angehängt.`;
+    saved.length === 1 ? '1 Stand gespeichert.' : `${saved.length} Stände gespeichert${when}.`;
+  if (photosAttached === 0) return text;
+  return `${text} ${photosAttached === 1 ? 'Foto' : `${photosAttached} Fotos`} angehängt.`;
 }
 
-/** Ein Speichervorgang besteht aus einem Aufruf und je Rückfrage einem weiteren. */
-export function messagesOf(outcomes: SaveOutcome[], input: SaveInput): Messages {
-  const saved = outcomes.flatMap((outcome) => outcome.saved);
-  const queued = outcomes.flatMap((outcome) => outcome.queued);
-  const photoCount = outcomes.reduce((sum, outcome) => sum + outcome.photoCount, 0);
-  const photoWarning = joinTexts(outcomes.map((outcome) => outcome.photoWarning));
-  const reason = joinTexts(outcomes.map((outcome) => outcome.failure?.text ?? null));
-  const offline = queued.length > 0 ? queuedMessage(queued.length, saved.length) : null;
-  if (reason !== null) {
-    const labels = input.entries
-      .filter((entry) => saved.some(({ registerId }) => registerId === entry.registerId))
-      .map(({ label }) => label);
+/** Was insgesamt gesichert ist. */
+export function storedMessage(stored: StoredReading[], photosAttached = 0): string {
+  const saved = stored.filter(({ readingId }) => readingId !== null);
+  const queued = stored.length - saved.length;
+  return queued > 0 ? queuedMessage(queued, saved.length) : savedMessage(saved, photosAttached);
+}
+
+interface SaveSummary {
+  /** Ergebnis des letzten Durchgangs. */
+  outcome: SaveOutcome;
+  /** Gesichertes aus allen Durchgängen dieses Erfassens. */
+  stored: StoredReading[];
+  /** Foto-Hinweis aus den Durchgängen davor. */
+  earlierPhotoWarning: string | null;
+  photosSent: number;
+}
+
+/** Ein Erfassen besteht aus einem Durchgang und je Warnung oder Fehlschlag einem weiteren. */
+export function messagesOf(summary: SaveSummary): Messages {
+  const { outcome, stored } = summary;
+  const photoWarning = joinTexts([summary.earlierPhotoWarning, outcome.photoWarning]);
+  if (outcome.failure !== null) {
+    const online = stored.filter(({ readingId }) => readingId !== null);
+    const labels = [...new Set(online.map(({ label }) => label))];
     const done = labels.length > 0 ? ` — Bereits gespeichert: ${labels.join(', ')}.` : '';
-    return { error: `${reason}${done}`, success: offline, photoWarning };
+    const success = stored.length > online.length ? storedMessage(stored) : null;
+    return { error: `${outcome.failure.text}${done}`, success, photoWarning };
   }
-  if (offline !== null) return { error: null, success: offline, photoWarning };
-  if (saved.length === 0) return { ...NO_MESSAGES, error: 'Nichts gespeichert.' };
-  return { error: null, success: savedMessage(saved.length, photoCount, input), photoWarning };
+  if (stored.length === 0) {
+    // Was eine Warnung zurückhält, meldet das Formular selbst.
+    return outcome.warnings.length > 0
+      ? NO_MESSAGES
+      : { ...NO_MESSAGES, error: 'Nichts gespeichert.' };
+  }
+  const photosAttached = outcome.photoCount > 0 ? summary.photosSent : 0;
+  return { error: null, success: storedMessage(stored, photosAttached), photoWarning };
 }
