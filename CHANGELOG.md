@@ -10,6 +10,89 @@ Ab v1.0.0 wird dieses File **automatisch** von
 generiert. Manuelle Einträge bitte oberhalb der nächsten Tag-Zeile
 ergänzen, sonst werden sie beim nächsten Lauf überschrieben.
 
+## [2.100.0](https://github.com/muelley86/zaehler/compare/v2.99.0...v2.100.0) (2027-01-01)
+
+
+### Funktionen
+
+* Browser-Tab nennt die geoeffnete Seite ([81c3f56](https://github.com/muelley86/zaehler/commit/81c3f5631388530e7cf91dbe8cfdb6ea89475737))
+* Erfassungen lassen sich ueber einen stabilen Cursor weiterblaettern ([b90b833](https://github.com/muelley86/zaehler/commit/b90b833448a61ff631b16807d05db8aab04dd329))
+* Nachfuellbar laesst sich an bestehenden Heizungsregistern umschalten ([d2def1d](https://github.com/muelley86/zaehler/commit/d2def1d4543f22022eddf0054079f986d11d8ad8))
+
+
+### Fehlerbehebungen
+
+* Abmelden loescht nur die eigenen Offline-Eintraege des Geraets ([3c0cb3c](https://github.com/muelley86/zaehler/commit/3c0cb3ca08fb199d4d155f0a61a8898149d69cd1))
+* Abrechnungsassistent zeigt und bearbeitet nur den gewaehlten Monat ([8a73f7c](https://github.com/muelley86/zaehler/commit/8a73f7c6a787d984b8462f81514230e10b2a60d5))
+* Abrechnungseingaben ohne Vorzeichen- und Rundungsverlust, alte Lademeldung ausblenden ([6a240b8](https://github.com/muelley86/zaehler/commit/6a240b8a0fc88780d31e1f1a3bbd25ac4eaae9af))
+* Audit-Massnahmen und Korrekturen an der Heizungsanzeige ([f1870f6](https://github.com/muelley86/zaehler/commit/f1870f6033fc88bdbd92173057a9d19db26d48bf))
+* Auswertungen rechnen angebrochene Tage, Monate und Jahre taggenau ([7178ec5](https://github.com/muelley86/zaehler/commit/7178ec5088f3a737684a6c9571d881fb92635bc3))
+* automatisches Backup sichert die Fotos mit ([08d912e](https://github.com/muelley86/zaehler/commit/08d912eb785819c96b5275da3944684f0b0f52c2))
+* Dashboard nennt die gekuerzte Vorperiode in der Fusszeile ([5a9a4da](https://github.com/muelley86/zaehler/commit/5a9a4da39ea788ec683bf1afefd52c631bb4f980))
+* Dashboard vergleicht nur so viele Tage der Vorperiode, wie schon abgelesen sind ([6e3f78d](https://github.com/muelley86/zaehler/commit/6e3f78dcb26f698beec73e4639f21ef3ba4fb015))
+* Daten aus dem Browser-Cache werden als alter Stand gekennzeichnet ([de5c325](https://github.com/muelley86/zaehler/commit/de5c32515ecdbc48a3d6bea33941797617a19f64))
+* Deaktivieren beendet Sitzungen, Benutzer mit QR-Codes ergibt 409 ([5ebbc3c](https://github.com/muelley86/zaehler/commit/5ebbc3cf5a779f64533a6a28a80b8be609030eda))
+* doppelte Lieferung und zweiter aktiver Zähler ergeben 409 statt 500 ([e5d54a0](https://github.com/muelley86/zaehler/commit/e5d54a0c94b673da6561585742334f8f85854ad8))
+* Durchschnitt der Verbrauchskurve zaehlt HT und NT als eine Periode ([a344fc6](https://github.com/muelley86/zaehler/commit/a344fc6bd22236e68b6d61eb7523be3ee0a7f4da))
+* Empfaengerauswahl der Restposition ohne Verwaltungsrecht laden und Ladefehler zeigen ([58a9cd2](https://github.com/muelley86/zaehler/commit/58a9cd23d31a37d6a395ae48b1b777fccdc9f2d4))
+* Endstand am Ausbautag und Sonderwerte in Excel-Importen richtig pruefen ([e834c89](https://github.com/muelley86/zaehler/commit/e834c89e6b46af3054ae1d8fa61387db78d73e20))
+* Erfassung bleibt nach Teilfehlern und mit Zukunftsdatum bedienbar ([a35c0c8](https://github.com/muelley86/zaehler/commit/a35c0c893f60ee32b9d8799ec831b324643f1c70))
+* Erfassungs-CSV enthält Ortszeit statt UTC ([b542180](https://github.com/muelley86/zaehler/commit/b542180460448f87ea61eaf786ec0cbbef0e1c0e))
+* Erfassungsliste - Nachladen, Zeitraum, Auswahl und Bearbeiten ([1d9ed51](https://github.com/muelley86/zaehler/commit/1d9ed5142dd696b8629047d9122f505c01fb4960))
+* Erfassungsliste laedt weitere Eintraege lueckenlos nach ([b215005](https://github.com/muelley86/zaehler/commit/b21500546e5fccbb3662513fbbb3f8f9d7181c5c))
+* extreme Nachkommastellen ablehnen und Ueberlauf-Korrektur bei manuellem Stand melden ([49a5d85](https://github.com/muelley86/zaehler/commit/49a5d8542209eee9e29d935a54b4eceecf6686a7))
+* festgeschriebenen Abrechnungslauf gegen gleichzeitige Aenderungen sperren ([38f5303](https://github.com/muelley86/zaehler/commit/38f5303e572edcbaf0d4cc6713eb79f354ef3863))
+* geleerte Notizen werden gelöscht ([569f483](https://github.com/muelley86/zaehler/commit/569f483985589b94778917c9811a96e832f23930))
+* Hinweis, wenn eine Abrechnungsposition im laufenden Monat endet ([dcabb75](https://github.com/muelley86/zaehler/commit/dcabb757b97cf3aa85581641368d42af8e98c43b))
+* Import meldet mehrdeutige Zahlen und zeigt die Werte in der Vorschau ([9bb6299](https://github.com/muelley86/zaehler/commit/9bb62999169508cd3f8c14159ce127994cb6e8dc))
+* Kopfdaten des Rechnungsanhangs beim Festschreiben einfrieren ([326a8c4](https://github.com/muelley86/zaehler/commit/326a8c455b1e37f54c449e2277e7b8de5d0b389a))
+* Meldungen der Erfassung stehen an der Speichern-Leiste ([b15bf0a](https://github.com/muelley86/zaehler/commit/b15bf0a1f896a0640cf573d292816a27fff437c1))
+* Messstelle mit Lieferungen lässt sich nicht mehr löschen ([9e5cbfe](https://github.com/muelley86/zaehler/commit/9e5cbfefc740afed0bacccbf524a1d0f8cfecb5d))
+* Migrationen schalten vorhandene Logger nicht mehr ab ([4b1fba9](https://github.com/muelley86/zaehler/commit/4b1fba95054acbfa7a342dbf0f4b7f3ef0cb2abe))
+* Monatswerte bleiben bei gleichzeitigem Speichern richtig ([a081794](https://github.com/muelley86/zaehler/commit/a0817944ac699e7f050f6141ced7edc9f665d807))
+* Netzabbruch beim Aktualisieren leert die Offline-Staende nicht mehr ([7d57c6b](https://github.com/muelley86/zaehler/commit/7d57c6b52d6699c43a9e5dc6075009d5b699ce92))
+* Netzfehler beim Laden, Loeschen und Abmelden werden angezeigt ([67c4e24](https://github.com/muelley86/zaehler/commit/67c4e24daa52a58eb436afe7c481a30c1ca2780f))
+* Offline-Eintraege ueberstehen voruebergehende Serverfehler ([d630c27](https://github.com/muelley86/zaehler/commit/d630c27ea3db3532556f9af484c0010d1a7e46b8))
+* Optionale Stammdatenfelder von Eigentuemer, Lieferant und Mieter lassen sich leeren ([7bd8c87](https://github.com/muelley86/zaehler/commit/7bd8c87cf7035e646c248dfd2090a967bd6a3c69))
+* Protokoll langsamer Abfragen ohne Parameterwerte ([3d8c438](https://github.com/muelley86/zaehler/commit/3d8c4383e094a3f91200fb985c3d3010f2ef32d8))
+* Proxy-Fehlerseiten gelten als Serverausfall statt als leere Liste ([7ddcff0](https://github.com/muelley86/zaehler/commit/7ddcff0b83a73f14ef1f07501dc934eebcd79339))
+* Proxy-IP pruefen und Folge des Schluesselwechsels richtig benennen ([ce6797c](https://github.com/muelley86/zaehler/commit/ce6797c81fa69524d3cbae4dfd458a74332f3509))
+* Punkt als Dezimaltrenner wird abgelehnt statt den Wert zu verzehnfachen ([2cafe64](https://github.com/muelley86/zaehler/commit/2cafe6447f67327ff4825d632092b66dc74a9ea1))
+* reset-password beendet bestehende Anmeldungen ([44e1f13](https://github.com/muelley86/zaehler/commit/44e1f1359d49af7aa1cee84fd0807b1711d9f10c))
+* restore prueft das Archiv vor dem Stopp und zieht das Schema nach ([8389c4f](https://github.com/muelley86/zaehler/commit/8389c4fd5064f74a4c5b14cd37d573501f8558ab))
+* Restore-Skript ergaenzt fehlenden Datenbankpfad vor der Migration ([0f03451](https://github.com/muelley86/zaehler/commit/0f03451036e5905d3c08a77cf00cdd2cf17dabd4))
+* Serverfehler-Zaehlung beginnt nach jedem Erfolg neu ([581e1e0](https://github.com/muelley86/zaehler/commit/581e1e0b9c3d6797bd9c1da4fa64b65e08085244))
+* Service Worker speichert nur noch JSON-Lesedaten der App ([7e91f44](https://github.com/muelley86/zaehler/commit/7e91f445c29e33fdd2c7ec44e3333374f3443d58))
+* Sicherheitskopie bleibt erhalten, wenn Restore und Rollback scheitern ([81d3661](https://github.com/muelley86/zaehler/commit/81d3661afaa012eee01fb9a94b1beff5604ef45f))
+* Stammdaten-Import tauscht Unterzaehler auch ueber Kreuz ([c060a8b](https://github.com/muelley86/zaehler/commit/c060a8b0792365e787280446048164397836424d))
+* Suche findet Umlaute unabhängig von Groß- und Kleinschreibung ([5c0a724](https://github.com/muelley86/zaehler/commit/5c0a72445fddae6e595467101da469461b4caa30))
+* Tausch nennt belegten Zeitpunkt und lehnt negative Stände ab ([102792a](https://github.com/muelley86/zaehler/commit/102792a41f21d49f0443a7703c2a646bfca53bd4))
+* Uebertragung und Versionsvergleich nach jeder Aenderung des Laufs neu laden ([5b87cde](https://github.com/muelley86/zaehler/commit/5b87cde75aedc845f91c210d6fdc98d2a1633955))
+* Update, Rollback und Reparatur brechen bei gescheitertem Backup ab ([74a7912](https://github.com/muelley86/zaehler/commit/74a79122dc3829bfc7d4a78f2bddb31ce8088bcd))
+* Verbrauch des alten Zaehlers nach Tausch ohne Anfangsstand als Korrektur behalten ([13046b5](https://github.com/muelley86/zaehler/commit/13046b5b48180eff2a719a57de5725e75e47a862))
+* Verbrauchskurve summiert je Einheit statt Stunden und Liter zusammen ([6f89fff](https://github.com/muelley86/zaehler/commit/6f89fffa1e2814c79d36b7ed2e31eed0aaaebe08))
+* Verbrauchskurve trennt Einspeisung vom Bezug ([c5e5472](https://github.com/muelley86/zaehler/commit/c5e54722a5eb38955b8a241b6ced137ceca8705b))
+* Vergleichs-CSV schreibt negative Differenzen als Zahl, 'heute' gilt in Ortszeit ([08b172a](https://github.com/muelley86/zaehler/commit/08b172a6f2da048ffdcd11c72555fcb5a737430f))
+* Wechsel von Eigentümer, Mieter und Lieferant ohne überlappende Zeiträume ([748c515](https://github.com/muelley86/zaehler/commit/748c51549bd2f3f23a7988303105e23afe5ebb6c))
+* Zählertausch prüft Endstand und Ausbaudatum ([6f12603](https://github.com/muelley86/zaehler/commit/6f1260336af3f76ac8f41d0aeb22090b26993998))
+* Zählertausch übernimmt nur aktive Register und den Maximalwert ([ab757b2](https://github.com/muelley86/zaehler/commit/ab757b2e5e64e2bee9adb39d18169905e0ce5077))
+* Zeitzonen-Offset wird umgerechnet, Zukunft und negative Stände abgelehnt ([5f7e9ff](https://github.com/muelley86/zaehler/commit/5f7e9ffbbcea08d235b9623ab7d03caa301a1faf))
+* zweiten Unterzaehler am selben Hauptzaehler schon beim Speichern ablehnen ([7eb7c36](https://github.com/muelley86/zaehler/commit/7eb7c369b091f6a45bcb78b3d44febf3d9ea2351))
+
+
+### Refactoring
+
+* ungenutzte Funktionen entfernt ([363e2da](https://github.com/muelley86/zaehler/commit/363e2da797f135f1c5c70f5f48c2f60ca3912e4e))
+
+
+### Dokumentation
+
+* CLAUDE.md an den neuen Stand angepasst ([d4bd3b5](https://github.com/muelley86/zaehler/commit/d4bd3b5d83ee59e90ebd12a00c5a19640b75be04))
+* Designregeln und geaendertes Verhalten nachgetragen ([a21613b](https://github.com/muelley86/zaehler/commit/a21613ba6845a3065b9b1bd5ec489ba5bc2d373f))
+* Messstellentypen, API-Uebersicht, Einstellungen und Rollen auf aktuellen Stand ([fb4aff7](https://github.com/muelley86/zaehler/commit/fb4aff7df9d5a6ef61ad8405f3a5bf15779cd9ce))
+* Scroll-Modell und Fallstricke der fixierten Sidebar und Seitenueberschrift ([#426](https://github.com/muelley86/zaehler/issues/426)) ([80d870b](https://github.com/muelley86/zaehler/commit/80d870bfd6fec8f86adb8322b61043135d4a1756))
+* Zeitraum-Zuschnitt, Vergleich, Cursor und Cache-Kennzeichen beschrieben ([c67640b](https://github.com/muelley86/zaehler/commit/c67640bb7d83db0745683cbc367d66526e620450))
+
 ## [2.99.0](https://github.com/muelley86/zaehler/compare/v2.98.0...v2.99.0) (2026-12-09)
 
 
