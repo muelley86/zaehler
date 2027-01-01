@@ -8,27 +8,18 @@
 - Foto-Upload optional (vom Zählerstand zur Beweissicherung), bis zu 6 Fotos je Erfassung
 - Plausibilitätscheck beim Speichern: neuer Wert >= letzter Wert
   (außer Rollover oder Zählerwechsel) – Warnung, nicht harter Block
-- Übersichtsdashboard (`features/dashboard/`): ein `GET /api/v1/dashboard`-Request
-  pro Zeitraum/Granularität deckt die ganze Seite (kein `/measuring-points`,
-  kein `/locations`), Client-Cache (SWR, 12 Einträge, `useDashboardData.ts`,
-  auf Logout/401 geleert). Vier Kacheln: „Verbrauch im Zeitraum" (KPI mit Δ
-  zur Vorperiode; bei erst teilweise abgelesenem Zeitraum nur gegen ebenso viele
-  Tage, die Fußzeile sagt das dazu), „Fällige Messstellen" (laut individuellem Ableseintervall,
-  Kopf zeigt die Anzahl), „Weitere Hinweise" (Abweichung > ±30 % ggü.
-  Vorperiode) und „Top-Verbraucher" (Top 5, nur Bezug, reale Messstellen).
-  Jede Kachel ist auf-/zuklappbar und per Drag & Drop (@dnd-kit, Griff links)
-  oder ▲/▼ verschiebbar; Reihenfolge und Klappzustand speichert
-  `useDashboardLayout.ts` je Benutzer serverseitig
-  (`/auth/me/dashboard-layout`, PUT entprellt, Fehler still → Standard-Layout).
-  Leere Kacheln bleiben mit Leertext stehen, damit die Anordnung stabil
-  bleibt. Filterleiste und Erfasser-Hinweis sind fest oben. Filter inline
-  (Desktop) bzw. Bottom-Sheet mit Chips (Mobile, `DashboardFilters.tsx`).
-  **Keine Diagramme** (seit v2.72 entfernt — Verläufe gibt es in den
-  Auswertungen): das Frontend sendet fest `granularity=month` (kleinste
-  Reihe; die `totals[]` für KPI/Hinweise/
-  Top-Verbraucher sind granularitätsunabhängig, `consumption[]` wird nicht
-  ausgewertet). Cache-Hit mit Hintergrund-Refetch zeigt „Aktualisiere…". Kein
-  CSV-Export auf dieser Seite (dafür der Export-Bereich).
+- Übersicht (`features/overview/OverviewPage.tsx`, Startseite): was fällig ist, und der Weg in den Rundgang.
+  Daten kommen aus `useOverview` (`GET /dashboard?granularity=month`, Zwölf-Monats-Fenster). Der Speicher
+  (`overviewStore.ts`) ist mit der Zahl in der Leiste und „Erfassen“ gemeinsam, es gibt nur eine Anfrage je
+  Fenster. Ohne Netz dient das Stammdaten-Abbild: Fällige und Rundgang gehen, Monatswerte fehlen.
+  - **Kopf** (`DueHeader.tsx`): „3 Zähler sind fällig“, höchstens drei Orte, „Rundgang starten“. Gezählt wird die
+    gefilterte Auswahl, ein Zusatz sagt das; die Zahl in der Leiste bleibt ungefiltert. Läuft heute schon ein
+    Rundgang, heißt der Knopf „Rundgang fortsetzen“, daneben „Neu starten“. Er ist das einzige Gelb im Inhalt.
+  - **Handy** (`DueList.tsx`): alle Messstellen nach Zählerstandort, „Ohne Standort“ und „Verrechnet“ zuletzt.
+  - **Ab 768 px**: Monatstabelle mit Blättern (`MonthPages.tsx`, gemeinsam mit „Monate“) und „Nur fällige“.
+    Liste und Tabelle stehen nie zugleich im DOM.
+  - Antippen führt Admins und Erfasser zu `/erfassen?mp=`, Leser zu `/erfassungen?mp=` (`rowLinks.ts`).
+    Leser sehen Fällige und Lücken, aber weder Rundgang noch Erfassen.
 - Auswertungen (`features/analysis/AnalysisPage.tsx`, Route `/auswertungen`): drei Ansichten, in der
   Adresse als `?ansicht=`. Ohne Angabe „Monate“, sonst `verbrauch` oder `bericht`. Nur die gezeigte
   Ansicht ist eingehängt und lädt.
@@ -39,7 +30,9 @@
     Zählerart, Abweichungen über 30 %, größte Verbraucher. Je Einheit und Richtung ein eigenes Diagramm
     (`monthlyByType.ts`), nie eine gemeinsame Achse. Monate, die in der Antwort fehlen, sind „keine Daten“,
     nie 0. Jedes Diagramm hat eine Tabelle für Vorleseprogramme.
-  - Beide teilen sich die sechs Filter `filters.dashboard.*`; „Bericht“ hat eigene.
+  - Beide teilen sich mit der Übersicht die sechs Filter `filters.dashboard.*` (`useDashboardFilters`, am Handy
+    im Dialog mit entfernbaren Marken); „Bericht“ hat eigene.
+  - Scheitert das Laden, bleiben die alten Zahlen stehen; die Meldung nennt den Grund und den Zeitraum der Zahlen.
   - Der Seitentitel klebt hier nicht (`sticky={false}`), er läge über dem klebenden Tabellenkopf.
 - Ansicht „Bericht“ (`features/reports/`): **kein Auto-Load**
   — Filter setzen (Gruppierung, Zeitraum, Auflösung, Vergleich, kategoriale
@@ -82,8 +75,8 @@
   „alt / neu").
 - Globaler Datumsbereich (`components/GlobalDateRange.tsx`, State in
   `features/prefs/FilterPrefsProvider.tsx`, Helfer in `lib/dateRange.ts`):
-  app-weiter Zeitraum-Filter. Er steht auf den Seiten selbst bei den Filtern (Übersicht,
-  Erfassungen, Messstellen-Detailseite über der Verbrauchskurve, Auswertungen ▸ Verbrauch und
+  app-weiter Zeitraum-Filter. Er steht auf den Seiten selbst bei den Filtern (Erfassungen,
+  Messstellen-Detailseite über der Verbrauchskurve, Auswertungen ▸ Verbrauch und
   Bericht — dort nur bei Perioden-Preset `shared_range`), nicht in der Navigation; sitzungspersistent
   (sessionStorage `app.dateRange`). Standard (v2.71.0): 1. Tag des Vormonats
   bis letzter Tag des laufenden Monats; „Datum zurücksetzen" stellt genau
@@ -166,10 +159,10 @@
   - Navigation ohne Eintrag „Erfassen"; die Tab-Leiste hat dann vier statt fünf Reiter.
   - Die globale Suche führt von einem Treffer in die Erfassungsliste der
     Messstelle (`/erfassungen?mp=<id>`) statt in die Erfassungsmaske.
-  - `/erfassen` leitet auf das Dashboard um.
+  - `/erfassen` leitet auf die Übersicht um.
   - Ein gescanntes QR-Etikett (`/q/:token`) führt zu den Erfassungen der
     zugeordneten Messstelle (`/erfassungen?mp={id}`, `ReaderQrRedirect`). Ist der
-    Token unbekannt oder keiner Messstelle zugeordnet, geht es auf das Dashboard.
+    Token unbekannt oder keiner Messstelle zugeordnet, geht es auf die Übersicht.
   - Auf der Erfassungsliste entfallen Bearbeiten, Löschen und Mehrfachauswahl;
     ist genau eine Messstelle gefiltert (Ziel der Suche), stehen darüber deren
     Notizen, ausschließlich lesend. Admins und Erfasser haben die Notizen

@@ -1,4 +1,4 @@
-/** Messstellen nach den gemeinsamen Filtern, für „Monate“ und „Verbrauch“. */
+/** Messstellen nach den gemeinsamen Filtern, für Übersicht, „Monate“ und „Verbrauch“. */
 
 import { useMemo } from 'react';
 

@@ -1284,7 +1284,7 @@ function ConsumptionChart({
     return m;
   }, [mp.physical_meters]);
 
-  // Stabile Recharts-Props (siehe DashboardPage für Begründung).
+  // Stabil, sonst zeichnet Recharts bei jeder Eingabe daneben neu.
   const tooltipContentStyle = useMemo(
     () => ({
       backgroundColor: theme.tooltipBg,

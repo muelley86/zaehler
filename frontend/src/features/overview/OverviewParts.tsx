@@ -1,5 +1,6 @@
-/** Gemeinsame Bausteine von „Monate“ und „Verbrauch“: Filter, Hinweise, Leerzustände. */
+/** Gemeinsame Bausteine von Übersicht, „Monate“ und „Verbrauch“: Filter, Hinweise, Leerzustände. */
 
+import type { ReactNode } from 'react';
 import { Filter, Plus } from 'lucide-react';
 import { Link } from 'react-router';
 
@@ -17,9 +18,12 @@ const PARTIAL_HINT =
 export function SelectionFilters({
   filter,
   selection,
+  extra,
 }: {
   filter: DashboardFiltersState;
   selection: Selection;
+  /** Steht in derselben Zeile wie die Filter. */
+  extra?: ReactNode;
 }) {
   return (
     <DashboardFilters
@@ -30,6 +34,7 @@ export function SelectionFilters({
       chips={selection.chips}
       onChange={filter.setFilters}
       onReset={filter.reset}
+      extra={extra}
     />
   );
 }

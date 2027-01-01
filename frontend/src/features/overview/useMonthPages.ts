@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from 'react';
 
+import { useIsDesktop } from '@/lib/useMediaQuery';
+
 import {
   MONTHS_PER_PHONE_PAGE,
   MONTHS_PER_WINDOW,
@@ -9,8 +11,7 @@ import {
   monthWindow,
   phonePage,
   type MonthWindow,
-} from '@/features/overview/monthWindow';
-import { useIsDesktop } from '@/lib/useMediaQuery';
+} from './monthWindow';
 
 export interface MonthPages {
   /** Geladen wird immer ein ganzes Fenster. */

@@ -6,9 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearDashboardCache } from '@/features/dashboard/useDashboardData';
 import { cp, dashboardItem, virtualItem } from '@/features/dashboard/testFixtures';
+import { mockDashboard } from '@/features/overview/testSetup';
 import type { DashboardMeasuringPoint, MeterType, UserRole } from '@/lib/types';
 
-import { mockDashboard, renderAnalysis, stripAbortSignal } from './analysisTestSetup';
+import { renderAnalysis, stripAbortSignal } from './analysisTestSetup';
 
 function point(id: number, name: string, type: MeterType, unit: string, current: string) {
   return dashboardItem({

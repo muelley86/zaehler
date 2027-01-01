@@ -1,13 +1,12 @@
 /** Auswahl der Messstelle: QR-Scanner, Suche und Liste, Fällige zuerst. */
 
 import { useRef } from 'react';
-import { ChevronRight, QrCode } from 'lucide-react';
-import { Link } from 'react-router';
+import { QrCode } from 'lucide-react';
 
-import { Button, TextField, TypeBadge } from '@/components/ui';
+import { Button, TextField } from '@/components/ui';
 import { compareNames, dueInRoundOrder, latestReadingAt } from '@/features/overview/dueOrder';
 import type { OverviewItem } from '@/features/overview/monthTable';
-import { formatDateDe } from '@/lib/format';
+import { PointRow, PointSection } from '@/features/overview/PointRows';
 import type { MeasuringPointRead } from '@/lib/types';
 
 import { FROM_LIST, recordPath } from './recordAddress';
@@ -113,57 +112,20 @@ interface PointListProps {
 function PointList({ title, points, due = false, readAt, onPick }: PointListProps) {
   if (points.length === 0) return null;
   return (
-    <section className="space-y-2">
-      <h2 className="text-headline text-label">{title}</h2>
-      <ul className="divide-y divide-separator border-y border-separator">
-        {points.map((mp) => (
-          <li key={mp.id}>
-            <PointLink
-              mp={mp}
-              due={due}
-              lastAt={readAt.get(mp.id) ?? mp.last_reading_at ?? null}
-              onPick={onPick}
-            />
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-interface PointLinkProps {
-  mp: MeasuringPointRead;
-  due: boolean;
-  lastAt: string | null;
-  onPick: () => void;
-}
-
-/** Namen brechen um statt abgeschnitten zu werden: Sonst wählt man den falschen Zähler. */
-function PointLink({ mp, due, lastAt, onPick }: PointLinkProps) {
-  const place = [mp.main_location_name, mp.location_name].filter(Boolean).join(' · ');
-  const last = lastAt === null ? 'noch nie abgelesen' : `zuletzt ${formatDateDe(lastAt)}`;
-  return (
-    <Link
-      to={recordPath(mp.id)}
-      state={FROM_LIST}
-      onClick={onPick}
-      className="flex min-h-14 items-center gap-3 px-1 py-2.5 transition-colors hover:bg-fill active:bg-fill"
-    >
-      <TypeBadge type={mp.type} />
-      <span className="min-w-0 flex-1">
-        <span className="block text-body font-semibold break-words text-label">{mp.name}</span>{' '}
-        {place ? <span className="block text-caption text-tertiary">{place}</span> : null}{' '}
-        <span className="block text-caption text-secondary">
-          {due ? (
-            <>
-              <span className="font-semibold text-warning">Fällig</span>, {last}
-            </>
-          ) : (
-            last.charAt(0).toUpperCase() + last.slice(1)
-          )}
-        </span>
-      </span>
-      <ChevronRight size={18} aria-hidden className="shrink-0 text-tertiary" />
-    </Link>
+    <PointSection title={title}>
+      {points.map((mp) => (
+        <PointRow
+          key={mp.id}
+          to={recordPath(mp.id)}
+          state={FROM_LIST}
+          onClick={onPick}
+          type={mp.type}
+          name={mp.name}
+          place={[mp.main_location_name, mp.location_name].filter(Boolean).join(' · ')}
+          lastAt={readAt.get(mp.id) ?? mp.last_reading_at ?? null}
+          due={due}
+        />
+      ))}
+    </PointSection>
   );
 }

@@ -47,7 +47,7 @@ export interface MonthGroup {
 
 const FEED_IN_PREFIX = '2.8.';
 const NO_LOCATION_LABEL = 'Ohne Standort';
-const VIRTUAL_LABEL = 'Verrechnet';
+export const VIRTUAL_LABEL = 'Verrechnet';
 /** Summen dienen nur der Anzeige; so fallen Fließkomma-Reste weg. */
 const ROUNDING_FACTOR = 1e6;
 
@@ -196,10 +196,17 @@ function virtualRows(item: DashboardVirtualMeasuringPoint, months: string[]): Mo
   }));
 }
 
-const byName = <T extends { name: string }>(items: T[]): T[] =>
+export const byName = <T extends { name: string }>(items: T[]): T[] =>
   [...items].sort((a, b) => compareNames(a.name, b.name));
 
-function locationGroups(items: OverviewItem[], months: string[], now: Date): MonthGroup[] {
+export interface LocationGroup {
+  key: string;
+  label: string;
+  items: OverviewItem[];
+}
+
+/** Nach Zählerstandort, „Ohne Standort“ zuletzt; darin nach Name. */
+export function groupByLocation(items: OverviewItem[]): LocationGroup[] {
   const groups = new Map<number | null, { name: string | null; items: OverviewItem[] }>();
   for (const item of items) {
     const group = groups.get(item.location_id) ?? { name: item.location_name, items: [] };
@@ -210,7 +217,7 @@ function locationGroups(items: OverviewItem[], months: string[], now: Date): Mon
     .map(([id, group]) => ({
       key: `location-${id ?? 'none'}`,
       label: group.name ?? NO_LOCATION_LABEL,
-      rows: byName(group.items).flatMap((item) => itemRows(item, months, now)),
+      items: byName(group.items),
     }));
 }
 
@@ -220,7 +227,11 @@ export function buildMonthGroups(
   months: string[],
   now: Date,
 ): MonthGroup[] {
-  const groups = locationGroups(items, months, now);
+  const groups = groupByLocation(items).map(({ key, label, items: located }) => ({
+    key,
+    label,
+    rows: located.flatMap((item) => itemRows(item, months, now)),
+  }));
   if (virtual.length === 0) return groups;
   const rows = byName(virtual).flatMap((item) => virtualRows(item, months));
   return [...groups, { key: 'virtual', label: VIRTUAL_LABEL, rows }];

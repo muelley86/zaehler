@@ -26,8 +26,8 @@ import { LoginPage } from '@/features/auth/LoginPage';
 import { TwoFactorSetupPage } from '@/features/auth/TwoFactorSetupPage';
 import { AdminLayout } from '@/features/admin/AdminLayout';
 
-const DashboardPage = lazy(() =>
-  import('@/features/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage })),
+const OverviewPage = lazy(() =>
+  import('@/features/overview/OverviewPage').then((m) => ({ default: m.OverviewPage })),
 );
 const RecordPage = lazy(() =>
   import('@/features/recording/RecordPage').then((m) => ({ default: m.RecordPage })),
@@ -259,7 +259,7 @@ export function App() {
     <AppShell>
       <Suspense fallback={<RouteFallback />}>
         <Routes>
-          <Route path="/" element={<DashboardPage />} />
+          <Route path="/" element={<OverviewPage />} />
           <Route
             path="/erfassen"
             element={

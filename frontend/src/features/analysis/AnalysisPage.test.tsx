@@ -7,10 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearDashboardCache } from '@/features/dashboard/useDashboardData';
 import { cp, dashboardItem, virtualItem } from '@/features/dashboard/testFixtures';
 import { clearOverview } from '@/features/overview/overviewStore';
+import { mockDashboard, mockDesktop } from '@/features/overview/testSetup';
 import { mockEndpoints, runReport } from '@/features/reports/reportsTestUtils';
 import type { ReportConfigRead } from '@/lib/types';
 
-import { mockDashboard, mockDesktop, renderAnalysis, stripAbortSignal } from './analysisTestSetup';
+import { renderAnalysis, stripAbortSignal } from './analysisTestSetup';
 
 const NOW = new Date('2027-01-15T12:00');
 

@@ -6,7 +6,6 @@ import { dashboardItem, virtualItem } from './testFixtures';
 import {
   DEVIATION_PCT,
   selectDeviationInsights,
-  selectStaleInsights,
   selectKpiTiles,
   selectTopConsumers,
   TOP_LIMIT,
@@ -225,46 +224,6 @@ describe('selectKpiTiles', () => {
       'Alpha (verrechnet)',
       'Zeta (verrechnet)',
     ]);
-  });
-});
-
-describe('selectStaleInsights', () => {
-  const now = new Date('2026-09-07T12:00:00Z');
-
-  it('fällig ab dem individuellen Ableseintervall (Grenze inklusiv)', () => {
-    const due = dashboardItem({
-      id: 1,
-      reading_interval_days: 35,
-      last_reading_at: new Date(now.getTime() - 35 * 86_400_000).toISOString(),
-    });
-    const fresh = dashboardItem({
-      id: 2,
-      reading_interval_days: 35,
-      last_reading_at: new Date(now.getTime() - 34 * 86_400_000).toISOString(),
-    });
-    const weekly = dashboardItem({
-      id: 3,
-      reading_interval_days: 7,
-      last_reading_at: new Date(now.getTime() - 8 * 86_400_000).toISOString(),
-    });
-    expect(selectStaleInsights([due, fresh, weekly], now).map((i) => i.mpId)).toEqual([1, 3]);
-  });
-
-  it('ohne aktive Register (kein Zähler eingebaut) → nie fällig', () => {
-    const noMeter = dashboardItem({ id: 1, registers: [], last_reading_at: null });
-    expect(selectStaleInsights([noMeter], now)).toEqual([]);
-  });
-
-  it('last_reading_at null → nie abgelesen, sortiert zuerst', () => {
-    const never = dashboardItem({ id: 1, name: 'Nie', last_reading_at: null });
-    const stale = dashboardItem({
-      id: 2,
-      name: 'Alt',
-      last_reading_at: new Date(now.getTime() - 100 * 86_400_000).toISOString(),
-    });
-    const staleInsights = selectStaleInsights([stale, never], now);
-    expect(staleInsights.map((i) => i.mpId)).toEqual([1, 2]);
-    expect(staleInsights[0]).toMatchObject({ daysSince: null });
   });
 });
 

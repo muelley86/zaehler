@@ -1,6 +1,5 @@
 /** Ablauf des Rundgangs auf der Seite: weitergehen, überspringen, nachholen, beenden. */
 
-import { useMemo, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router';
 
 import { HOME_PATH, RECORD_PATH } from '@/components/shell/navItems';
@@ -14,29 +13,20 @@ import { SUMMARY_PATH, recordPath } from './recordAddress';
 import {
   markRound,
   nextOpen,
-  parseRound,
   readRound,
   retrySkipped,
   settleRound,
-  subscribeRound,
   undoSaved,
   writeRound,
 } from './round';
 import type { Round } from './round';
+import { useRound } from './useRound';
 
 interface RoundSource {
   userId: number | null;
   points: MeasuringPointRead[] | null;
   /** `null` ohne Übersicht: Dann wird die Fälligkeit nicht abgeglichen. */
   items: OverviewItem[] | null;
-}
-
-/** Der gespeicherte Rundgang; neue Objekte nur bei einer Änderung. */
-function useRound(userId: number | null): Round | null {
-  const json = useSyncExternalStore(subscribeRound, () =>
-    JSON.stringify(userId === null ? null : readRound(userId)),
-  );
-  return useMemo(() => parseRound(JSON.parse(json)), [json]);
 }
 
 function settle(round: Round, { userId, points, items }: RoundSource): Round {

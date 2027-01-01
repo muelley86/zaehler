@@ -9,7 +9,7 @@
  *   Chips der aktiven Auswahl; die Dropdowns selbst liegen im Sheet.
  */
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Filter, X } from 'lucide-react';
 
 import { Button, MultiSelectDropdown, Section, Sheet } from '@/components/ui';
@@ -42,6 +42,8 @@ export interface DashboardFiltersProps {
   chips: FilterChip[];
   onChange: (next: Filters) => void;
   onReset: () => void;
+  /** Steht in derselben Zeile, am Handy neben dem Knopf. */
+  extra?: ReactNode;
 }
 
 /** Die sechs Filter-Dropdowns — identisch auf Desktop (inline) und Mobile (im Sheet). */
@@ -136,7 +138,8 @@ function ChipRow({
 }
 
 export function DashboardFilters(props: DashboardFiltersProps) {
-  const { filters, options, virtualAvailable, activeCount, chips, onChange, onReset } = props;
+  const { filters, options, virtualAvailable, activeCount, chips, onChange, onReset, extra } =
+    props;
   const isDesktop = useIsDesktop();
   const [sheetOpen, setSheetOpen] = useState(false);
 
@@ -154,6 +157,7 @@ export function DashboardFilters(props: DashboardFiltersProps) {
       <Section>
         <div className="flex flex-wrap items-center gap-2 p-4">
           {dropdowns}
+          {extra}
           {activeCount > 0 ? <ResetButton onReset={onReset} /> : null}
         </div>
       </Section>
@@ -177,6 +181,7 @@ export function DashboardFilters(props: DashboardFiltersProps) {
             </span>
           ) : null}
         </Button>
+        {extra}
       </div>
       <ChipRow chips={chips} filters={filters} onChange={onChange} />
       <Sheet open={sheetOpen} onClose={() => setSheetOpen(false)} title="Filter">

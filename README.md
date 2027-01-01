@@ -28,17 +28,15 @@ Die fachliche Spezifikation steht in [`CLAUDE.md`](./CLAUDE.md).
   aktivierbar — kompatibel mit Google Authenticator / Authy / 1Password /
   Bitwarden, plus 10 single-use Backup-Codes.
 - **Audit-Log** über alle Änderungen, inkl. 2FA-Events.
-- **Dashboard** in einem Request: Verbrauchs-Kacheln je Zählerart mit
-  Veränderung gegenüber dem gleich langen Vorzeitraum, Hinweise (Messstellen,
-  die nie oder länger als ihr Ableseintervall nicht abgelesen wurden — je
-  Messstelle einstellbar, Standard 35 Tage —, Verbrauch mehr als
-  ±30 % vom Vorzeitraum abweichend — mit Direktlink zum Erfassen),
-  Top-Verbraucher je Zählerart und Filter nach Hauptstandort, Eigentümer,
-  Zählerstandort, Zählerart, Messstelle und verrechneter Messstelle. Auf dem
-  Handy liegen die Filter in einem Bottom-Sheet mit entfernbaren Chips, am
-  Desktop inline. Verbrauchs-Diagramme gibt es auf dem Dashboard nicht mehr —
-  dafür in den Auswertungen.
-  Der Zeitraum gilt app-weit (auch für Erfassungen und Auswertungen), startet
+- **Übersicht** mit allem, was fällig ist (Ableseintervall je Messstelle
+  einstellbar, Standard 35 Tage), und einem Rundgang, der von Zähler zu Zähler
+  führt. Ab Tablet-Breite zeigt eine Monatstabelle zwölf Monate aller Zähler
+  samt Lücken.
+- **Auswertungen**: Monatstabelle, Verbrauch im Zeitraum mit Vergleich zum
+  Vorzeitraum, Balken je Monat, Abweichungen über ±30 % und größte Verbraucher,
+  dazu frei zusammenstellbare Berichte. Filter nach Hauptstandort, Eigentümer,
+  Zählerstandort, Zählerart, Messstelle und verrechneter Messstelle.
+  Der Zeitraum gilt app-weit (Erfassungen und Auswertungen), startet
   standardmäßig mit dem letzten und dem laufenden Monat, lässt sich mit den
   Pfeilen monatsweise blättern und über „Datum zurücksetzen" jederzeit wieder
   auf den Standard stellen. Zurückblättern zeigt bereits geladene Zeiträume

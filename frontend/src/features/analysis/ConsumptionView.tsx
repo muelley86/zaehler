@@ -17,13 +17,18 @@ import { KpiTiles } from '@/features/dashboard/KpiTiles';
 import { TopConsumers } from '@/features/dashboard/TopConsumers';
 import { useDashboardData } from '@/features/dashboard/useDashboardData';
 import type { DashboardFiltersState } from '@/features/dashboard/useDashboardFilters';
+import {
+  LoadError,
+  PartialHint,
+  SelectionFilters,
+  SelectionNotice,
+} from '@/features/overview/OverviewParts';
+import { useSelection, type Selection } from '@/features/overview/useSelection';
 import { useFilterPrefs } from '@/features/prefs/filter-prefs-context';
 import { formatRangeDe } from '@/lib/dateRange';
 import type { DashboardResponse, DashboardVirtualMeasuringPoint } from '@/lib/types';
 
-import { LoadError, PartialHint, SelectionFilters, SelectionNotice } from './AnalysisParts';
 import { TypeMonthBars } from './TypeMonthBars';
-import { useSelection, type Selection } from './useSelection';
 
 const NO_VIRTUAL: DashboardVirtualMeasuringPoint[] = [];
 

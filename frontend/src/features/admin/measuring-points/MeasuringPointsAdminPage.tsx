@@ -35,8 +35,7 @@ import { parseDe, todayIso } from '@/lib/format';
 import { HEATING_SOURCE_LABELS, TYPE_LABELS, describeMeterType } from '@/lib/meterLabels';
 import { useFilterPrefs } from '@/features/prefs/filter-prefs-context';
 import { DEFAULT_READING_INTERVAL_DAYS, daysSince, isMeasuringPointDue } from '@/lib/readingDue';
-import { setCodec, useStickyState } from '@/lib/useStickyState';
-import type { StickyCodec } from '@/lib/useStickyState';
+import { boolCodec, setCodec, useStickyState } from '@/lib/useStickyState';
 import type {
   HeatingSource,
   HeatingUnit,
@@ -128,10 +127,6 @@ const TYPE_CODEC = setCodec<MeterType>(isMeterType);
 // Id-Filter mit „ohne …"-Option: null = Messstellen ohne Zuordnung.
 const isIdMember = (x: unknown): x is number | null => x === null || typeof x === 'number';
 const ID_CODEC = setCodec<number | null>(isIdMember);
-const BOOL_CODEC: StickyCodec<boolean> = {
-  serialize: (b) => (b ? '1' : '0'),
-  deserialize: (raw) => raw === '1',
-};
 
 // Client-seitiges inkrementelles Rendern: bei Firmen-Skala (hunderte MPs)
 // nicht alle Karten auf einmal in den DOM haengen. Filter grenzt zuerst ein;
@@ -190,7 +185,7 @@ export function MeasuringPointsAdminPage() {
     FILTER_NS + 'dueOnly',
     false,
     rememberFilters,
-    BOOL_CODEC,
+    boolCodec,
   );
   // Referenzzeitpunkt der Fälligkeit — einmal je Datenladen, nicht je Render.
   const [now, setNow] = useState(() => new Date());

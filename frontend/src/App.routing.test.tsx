@@ -39,8 +39,8 @@ vi.mock('@/features/auth/auth-context', () => ({
 }));
 
 // Seitenkoerper stubben: getestet wird nur das Routing.
-vi.mock('@/features/dashboard/DashboardPage', () => ({
-  DashboardPage: () => <div>dashboard-seite</div>,
+vi.mock('@/features/overview/OverviewPage', () => ({
+  OverviewPage: () => <div>uebersicht-seite</div>,
 }));
 vi.mock('@/features/recording/RecordPage', () => ({
   RecordPage: () => <div>erfassen-seite</div>,
@@ -86,7 +86,7 @@ describe('App — Routing fuer reader', () => {
 
   it('leitet einen Leser von /erfassen auf / um', async () => {
     renderAt('/erfassen');
-    expect(await screen.findByText('dashboard-seite')).toBeInTheDocument();
+    expect(await screen.findByText('uebersicht-seite')).toBeInTheDocument();
     expect(screen.getByTestId('pfad')).toHaveTextContent(/^\/$/);
     expect(screen.queryByText('erfassen-seite')).not.toBeInTheDocument();
   });
@@ -119,7 +119,7 @@ describe('App — Routing fuer reader', () => {
       ),
     );
     renderAt('/q/K7MP3X9F');
-    expect(await screen.findByText('dashboard-seite')).toBeInTheDocument();
+    expect(await screen.findByText('uebersicht-seite')).toBeInTheDocument();
     expect(screen.getByTestId('pfad')).toHaveTextContent(/^\/$/);
   });
 
@@ -130,7 +130,7 @@ describe('App — Routing fuer reader', () => {
       ),
     );
     renderAt('/q/K7MP3X9F');
-    expect(await screen.findByText('dashboard-seite')).toBeInTheDocument();
+    expect(await screen.findByText('uebersicht-seite')).toBeInTheDocument();
     expect(screen.getByTestId('pfad')).toHaveTextContent(/^\/$/);
   });
 
@@ -143,7 +143,7 @@ describe('App — Routing fuer reader', () => {
       }),
     );
     renderAt('/q/zu-kurz');
-    expect(await screen.findByText('dashboard-seite')).toBeInTheDocument();
+    expect(await screen.findByText('uebersicht-seite')).toBeInTheDocument();
     expect(requests).toBe(0);
   });
 
