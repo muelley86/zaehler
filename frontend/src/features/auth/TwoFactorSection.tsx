@@ -240,7 +240,7 @@ function BackupCodesSheet({ codes, onClose }: { codes: string[]; onClose: () => 
     // dieser Stelle soll nicht von einer Annahme ueber eine andere
     // Datei abhaengen.
     const pre = w.document.createElement('pre');
-    pre.style.fontFamily = "'JetBrains Mono', monospace";
+    pre.style.fontFamily = 'ui-monospace, monospace';
     pre.style.fontSize = '14pt';
     pre.textContent = codes.map((c) => `  ${c}`).join('\n');
     w.document.body.appendChild(pre);

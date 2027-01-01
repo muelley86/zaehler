@@ -7,8 +7,9 @@
    Tailwind-Theme (vormals tailwind.config.ts)
    =========================================================== */
 @theme {
-  --font-sans: 'Inter Tight', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-sans:
+    'Atkinson Hyperlegible Next', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI',
+    sans-serif;
 
   --color-bg: var(--bg);
   --color-bg-wash: var(--bg-wash);
@@ -36,6 +37,13 @@
   --color-oil: var(--oil);
   --color-primary-fill: var(--primary-fill);
 
+  /* Rahmen (Kopfzeile, Leiste, Logo) und die eine gelbe Aktion. */
+  --color-brand: var(--brand);
+  --color-on-brand: var(--on-brand);
+  --color-brand-muted: var(--brand-muted);
+  --color-action: var(--action);
+  --color-on-action: var(--on-action);
+
   /* Text- und Tönungsfarben je Theme; ``-fill`` = Fläche unter weißer Schrift. */
   --color-success: var(--success);
   --color-success-fill: var(--success-fill);
@@ -44,8 +52,8 @@
   --color-danger: var(--danger);
   --color-danger-fill: var(--danger-fill);
 
-  --radius-card: 20px;
-  --radius-sheet: 28px;
+  --radius-card: 14px;
+  --radius-sheet: 20px;
   --radius-pill: 10px;
   --radius-badge: 6px;
 
@@ -58,8 +66,8 @@
   --text-display--line-height: 2.5rem;
   --text-display--font-weight: 700;
   --text-display--letter-spacing: -0.025em;
-  --text-title-1: 2rem;
-  --text-title-1--line-height: 2.375rem;
+  --text-title-1: 1.75rem;
+  --text-title-1--line-height: 2.125rem;
   --text-title-1--font-weight: 700;
   --text-title-1--letter-spacing: -0.025em;
   --text-title-2: 1.75rem;
@@ -74,24 +82,21 @@
   --text-headline--line-height: 1.5rem;
   --text-headline--font-weight: 700;
   --text-headline--letter-spacing: -0.02em;
-  --text-body: 0.875rem;
-  --text-body--line-height: 1.25rem;
+  --text-body: var(--fs-body);
+  --text-body--line-height: 1.375rem;
   --text-body--font-weight: 500;
-  --text-body--letter-spacing: -0.005em;
-  --text-body-sm: 0.8125rem;
-  --text-body-sm--line-height: 1.125rem;
+  --text-body-sm: 0.875rem;
+  --text-body-sm--line-height: 1.25rem;
   --text-body-sm--font-weight: 500;
-  --text-caption: 0.75rem;
-  --text-caption--line-height: 1rem;
+  --text-caption: 0.8125rem;
+  --text-caption--line-height: 1.125rem;
   --text-caption--font-weight: 500;
-  --text-caption-bold: 0.75rem;
-  --text-caption-bold--line-height: 1rem;
+  --text-caption-bold: 0.8125rem;
+  --text-caption-bold--line-height: 1.125rem;
   --text-caption-bold--font-weight: 600;
-  --text-caption-bold--letter-spacing: 0.08em;
-  --text-micro: 0.6875rem;
-  --text-micro--line-height: 0.875rem;
+  --text-micro: 0.75rem;
+  --text-micro--line-height: 1rem;
   --text-micro--font-weight: 600;
-  --text-micro--letter-spacing: 0.08em;
 
   --spacing-safe-bottom: env(safe-area-inset-bottom);
   --spacing-safe-top: env(safe-area-inset-top);
@@ -140,122 +145,121 @@
 }
 
 /* ===========================================================
-   Liquid-Glass-Tokens — Light Mode (Default)
-   Quelle: handoff/DESIGN_TOKENS.md
+   Farben hell (Standard) und dunkel. ``theme-bootstrap.js`` setzt vor dem
+   ersten Bild immer .light oder .dark am <html>, auch für „System folgen“.
+   Kontraste prüft ``theme.test.ts``; Medienfarben nie auf ``fill-strong``,
+   ``-fill`` = Fläche unter weißer Schrift.
    =========================================================== */
 :root,
 .light {
-  --bg: oklch(0.985 0.006 70);
-  --bg-wash: oklch(0.97 0.012 60);
-  --surface: rgba(255, 252, 248, 0.72);
-  --surface-solid: oklch(0.99 0.004 70);
-  --surface-high: rgba(255, 253, 250, 0.85);
-  --border: oklch(0.88 0.008 60 / 0.5);
-  --border-strong: oklch(0.82 0.01 60 / 0.6);
+  --bg: #ffffff;
+  --bg-wash: #eef3ef;
+  --surface: #ffffff;
+  --surface-solid: #ffffff;
+  --surface-high: #ffffff;
+  --border: #d3ddd6;
+  --border-strong: #a9b8af;
+  --separator: #d3ddd6;
 
-  --label: oklch(0.18 0.01 60);
-  --secondary: oklch(0.42 0.012 60);
-  --tertiary: oklch(0.5 0.012 60);
-  --quaternary: oklch(0.78 0.01 60);
+  --label: #13211a;
+  --secondary: #3d4a44;
+  --tertiary: #52605a;
+  --quaternary: #a9b8af;
+  --fill: #e6ede8;
+  --fill-strong: #d3ddd6;
 
-  --fill: oklch(0.92 0.012 60 / 0.5);
-  --fill-strong: oklch(0.88 0.014 60 / 0.7);
-  --separator: oklch(0.85 0.008 60 / 0.4);
-  /* Hintergrund für hervorgehobene Kopfzeilen (z. B. Rechnungsempfänger). Gleiche
-     Werte wie --primary-soft (Tönung für Auswahl und Chips). */
-  --accent-tint: oklch(0.92 0.06 60);
-  --primary-deep: oklch(0.49 0.135 48);
-  --primary-soft: oklch(0.92 0.06 60);
-  --success: oklch(0.48 0.12 150);
-  --warning: oklch(0.5 0.115 65);
-  --danger: oklch(0.51 0.19 25);
+  --primary: #14532f;
+  --primary-deep: #14532f;
+  --primary-soft: #dcebe1;
+  --accent-tint: #dcebe1;
+  --primary-fill: #14532f;
+  --primary-fill-end: #14532f;
+  --success: #1b6e3c;
+  --success-fill: #1b6e3c;
+  --warning: #8a4b00;
+  --warning-fill: #8a4b00;
+  --danger: #b3201f;
+  --danger-fill: #b3201f;
+  --green: #0e7c86;
+
+  --electricity: #855e00;
+  --water: #0a5bb8;
+  --oil: #b0331c;
+  --gas: #6b4aa0;
+
+  --brand: #14382b;
+  --on-brand: #ffffff;
+  --brand-muted: #b9cfc4;
+  --action: #ffd21f;
+  --on-action: #1d1a05;
 
   color-scheme: light;
 }
 
-/* ===========================================================
-   Liquid-Glass-Tokens — Dark Mode (.dark explicit)
-   =========================================================== */
 .dark {
-  --bg: oklch(0.16 0.012 55);
-  --bg-wash: oklch(0.2 0.014 55);
-  --surface: rgba(38, 32, 28, 0.55);
-  --surface-solid: oklch(0.22 0.013 55);
-  --surface-high: rgba(48, 40, 35, 0.72);
-  --border: oklch(0.32 0.01 60 / 0.45);
-  --border-strong: oklch(0.4 0.012 60 / 0.6);
+  --bg: #0e1713;
+  --bg-wash: #18251f;
+  --surface: #18251f;
+  --surface-solid: #18251f;
+  --surface-high: #18251f;
+  --border: #2a3a32;
+  --border-strong: #466053;
+  --separator: #2a3a32;
 
-  --label: oklch(0.97 0.005 70);
-  --secondary: oklch(0.78 0.012 60);
-  --tertiary: oklch(0.71 0.012 60);
-  --quaternary: oklch(0.42 0.012 60);
+  --label: #eef4f0;
+  --secondary: #c3cfc8;
+  --tertiary: #a6b6ad;
+  --quaternary: #466053;
+  --fill: #22322a;
+  --fill-strong: #2f4238;
 
-  --fill: oklch(0.3 0.014 60 / 0.5);
-  --fill-strong: oklch(0.38 0.016 60 / 0.7);
-  --separator: oklch(0.32 0.01 60 / 0.5);
-  --accent-tint: oklch(0.32 0.06 55);
-  --primary-deep: oklch(0.79 0.13 58);
-  --primary-soft: oklch(0.32 0.06 55);
-  --success: oklch(0.78 0.15 150);
-  --warning: oklch(0.8 0.14 75);
-  --danger: oklch(0.75 0.14 25);
+  --primary: #9fdcb5;
+  --primary-deep: #9fdcb5;
+  --primary-soft: #1f3d2d;
+  --accent-tint: #1f3d2d;
+  --primary-fill: #2b6b4b;
+  --primary-fill-end: #2b6b4b;
+  --success: #7fd49c;
+  --success-fill: #1f6b3e;
+  --warning: #ffc46b;
+  --warning-fill: #8a4b00;
+  --danger: #ff9c92;
+  --danger-fill: #b3322f;
+  --green: #5fd0d6;
+
+  --electricity: #f3c74b;
+  --water: #82b9ff;
+  --oil: #ff9c86;
+  --gas: #c9a8f5;
+
+  --brand: #0a2319;
+  --on-brand: #ffffff;
+  --brand-muted: #b9cfc4;
+  --action: #ffd21f;
+  --on-action: #1d1a05;
 
   color-scheme: dark;
 }
 
 /* ===========================================================
-   System-Default — wenn weder .light noch .dark explizit gesetzt,
-   greift hier die Präferenz aus dem Betriebssystem.
-   =========================================================== */
-@media (prefers-color-scheme: dark) {
-  :root:not(.light) {
-    --bg: oklch(0.16 0.012 55);
-    --bg-wash: oklch(0.2 0.014 55);
-    --surface: rgba(38, 32, 28, 0.55);
-    --surface-solid: oklch(0.22 0.013 55);
-    --surface-high: rgba(48, 40, 35, 0.72);
-    --border: oklch(0.32 0.01 60 / 0.45);
-    --border-strong: oklch(0.4 0.012 60 / 0.6);
-
-    --label: oklch(0.97 0.005 70);
-    --secondary: oklch(0.78 0.012 60);
-    --tertiary: oklch(0.71 0.012 60);
-    --quaternary: oklch(0.42 0.012 60);
-
-    --fill: oklch(0.3 0.014 60 / 0.5);
-    --fill-strong: oklch(0.38 0.016 60 / 0.7);
-    --separator: oklch(0.32 0.01 60 / 0.5);
-    --accent-tint: oklch(0.32 0.06 55);
-    --primary-deep: oklch(0.79 0.13 58);
-    --primary-soft: oklch(0.32 0.06 55);
-    --success: oklch(0.78 0.15 150);
-    --warning: oklch(0.8 0.14 75);
-    --danger: oklch(0.75 0.14 25);
-
-    color-scheme: dark;
-  }
-}
-
-/* ===========================================================
-   Akzent-Tokens (in Light + Dark identisch)
+   Maße des Rahmens. Unter 768 px Kopfzeile und Tab-Leiste, darüber die
+   Leiste links. Klebende und feste Elemente richten sich nach diesen Werten.
    =========================================================== */
 :root {
-  --primary: oklch(0.72 0.17 55);
-  /* Flächen unter weißer Schrift: mindestens 4,5:1 */
-  --primary-fill: oklch(0.57 0.155 48);
-  --primary-fill-end: oklch(0.51 0.145 46);
-  --success-fill: oklch(0.49 0.12 150);
-  --danger-fill: oklch(0.53 0.19 25);
-  --warning-fill: oklch(0.51 0.115 65);
-
-  --electricity: oklch(0.78 0.16 80);
-  --gas: oklch(0.72 0.14 35);
-  --water: oklch(0.7 0.13 220);
-  --oil: oklch(0.55 0.1 40);
-
-  --green: oklch(0.72 0.15 150);
-  --yellow: oklch(0.75 0.16 70);
-  --red: oklch(0.65 0.2 25);
+  /* Unter 16 px zoomt iOS beim Antippen eines Eingabefelds in die Seite. */
+  --fs-body: 1rem;
+  --app-header: calc(3.5rem + env(safe-area-inset-top));
+  --app-tabbar: calc(3.75rem + env(safe-area-inset-bottom));
+  --keyboard-inset: 0px;
+  /* Unterkante des nutzbaren Bereichs. */
+  --app-bottom: var(--app-tabbar);
+}
+@media (min-width: 768px) {
+  :root {
+    --fs-body: 0.9375rem;
+    --app-header: 0px;
+    --app-tabbar: 0px;
+  }
 }
 
 /* ===========================================================
@@ -285,13 +289,7 @@
   body {
     background-color: var(--bg);
     color: var(--label);
-    font-family:
-      'Inter Tight',
-      system-ui,
-      -apple-system,
-      BlinkMacSystemFont,
-      'Segoe UI',
-      sans-serif;
+    font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -312,16 +310,10 @@
 }
 
 /* ===========================================================
-   .num — alle Zahlen / OBIS-Codes / Timestamps / IPs
-   Mono-Schrift mit tabular-nums; verwendet Pflicht-Klasse
-   laut HANDOFF.md.
+   .num — Zahlen, OBIS-Codes, Zeitstempel: gleich breite Ziffern
    =========================================================== */
 .num {
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-variant-numeric: tabular-nums;
-  font-feature-settings:
-    'tnum' 1,
-    'lnum' 1;
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 /* ===========================================================
