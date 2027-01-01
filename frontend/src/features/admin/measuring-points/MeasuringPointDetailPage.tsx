@@ -328,6 +328,35 @@ function MeasuringPointTitle({
       <TypeBadge type={mp.type} size="lg" />
       <div className="min-w-0 flex-1">
         <div className="text-caption-bold text-tertiary">Messstelle</div>
+        <div className="flex items-center gap-2">
+          <LargeTitle
+            title={mp.name}
+            sticky={false}
+            headerAction={
+              isAdmin && !editing ? (
+                <button
+                  type="button"
+                  onClick={startEdit}
+                  aria-label="Namen bearbeiten"
+                  className="flex h-11 w-11 items-center justify-center rounded-full"
+                >
+                  <Pencil size={20} />
+                </button>
+              ) : undefined
+            }
+          />
+          {isAdmin && !editing ? (
+            <button
+              type="button"
+              onClick={startEdit}
+              className="hidden rounded-full bg-fill p-2 text-tertiary transition-colors hover:bg-fill-strong hover:text-label md:block"
+              aria-label="Namen bearbeiten"
+              title="Namen bearbeiten"
+            >
+              <Pencil size={14} />
+            </button>
+          ) : null}
+        </div>
         {editing ? (
           <form onSubmit={(e) => void save(e)} className="mt-1 space-y-2">
             <TextField
@@ -348,37 +377,7 @@ function MeasuringPointTitle({
               </Button>
             </div>
           </form>
-        ) : (
-          <div className="flex items-center gap-2">
-            <LargeTitle
-              title={mp.name}
-              sticky={false}
-              headerAction={
-                isAdmin ? (
-                  <button
-                    type="button"
-                    onClick={startEdit}
-                    aria-label="Namen bearbeiten"
-                    className="flex h-11 w-11 items-center justify-center rounded-full"
-                  >
-                    <Pencil size={20} />
-                  </button>
-                ) : undefined
-              }
-            />
-            {isAdmin ? (
-              <button
-                type="button"
-                onClick={startEdit}
-                className="hidden rounded-full bg-fill p-2 text-tertiary transition-colors hover:bg-fill-strong hover:text-label md:block"
-                aria-label="Namen bearbeiten"
-                title="Namen bearbeiten"
-              >
-                <Pencil size={14} />
-              </button>
-            ) : null}
-          </div>
-        )}
+        ) : null}
       </div>
     </div>
   );

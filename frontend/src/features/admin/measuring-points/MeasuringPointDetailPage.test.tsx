@@ -976,3 +976,12 @@ it('nennt die Seite schon, während die Messstelle lädt', () => {
   expect(screen.getByText('Lade…')).toBeInTheDocument();
   expect(screen.getByRole('heading', { level: 1, name: 'Messstelle' })).toBeInTheDocument();
 });
+
+it('behält den Seitentitel, während der Name bearbeitet wird', async () => {
+  _mockMp(_strom);
+  renderWithRouter(<MeasuringPointDetailPage />);
+  const { name } = _strom;
+  fireEvent.click((await screen.findAllByRole('button', { name: 'Namen bearbeiten' }))[0]!);
+  expect(screen.getByLabelText('Name')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 1, name })).toBeInTheDocument();
+});

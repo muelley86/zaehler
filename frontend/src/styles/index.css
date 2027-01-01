@@ -358,6 +358,15 @@
   border-radius: inherit;
 }
 
+/* Textfeld und Auswahl: der Rahmen liegt um die ganze Kapsel, nicht um das Feld darin. */
+.field-box:has(> :is(input, select):focus-visible) {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.field-box > :is(input, select):focus-visible {
+  outline: none;
+}
+
 /* Auf dem dunklen Rahmen wäre der grüne Fokusrahmen nicht zu sehen. */
 .on-brand *:focus-visible {
   outline-color: var(--action);
