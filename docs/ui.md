@@ -111,6 +111,11 @@
 - Dialoge (`components/ui/Sheet.tsx`): am Handy an der Kopfzeile nach unten wegziehbar.
   Der Hintergrund wird an `html` gesperrt (`useScrollLock`), nie an `body`: sonst springt die Seite
   auf Position 0.
+- `Sheet` mit `dismissible={false}` schließt nur per Knopf, nicht per Escape, Hintergrund oder
+  Wegziehen: während des Speicherns (sonst geht die Fehlermeldung verloren) und bei Backup-Codes.
+- `/erfassen` merkt sich die gewählte Messstelle im Verlaufseintrag (`location.state.mpId`). Nach einem
+  App-Update lädt der Service Worker die Seite neu; ohne das stünde still die erste Messstelle da.
+  Eingetippte Werte gehen dabei weiterhin verloren.
 - Seitenüberschrift (`components/ui/LargeTitle.tsx`): einzige Quelle der `h1`. Am Handy steht sie per
   Portal in der Kopfzeile, `headerAction` ergänzt dort einen Knopf; `trailing` und `subtitle` bleiben
   auf der Seite. Ab 768 px steht der Titel auf der Seite und bleibt beim Scrollen oben stehen.

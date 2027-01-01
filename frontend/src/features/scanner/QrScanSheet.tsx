@@ -339,7 +339,12 @@ export function QrScanSheet({ open, onClose }: QrScanSheetProps) {
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-black/95">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="QR-Code scannen"
+      className="fixed inset-0 z-50 flex flex-col bg-black/95"
+    >
       <div className="flex items-center justify-between px-4 py-3 text-white">
         <div className="flex items-center gap-2">
           <Camera size={18} />

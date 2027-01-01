@@ -103,6 +103,12 @@ describe('QrScanSheet', () => {
     expect(document.documentElement.style.overflow).toBe('');
   });
 
+  it('meldet sich als Dialog, damit ⌘K nicht die Suche darüber öffnet', async () => {
+    const QrScanSheet = await loadSheet();
+    renderWithRouter(<QrScanSheet open onClose={() => {}} />);
+    expect(screen.getByRole('dialog', { name: 'QR-Code scannen' })).toBeInTheDocument();
+  });
+
   it('rendert nichts, wenn open=false ist', async () => {
     const QrScanSheet = await loadSheet();
     const { container } = renderWithRouter(<QrScanSheet open={false} onClose={() => {}} />);

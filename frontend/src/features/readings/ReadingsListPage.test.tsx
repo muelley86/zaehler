@@ -418,6 +418,30 @@ describe('ReadingsListPage — Nachladen, Filter und Bearbeiten', () => {
     expect(body).toEqual({ note: 'x', acknowledge_warnings: false });
   });
 
+  it('bleibt beim Speichern offen, damit ein Fehler sichtbar wird', async () => {
+    _recordEntries([_reading(501, '120', '2025-05-31T12:00:00Z')]);
+    let answer: () => void = () => {};
+    const waiting = new Promise<void>((resolve) => (answer = resolve));
+    server.use(
+      http.patch('/api/v1/readings/501', async () => {
+        await waiting;
+        return HttpResponse.json({ title: 'Datenbank gesperrt', status: 503 }, { status: 503 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderWithRouter(<ReadingsListPage />);
+    await user.click(await screen.findByRole('button', { name: 'Bearbeiten' }));
+    await user.click(await screen.findByRole('button', { name: 'Speichern' }));
+
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Schließen' }));
+    answer();
+    expect(await screen.findByText('Datenbank gesperrt')).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('zweiter Speicherversuch lädt bereits übertragene Fotos nicht noch einmal hoch', async () => {
     _recordEntries([_reading(501, '120', '2025-05-31T12:00:00Z')]);
     let uploads = 0;

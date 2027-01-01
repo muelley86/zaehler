@@ -21,11 +21,14 @@ export function Sheet({
   open,
   onClose,
   title,
+  dismissible = true,
   children,
 }: {
   open: boolean;
   onClose: () => void;
   title?: ReactNode;
+  /** `false`: kein Schließen aus Versehen (Escape, Hintergrund, Wegziehen), nur per Knopf. */
+  dismissible?: boolean;
   children: ReactNode;
 }) {
   const titleId = useId();
@@ -34,7 +37,7 @@ export function Sheet({
   const dragHandlers = useSheetDrag(panelRef, onClose);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !dismissible) return;
     function onKey(e: KeyboardEvent) {
       // Ignoriert bereits konsumierte Escapes — z. B. ein offenes
       // Dropdown-Popover, das per capture-Listener zuerst dran ist und
@@ -43,7 +46,7 @@ export function Sheet({
     }
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  }, [open, onClose, dismissible]);
 
   // Fokus-Management: beim Öffnen den zuletzt fokussierten Opener merken
   // und den Fokus ins Panel holen (erstes fokussierbares Element, sonst der
@@ -104,12 +107,16 @@ export function Sheet({
   // graues Fenster" statt eines viewport-füllenden Modals.
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center">
-      <button
-        type="button"
-        aria-label="Sheet schließen"
-        onClick={onClose}
-        className="sheet-backdrop absolute inset-0 bg-black/40"
-      />
+      {dismissible ? (
+        <button
+          type="button"
+          aria-label="Sheet schließen"
+          onClick={onClose}
+          className="sheet-backdrop absolute inset-0 bg-black/40"
+        />
+      ) : (
+        <div className="sheet-backdrop absolute inset-0 bg-black/40" />
+      )}
       <div
         ref={panelRef}
         role="dialog"
@@ -128,7 +135,7 @@ export function Sheet({
         <div
           data-testid="sheet-handle"
           className="sticky top-0 z-10 touch-none bg-surface-high md:touch-auto"
-          {...dragHandlers}
+          {...(dismissible ? dragHandlers : {})}
         >
           <div className="flex justify-center pt-2 md:hidden">
             <div className="h-1 w-9 rounded-full bg-fill-strong" />

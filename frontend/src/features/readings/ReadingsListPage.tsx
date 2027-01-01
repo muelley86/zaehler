@@ -191,6 +191,7 @@ export function ReadingsListPage() {
   const genRef = useRef(0);
 
   const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
+  const [editBusy, setEditBusy] = useState(false);
   const [lightboxPhoto, setLightboxPhoto] = useState<{
     id: number;
     photos: ReadingPhotoRead[];
@@ -929,7 +930,10 @@ export function ReadingsListPage() {
 
       <Sheet
         open={editTarget !== null}
-        onClose={() => setEditTarget(null)}
+        onClose={() => {
+          if (!editBusy) setEditTarget(null);
+        }}
+        dismissible={!editBusy}
         title={editTarget?.kind === 'delivery' ? 'Lieferung bearbeiten' : 'Erfassung bearbeiten'}
       >
         {editTarget?.kind === 'reading' ? (
@@ -941,6 +945,8 @@ export function ReadingsListPage() {
               refresh();
             }}
             onCancel={() => setEditTarget(null)}
+            busy={editBusy}
+            setBusy={setEditBusy}
           />
         ) : editTarget?.kind === 'delivery' ? (
           <DeliveryEditForm
@@ -951,6 +957,8 @@ export function ReadingsListPage() {
               refresh();
             }}
             onCancel={() => setEditTarget(null)}
+            busy={editBusy}
+            setBusy={setEditBusy}
           />
         ) : null}
       </Sheet>
@@ -1262,18 +1270,22 @@ function EditForm({
   info,
   onSaved,
   onCancel,
+  busy,
+  setBusy,
 }: {
   reading: ReadingRead;
   info: RegisterIndex;
   onSaved: () => void;
   onCancel: () => void;
+  /** Liegt außen: während des Speicherns bleibt der Dialog offen, damit ein Fehler sichtbar wird. */
+  busy: boolean;
+  setBusy: (busy: boolean) => void;
 }) {
   const [value, setValue] = useState(reading.value.replace('.', ','));
   const [readingAt, setReadingAt] = useState(toInputDateTime(reading.reading_at));
   const [note, setNote] = useState(reading.note ?? '');
   const [pendingPhotos, setPendingPhotos] = useState<File[]>([]);
   const [removeIds, setRemoveIds] = useState<number[]>([]);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function patchOnce(acknowledge: boolean) {
@@ -1400,7 +1412,7 @@ function EditForm({
         <Button type="submit" variant="filled" disabled={busy} fullWidth>
           {busy ? 'Speichere…' : 'Speichern'}
         </Button>
-        <Button type="button" variant="bordered" onClick={onCancel}>
+        <Button type="button" variant="bordered" onClick={onCancel} disabled={busy}>
           Abbrechen
         </Button>
       </div>
@@ -1569,18 +1581,22 @@ function DeliveryEditForm({
   info,
   onSaved,
   onCancel,
+  busy,
+  setBusy,
 }: {
   delivery: DeliveryRead;
   info: RegisterIndex;
   onSaved: () => void;
   onCancel: () => void;
+  /** Liegt außen: während des Speicherns bleibt der Dialog offen, damit ein Fehler sichtbar wird. */
+  busy: boolean;
+  setBusy: (busy: boolean) => void;
 }) {
   const [amount, setAmount] = useState(delivery.amount.replace('.', ','));
   // ISO-Z muss in lokale datetime-local-Form konvertiert werden — sonst
   // zeigt das Input-Feld UTC (= 2h Versatz in MESZ).
   const [deliveryAt, setDeliveryAt] = useState(toInputDateTime(delivery.delivery_at));
   const [note, setNote] = useState(delivery.note ?? '');
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function doSave(): Promise<void> {
@@ -1640,7 +1656,7 @@ function DeliveryEditForm({
         <Button type="submit" variant="filled" disabled={busy} fullWidth>
           {busy ? 'Speichere…' : 'Speichern'}
         </Button>
-        <Button type="button" variant="bordered" onClick={onCancel}>
+        <Button type="button" variant="bordered" onClick={onCancel} disabled={busy}>
           Abbrechen
         </Button>
       </div>

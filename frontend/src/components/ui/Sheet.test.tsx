@@ -96,6 +96,21 @@ describe('Sheet', () => {
     await waitFor(() => expect(openerBtn).toHaveFocus());
   });
 
+  it('schließt mit dismissible={false} nur über den Schließen-Knopf', () => {
+    const onClose = vi.fn();
+    render(
+      <Sheet open onClose={onClose} title="T" dismissible={false}>
+        <div>Inhalt</div>
+      </Sheet>,
+    );
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('button', { name: 'Sheet schließen' })).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Schließen' }));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it('schließt bei Escape', () => {
     const onClose = vi.fn();
     render(

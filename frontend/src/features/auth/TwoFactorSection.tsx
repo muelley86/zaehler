@@ -248,7 +248,7 @@ function BackupCodesSheet({ codes, onClose }: { codes: string[]; onClose: () => 
     w.print();
   }
   return (
-    <Sheet open onClose={onClose} title="Backup-Codes">
+    <Sheet open onClose={onClose} title="Backup-Codes" dismissible={false}>
       <div className="space-y-4">
         <div className="rounded-card border-hairline border-warning bg-fill p-3 text-caption text-secondary">
           <strong className="text-label">Diese Codes werden nur jetzt angezeigt.</strong> Drucke sie
