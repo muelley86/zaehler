@@ -16,6 +16,7 @@ import { MobileHeader } from './shell/MobileHeader';
 import { NavRail } from './shell/NavRail';
 import { PageHeaderContext } from './shell/page-header-context';
 import { TabBar } from './shell/TabBar';
+import { useKeyboardInset } from './shell/useKeyboardInset';
 import { usePageTransition } from './shell/usePageTransition';
 import { useScrollRestoration } from './shell/useScrollRestoration';
 
@@ -44,6 +45,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   useSearchShortcut(openSearch);
 
   const mainRef = useRef<HTMLElement>(null);
+  useKeyboardInset();
   usePageTransition(mainRef);
   useScrollRestoration(mainRef);
 

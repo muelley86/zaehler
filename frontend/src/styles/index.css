@@ -257,6 +257,15 @@
     --app-tabbar: 0px;
   }
 }
+/* Offene Bildschirmtastatur: Tab-Leiste weg, „Speichern“ sitzt direkt darüber. */
+@media (max-width: 767.98px) {
+  :root[data-keyboard='open'] {
+    --app-bottom: var(--keyboard-inset);
+  }
+  :root[data-keyboard='open'] .app-tabbar {
+    display: none;
+  }
+}
 
 /* ===========================================================
    Body-Defaults — in @layer base: CSS ohne Layer schlägt in Tailwind 4
