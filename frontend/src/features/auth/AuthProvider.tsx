@@ -16,7 +16,7 @@ import { subscribeUnauthorized } from '@/lib/authEvents';
 import { clearDashboardCache } from '@/features/dashboard/useDashboardData';
 import { clearOverview } from '@/features/overview/overviewStore';
 import { clearReadingsListCache } from '@/features/readings/readingsListCache';
-import { clearRecordForms } from '@/features/recording/formStore';
+import { clearRecordForms, endSavesOfOthers } from '@/features/recording/formStore';
 import { purgeApiCaches } from '@/lib/offline/apiCache';
 import { clearUserData } from '@/lib/offline/outbox';
 import type { LoginResponse, Me } from '@/lib/types';
@@ -124,6 +124,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const userId = me?.id ?? null;
+  useEffect(() => endSavesOfOthers(userId), [userId]);
+
   const logout = useCallback(async () => {
     try {
       await api.post('/auth/logout');

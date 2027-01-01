@@ -1139,6 +1139,76 @@ describe('RecordPage — gemerkte Eingaben', () => {
     expect(fields()[0]).toHaveValue('7');
   });
 
+  it('unbeobachtet beendetes Speichern: ein Wert um 18 Uhr geht mit 18 Uhr hinaus', async () => {
+    _mockListEndpoints([TWO_REGISTERS]);
+    const { bodies, answer } = holdPosts();
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-07-10T08:00:00') });
+    try {
+      const user = userEvent.setup();
+      const first = await open();
+      await user.type(fields()[0]!, '10');
+      await user.click(saveButton());
+      await waitFor(() => expect(bodies).toHaveLength(1));
+      first.unmount();
+      answer(created());
+      await waitFor(() => expect(sessionStorage.getItem('app.record.1')).toBeNull());
+
+      vi.setSystemTime(new Date('2026-07-10T18:00:00'));
+      await open();
+      expect(await screen.findByTestId('record-success')).toHaveTextContent('1 Stand gespeichert.');
+      await user.type(fields()[1]!, '20');
+      await user.click(saveButton());
+      await waitFor(() => expect(bodies).toHaveLength(2));
+      expect(bodies[1]?.reading_at).toBe(new Date('2026-07-10T18:00:00').toISOString());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('unbeobachtet beendetes Speichern: „Historischer Monatswert" gilt danach nicht weiter', async () => {
+    _mockListEndpoints([TWO_REGISTERS]);
+    const { bodies, answer } = holdPosts();
+    const user = userEvent.setup();
+    const first = await open();
+    await user.click(screen.getByRole('button', { name: 'Historischer Monatswert' }));
+    await user.type(fields()[0]!, '10');
+    await user.click(saveButton());
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    first.unmount();
+    answer(created());
+    await waitFor(() => expect(sessionStorage.getItem('app.record.1')).toBeNull());
+
+    await open();
+    expect(await screen.findByTestId('record-success')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Ablesedatum/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Abrechnungsmonat/)).not.toBeInTheDocument();
+  });
+
+  it('unbeobachtet gescheitert: Meldung, Foto und selbst gewählter Zeitpunkt bleiben', async () => {
+    _mockListEndpoints([TWO_REGISTERS]);
+    const { bodies, answer } = holdPosts();
+    const user = userEvent.setup();
+    const first = await open();
+    fireEvent.change(screen.getByLabelText(/Ablesedatum/), {
+      target: { value: '2026-07-01T09:30' },
+    });
+    await user.type(fields()[0]!, '10');
+    await user.upload(
+      screen.getByTestId('record-photo-gallery-input'),
+      new File(['x'], 'z.jpg', { type: 'image/jpeg' }),
+    );
+    await user.click(saveButton());
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    first.unmount();
+    answer(HttpResponse.json({ title: 'Abgelehnt', status: 409 }, { status: 409 }));
+    await open();
+
+    expect(await screen.findByTestId('record-error')).toHaveTextContent('Abgelehnt');
+    expect(fields()[0]).toHaveValue('10');
+    expect(screen.getByAltText('Vorschau')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Ablesedatum/)).toHaveValue('2026-07-01T09:30');
+  });
+
   it('offline bestätigt, Server wieder da: dessen eigene Warnung wird noch einmal gefragt', async () => {
     globalThis.indexedDB = new IDBFactory();
     resetOfflineDbForTests();

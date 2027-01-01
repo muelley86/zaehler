@@ -4,8 +4,8 @@ import { refreshOverview } from '@/features/overview/overviewStore';
 import { localInputToIso, parseDe } from '@/lib/format';
 import type { MeasuringPointRead, RegisterRead, RegisterStateRead } from '@/lib/types';
 
-import { readForm, timeOf, updateForm } from './formStore';
-import type { FormKey, FormState } from './formStore';
+import { beginSave, readForm, showMessages, timeOf } from './formStore';
+import type { FormState, SaveRun } from './formStore';
 import { withoutStored } from './recordDraft';
 import { readingInput, readingTimeError } from './readingTime';
 import { NO_MESSAGES, messagesOf } from './saveMessages';
@@ -56,6 +56,7 @@ async function saveWithConfirm(input: SaveInput): Promise<SaveOutcome[]> {
   while (next.entries.length > 0) {
     const outcome = await saveReadings(next);
     outcomes.push(outcome);
+    if (input.isCurrent?.() === false) break; // überholt: nicht mehr nachfragen
     const acknowledged = new Map<number, SaveWarning['source']>();
     for (const warning of outcome.warnings) {
       const entry = next.entries.find((e) => e.registerId === warning.registerId);
@@ -68,12 +69,12 @@ async function saveWithConfirm(input: SaveInput): Promise<SaveOutcome[]> {
 }
 
 async function save(
-  key: FormKey,
+  form: FormState,
   submit: FormSubmit,
   entries: ReadingEntry[],
+  run: SaveRun,
 ): Promise<Partial<FormState>> {
   const { registers, states } = submit;
-  const form = readForm(key);
   const { values, note, photos } = form;
   const input: SaveInput = {
     userId: submit.userId,
@@ -85,7 +86,8 @@ async function save(
     acknowledged: new Map(),
     lastKnown: new Map(registers.map((r) => [r.id, states.get(r.id)?.current_value ?? null])),
     onStored: (registerId) =>
-      updateForm(key, withoutStored({ registerId, raw: values[registerId] ?? '' }, note)),
+      run.update(withoutStored({ registerId, raw: values[registerId] ?? '' }, note)),
+    isCurrent: run.isCurrent,
   };
   const outcomes = await saveWithConfirm(input);
   const messages = messagesOf(outcomes, input);
@@ -97,22 +99,19 @@ async function save(
 const errorOnly = (error: string): Messages => ({ ...NO_MESSAGES, error });
 
 export async function submitForm(submit: FormSubmit): Promise<void> {
-  const key: FormKey = { userId: submit.userId, mpId: submit.mp.id };
+  const key = { userId: submit.userId, mpId: submit.mp.id };
   const form = readForm(key);
   if (form.saving) return;
   const entries = entriesOf(submit.registers, form);
   if (typeof entries === 'string') {
-    updateForm(key, () => ({ messages: errorOnly(entries) }));
+    showMessages(key, errorOnly(entries));
     return;
   }
-  // Schreibt zugleich den festen Zeitpunkt in den Entwurf, noch vor dem ersten POST.
-  updateForm(key, () => ({ saving: true, messages: NO_MESSAGES }));
-  let result: Partial<FormState>;
+  const run = beginSave(key);
   try {
-    result = await save(key, submit, entries);
+    run.finish(await save(form, submit, entries, run));
   } catch (err) {
     console.error('Speichern abgebrochen', err);
-    result = { messages: errorOnly('Konnte Eintrag nicht speichern.') };
+    run.finish({ messages: errorOnly('Konnte Eintrag nicht speichern.') });
   }
-  updateForm(key, () => ({ ...result, saving: false }));
 }

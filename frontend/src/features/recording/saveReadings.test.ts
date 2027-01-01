@@ -160,6 +160,18 @@ describe('saveReadings — online', () => {
     expect(await listItems(1)).toHaveLength(0);
   });
 
+  it('überholt während der Fotos: kein weiteres Foto', async () => {
+    const { photoTargets } = mockServer();
+    const outcome = await saveReadings(
+      input({
+        photos: [photo('a.jpg'), photo('b.jpg')],
+        isCurrent: () => photoTargets.length === 0,
+      }),
+    );
+    expect(photoTargets).toEqual([1001]);
+    expect(outcome).toMatchObject({ photoCount: 1, photoWarning: null, failure: null });
+  });
+
   it('gescheitertes Foto: Stand bleibt gespeichert, der Grund steht im Hinweis', async () => {
     mockServer();
     server.use(http.post('/api/v1/readings/:id/photos', problem('Zu groß', 413)));

@@ -3,15 +3,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { todayIso } from '@/lib/format';
 
 import {
+  beginSave,
   clearRecordForms,
   editForm,
+  endSavesOfOthers,
   readForm,
-  releaseForm,
   renewForm,
   resetRecordFormsForTests,
-  updateForm,
+  watchForm,
 } from './formStore';
 import { readDraft } from './recordDraft';
+import { NO_MESSAGES } from './saveMessages';
 
 const KEY = { userId: 1, mpId: 10 };
 const type = (raw: string) => editForm(KEY, () => ({ values: { 100: raw } }));
@@ -24,28 +26,55 @@ afterEach(() => vi.useRealTimers());
 
 describe('formStore', () => {
   it('verlassen: ein laufendes Speichern bleibt, sonst kommt das Formular aus dem Entwurf', () => {
+    const release = watchForm(KEY);
     type('5');
-    updateForm(KEY, () => ({ saving: true }));
-    releaseForm(KEY);
+    const run = beginSave(KEY);
+    release();
     expect(readForm(KEY).saving).toBe(true);
 
-    updateForm(KEY, () => ({ saving: false, messages: { ...readForm(KEY).messages, error: 'x' } }));
-    releaseForm(KEY);
+    const releaseAgain = watchForm(KEY);
+    run.finish({ messages: { ...NO_MESSAGES, error: 'x' } });
+    expect(readForm(KEY).messages.error).toBe('x');
+    releaseAgain();
     expect(readForm(KEY)).toMatchObject({ values: { 100: '5' }, messages: { error: null } });
+  });
+
+  it('ein nicht gesehenes Ergebnis erscheint genau einmal und nur am selben Tag', () => {
+    type('5');
+    beginSave(KEY).finish({ messages: { ...NO_MESSAGES, error: 'x' } });
+    const release = watchForm(KEY);
+    expect(readForm(KEY)).toMatchObject({ values: { 100: '5' }, messages: { error: 'x' } });
+    release();
+    expect(readForm(KEY).messages.error).toBeNull();
+
+    beginSave(KEY).finish({ messages: { ...NO_MESSAGES, error: 'x' } });
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 24 * 60 * 60 * 1000 });
+    expect(readForm(KEY)).toMatchObject({ values: {}, messages: { error: null } });
   });
 
   it('Abmelden während des Speicherns: das Ende schreibt keinen Entwurf mehr', () => {
     type('5');
-    updateForm(KEY, () => ({ saving: true }));
+    const run = beginSave(KEY);
     clearRecordForms(1);
-    updateForm(KEY, () => ({ saving: false }));
+    run.finish({});
+    expect(run.isCurrent()).toBe(false);
     expect(readDraft(1, 10, todayIso())).toBeNull();
     expect(readForm(KEY).values).toEqual({});
   });
 
+  it('Benutzerwechsel beendet nur fremdes Speichern, der Entwurf bleibt entsperrt stehen', () => {
+    type('5');
+    const run = beginSave(KEY);
+    endSavesOfOthers(1);
+    expect(run.isCurrent()).toBe(true);
+    endSavesOfOthers(null);
+    expect(run.isCurrent()).toBe(false);
+    expect(readForm(KEY)).toMatchObject({ values: { 100: '5' }, saving: false });
+  });
+
   it('Tageswechsel während des Speicherns leert das Formular nicht', () => {
     type('5');
-    updateForm(KEY, () => ({ saving: true }));
+    beginSave(KEY);
     vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 24 * 60 * 60 * 1000 });
     renewForm(KEY);
     expect(readForm(KEY)).toMatchObject({ values: { 100: '5' }, saving: true });

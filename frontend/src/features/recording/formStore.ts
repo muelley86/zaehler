@@ -37,7 +37,23 @@ export interface FormState {
 
 type Change = (form: FormState) => Partial<FormState>;
 
+/** Ein Speichervorgang; nach Abmelden oder Benutzerwechsel ist er überholt. */
+export interface SaveRun {
+  isCurrent: () => boolean;
+  /** Wirkungslos, sobald der Vorgang überholt ist. */
+  update: (change: Change) => void;
+  finish: (result: Partial<FormState>) => void;
+}
+
+type SaveResult = Pick<FormState, 'day' | 'messages' | 'photos'>;
+
 const forms = new Map<string, FormState>();
+/** Anzahl der Ansichten je Formular. */
+const watchers = new Map<string, number>();
+/** Laufende Speichervorgänge. */
+const runs = new Map<string, SaveRun & { userId: number }>();
+/** Ergebnisse, die noch niemand gesehen hat. */
+const results = new Map<string, SaveResult>();
 const listeners = new Set<() => void>();
 
 const idOf = ({ userId, mpId }: FormKey): string => `${userId}:${mpId}`;
@@ -97,13 +113,20 @@ function write(key: FormKey, form: FormState): void {
   emit();
 }
 
-/** Öffnet das Formular beim ersten Lesen; danach immer dasselbe Objekt. */
+/**
+ * Öffnet das Formular beim ersten Lesen; danach immer dasselbe Objekt. Ein noch
+ * nicht gesehenes Ergebnis kommt dazu, der Zeitpunkt ist frisch.
+ */
 export function readForm(key: FormKey): FormState {
-  const known = forms.get(idOf(key));
+  const id = idOf(key);
+  const known = forms.get(id);
   if (known) return known;
   const opened = openForm(key);
-  forms.set(idOf(key), opened);
-  return opened;
+  const result = results.get(id);
+  results.delete(id);
+  const form = result?.day === opened.day ? { ...opened, ...result } : opened;
+  forms.set(id, form);
+  return form;
 }
 
 const isOutdated = (form: FormState): boolean => !form.saving && form.day !== todayIso();
@@ -115,10 +138,46 @@ export function editForm(key: FormKey, change: Change): void {
   write(key, { ...form, ...change(form) });
 }
 
-/** Änderung durch das Speichern; nach dem Abmelden gibt es nichts mehr zu ändern. */
-export function updateForm(key: FormKey, change: Change): void {
-  const form = forms.get(idOf(key));
-  if (form) write(key, { ...form, ...change(form) });
+/** Meldung ohne Speichern; lässt auch gestrige Eingaben stehen. */
+export function showMessages(key: FormKey, messages: Messages): void {
+  write(key, { ...readForm(key), messages });
+}
+
+/** Sperrt das Formular; der feste Zeitpunkt steht danach im Entwurf. */
+export function beginSave(key: FormKey & { userId: number }): SaveRun {
+  const id = idOf(key);
+  const isCurrent = () => runs.get(id) === run;
+  const update = (change: Change) => {
+    if (!isCurrent()) return;
+    const form = readForm(key);
+    write(key, { ...form, ...change(form) });
+  };
+  const finish = (result: Partial<FormState>) => {
+    if (!isCurrent()) return;
+    update(() => ({ ...result, saving: false }));
+    runs.delete(id);
+    if (watchers.has(id)) return;
+    // Niemand sieht zu: Beim Wiederöffnen gilt der Entwurf mit frischem „jetzt“.
+    const { day, messages, photos } = readForm(key);
+    results.set(id, { day, messages, photos });
+    forms.delete(id);
+  };
+  const run = { userId: key.userId, isCurrent, update, finish };
+  runs.set(id, run);
+  update(() => ({ saving: true, messages: NO_MESSAGES }));
+  return run;
+}
+
+/**
+ * Nach einem Benutzerwechsel gälte für den Rest ein fremdes Cookie. Was noch
+ * nicht bestätigt ist, steht weiter im Entwurf des bisherigen Benutzers.
+ */
+export function endSavesOfOthers(userId: number | null): void {
+  for (const [id, run] of runs) {
+    if (run.userId === userId) continue;
+    runs.delete(id);
+    forms.delete(id);
+  }
 }
 
 /** Tab über Nacht offen: Die Eingabe von gestern gilt nicht mehr. */
@@ -126,19 +185,31 @@ export function renewForm(key: FormKey): void {
   if (isOutdated(readForm(key))) write(key, openForm(key));
 }
 
-/** Formular verlassen: Der Entwurf bleibt, ein laufendes Speichern auch. */
-export function releaseForm(key: FormKey): void {
-  if (!forms.get(idOf(key))?.saving) forms.delete(idOf(key));
+/** Meldet eine Ansicht an. Mit der letzten geht das Formular, außer es speichert noch. */
+export function watchForm(key: FormKey): () => void {
+  const id = idOf(key);
+  watchers.set(id, (watchers.get(id) ?? 0) + 1);
+  return () => {
+    const left = (watchers.get(id) ?? 1) - 1;
+    if (left > 0) {
+      watchers.set(id, left);
+      return;
+    }
+    watchers.delete(id);
+    if (!runs.has(id)) forms.delete(id);
+  };
 }
 
-/** Bewusstes Abmelden: offene Formulare und alles Gemerkte löschen. */
+/** Bewusstes Abmelden: offene Formulare, laufendes Speichern und alles Gemerkte löschen. */
 export function clearRecordForms(userId: number): void {
-  for (const id of forms.keys()) {
-    if (id.startsWith(`${userId}:`)) forms.delete(id);
+  for (const entries of [forms, runs, results]) {
+    for (const id of entries.keys()) {
+      if (id.startsWith(`${userId}:`)) entries.delete(id);
+    }
   }
   clearRecordSession(userId);
 }
 
 export function resetRecordFormsForTests(): void {
-  forms.clear();
+  for (const entries of [forms, watchers, runs, results]) entries.clear();
 }

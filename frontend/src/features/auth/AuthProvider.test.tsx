@@ -25,6 +25,7 @@ import {
   readReadingsListSnapshot,
   saveReadingsListSnapshot,
 } from '@/features/readings/readingsListCache';
+import { beginSave, resetRecordFormsForTests } from '@/features/recording/formStore';
 import { readDraft, writeDraft } from '@/features/recording/recordDraft';
 import { AuthProvider } from './AuthProvider';
 import { useAuth } from './auth-context';
@@ -265,7 +266,10 @@ describe('AuthProvider — gemerkte Eingaben', () => {
     HttpResponse.json({ title: 'Unauthorized', status: 401 }, { status: 401 });
 
   beforeEach(() => writeDraft(testMe.id, 1, draft, TODAY));
-  afterEach(() => sessionStorage.clear());
+  afterEach(() => {
+    sessionStorage.clear();
+    resetRecordFormsForTests();
+  });
 
   it('Abmelden löscht Entwürfe', async () => {
     server.use(
@@ -283,6 +287,27 @@ describe('AuthProvider — gemerkte Eingaben', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Abmelden' }));
 
     await waitFor(() => expect(readDraft(testMe.id, 1, TODAY)).toBeNull());
+  });
+
+  it.each([
+    ['Abmelden', <LogoutProbe key="a" />],
+    ['Anmelden', <LoginProbe key="b" username="jonas" />],
+  ])('%s bricht ein laufendes Speichern des bisherigen Benutzers ab', async (button, probe) => {
+    server.use(
+      http.get('/api/v1/auth/me', () => HttpResponse.json(testMe)),
+      http.post('/api/v1/auth/logout', () => new HttpResponse(null, { status: 204 })),
+      http.post('/api/v1/auth/login', () =>
+        HttpResponse.json({ requires_2fa: false, me: { ...testMe, id: 8, username: 'jonas' } }),
+      ),
+    );
+    render(<AuthProvider>{probe}</AuthProvider>);
+    expect(await screen.findByText('user:katrin')).toBeInTheDocument();
+    const run = beginSave({ userId: testMe.id, mpId: 1 });
+    expect(run.isCurrent()).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: button }));
+
+    await waitFor(() => expect(run.isCurrent()).toBe(false));
   });
 
   it('abgelaufene Sitzung lässt Entwürfe stehen', async () => {

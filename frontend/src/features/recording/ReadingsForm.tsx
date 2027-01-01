@@ -6,7 +6,7 @@ import { cx } from '@/components/ui/cx';
 import { useAuth } from '@/features/auth/auth-context';
 import type { MeasuringPointRead, RegisterRead, RegisterStateRead } from '@/lib/types';
 
-import { editForm, readForm, releaseForm, renewForm, subscribeForms } from './formStore';
+import { editForm, readForm, renewForm, subscribeForms, watchForm } from './formStore';
 import type { FormKey, FormState } from './formStore';
 import { PhotoPicker } from './PhotoPicker';
 import { lastCompletedMonth } from './readingTime';
@@ -19,6 +19,7 @@ import { NO_MESSAGES } from './saveMessages';
 function useForm(key: FormKey): FormState {
   const form = useSyncExternalStore(subscribeForms, () => readForm(key));
   useEffect(() => {
+    const release = watchForm(key);
     const renew = () => {
       if (document.visibilityState === 'visible') renewForm(key);
     };
@@ -26,7 +27,7 @@ function useForm(key: FormKey): FormState {
     document.addEventListener('visibilitychange', renew);
     return () => {
       document.removeEventListener('visibilitychange', renew);
-      releaseForm(key);
+      release();
     };
   }, [key]);
   return form;

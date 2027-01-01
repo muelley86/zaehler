@@ -41,6 +41,11 @@ export interface SaveInput {
    * Stand nicht mehr enthalten, sonst entsteht er doppelt.
    */
   onStored?: (registerId: number) => void;
+  /**
+   * `false`, sobald der Benutzer abgemeldet oder gewechselt ist: Dann geht
+   * nichts mehr hinaus und nichts in die Warteschlange.
+   */
+  isCurrent?: () => boolean;
 }
 
 export type WarningSource = 'server' | 'offline';
@@ -73,6 +78,10 @@ type SendResult =
 
 type PhotoResult = Pick<SaveOutcome, 'photoCount' | 'photoWarning'>;
 
+const NO_PHOTOS: PhotoResult = { photoCount: 0, photoWarning: null };
+
+const isOutdated = (input: SaveInput): boolean => input.isCurrent?.() === false;
+
 async function sendReading(input: SaveInput, entry: ReadingEntry): Promise<SendResult> {
   const acknowledged = input.acknowledged.get(entry.registerId) === 'server';
   try {
@@ -100,14 +109,16 @@ function compressPhotos(photos: File[]): Promise<File[]> {
 }
 
 /** Läuft NACH den Ständen: Scheitert ein Foto, bleibt der Stand erhalten. */
-async function uploadPhotos(photos: File[], saved: SaveOutcome['saved']): Promise<PhotoResult> {
-  if (photos.length === 0 || saved.length === 0) return { photoCount: 0, photoWarning: null };
+async function uploadPhotos(input: SaveInput, saved: SaveOutcome['saved']): Promise<PhotoResult> {
+  const { photos } = input;
+  if (photos.length === 0 || saved.length === 0 || isOutdated(input)) return NO_PHOTOS;
   // Nur Rückfall: Das Backend bevorzugt die Position aus dem Foto (EXIF).
   const gps = await tryGetDeviceLocation();
   const files = await compressPhotos(photos);
   let photoCount = 0;
   for (const { readingId } of saved) {
     for (const file of files) {
+      if (isOutdated(input)) return { photoCount, photoWarning: null };
       const form = new FormData();
       form.append('photo', file);
       if (gps) {
@@ -144,9 +155,11 @@ function belowLastKnown(input: SaveInput, entry: ReadingEntry): SaveWarning | nu
   };
 }
 
-async function enqueue(input: SaveInput, entries: ReadingEntry[]): Promise<EnqueueResult> {
+/** `null`: Der Vorgang ist überholt, nichts eingereiht. */
+async function enqueue(input: SaveInput, entries: ReadingEntry[]): Promise<EnqueueResult | null> {
   const files = await compressPhotos(input.photos);
   const gps = files.length > 0 ? await tryGetDeviceLocation() : null;
+  if (isOutdated(input)) return null;
   return enqueueGroup({
     userId: input.userId,
     readings: entries.map((entry) => ({
@@ -189,9 +202,9 @@ async function queueRest(
 
   const [firstToQueue] = toQueue;
   if (firstToQueue === undefined) {
-    return { ...base, failure: null, ...(await uploadPhotos(input.photos, sent.saved)) };
+    return { ...base, failure: null, ...(await uploadPhotos(input, sent.saved)) };
   }
-  let result: EnqueueResult;
+  let result: EnqueueResult | null;
   try {
     result = await enqueue(input, toQueue);
   } catch (err) {
@@ -200,18 +213,20 @@ async function queueRest(
       registerId: firstToQueue.registerId,
       text: 'Server nicht erreichbar, und der Stand konnte nicht offline gesichert werden.',
     };
-    return { ...base, failure, ...(await uploadPhotos(input.photos, sent.saved)) };
+    return { ...base, failure, ...(await uploadPhotos(input, sent.saved)) };
   }
+  if (result === null) return { ...base, failure: null, ...NO_PHOTOS };
+  const { itemIds, photosDropped } = result;
   for (const { registerId } of toQueue) input.onStored?.(registerId);
   return {
     ...base,
     queued: toQueue.flatMap(({ registerId }, index) => {
-      const itemId = result.itemIds[index];
+      const itemId = itemIds[index];
       return itemId === undefined ? [] : [{ registerId, itemId }];
     }),
     failure: null,
     photoCount: 0,
-    photoWarning: offlinePhotoWarning(input, sent.saved, result.photosDropped),
+    photoWarning: offlinePhotoWarning(input, sent.saved, photosDropped),
   };
 }
 
@@ -220,6 +235,7 @@ export async function saveReadings(input: SaveInput): Promise<SaveOutcome> {
   const warnings: SaveWarning[] = [];
   let failure: RegisterNotice | null = null;
   for (const [index, entry] of input.entries.entries()) {
+    if (isOutdated(input)) break;
     const { registerId } = entry;
     const result = await sendReading(input, entry);
     if (result.kind === 'offline') {
@@ -236,6 +252,6 @@ export async function saveReadings(input: SaveInput): Promise<SaveOutcome> {
       input.onStored?.(registerId);
     }
   }
-  const photos = await uploadPhotos(input.photos, saved);
+  const photos = await uploadPhotos(input, saved);
   return { saved, queued: [], warnings, failure, ...photos };
 }
