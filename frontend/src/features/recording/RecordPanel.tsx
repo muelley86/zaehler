@@ -37,12 +37,17 @@ interface RecordPanelProps {
 }
 
 /**
- * Erfassen einer Messstelle, für die Seite und die Spalte. Ein `key` von außen
- * ist unnötig: Die Messstellen bleiben beim Wechsel geladen, das Formular
- * beginnt mit jeder Messstelle neu.
+ * Erfassen einer Messstelle, lädt ihre Daten selbst. Ein `key` von außen ist
+ * unnötig: Die Messstellen bleiben beim Wechsel geladen, das Formular beginnt
+ * mit jeder Messstelle neu.
  */
-export function RecordPanel({ mpId, saveLabel = 'Speichern', ...rest }: RecordPanelProps) {
-  const data = useRecordData(mpId);
+export function RecordPanel(props: RecordPanelProps) {
+  return <RecordPanelView {...props} data={useRecordData(props.mpId)} />;
+}
+
+/** Wie `RecordPanel`, mit den Daten der Seite: Sonst lüden beide die Messstellen. */
+export function RecordPanelView(props: RecordPanelProps & { data: RecordData }) {
+  const { mpId, data, saveLabel = 'Speichern', ...rest } = props;
   if (!data.points) return <PanelPlaceholder error={data.error} />;
   const mp = data.points.find(({ id }) => id === mpId);
   if (!mp) return <PanelError text="Diese Messstelle ist nicht verfügbar." />;

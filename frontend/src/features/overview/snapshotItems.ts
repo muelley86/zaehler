@@ -50,6 +50,10 @@ export function itemsFromSnapshot(snapshot: MasterDataSnapshot): OverviewItem[] 
   return snapshot.points.map((mp) => toItem(mp, snapshot.statesByMpId[mp.id] ?? []));
 }
 
+/** Ohne Übersicht und Abbild: Fälligkeit aus der Liste der Messstellen. */
+export const pointsAsItems = (points: MeasuringPointRead[]): OverviewItem[] =>
+  points.map((mp) => toItem(mp, []));
+
 export function mpIdByRegister(snapshot: MasterDataSnapshot): Map<number, number> {
   return new Map(
     snapshot.points.flatMap((mp) =>

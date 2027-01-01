@@ -48,7 +48,7 @@ export function DeliveryForm({
         note: note || null,
       });
       setSuccess(
-        `Lieferung erfasst: ${formatDe(created.amount)} (${formatDateTimeDe(created.delivery_at)}).`,
+        `Lieferung gespeichert: ${formatDe(created.amount)} (${formatDateTimeDe(created.delivery_at)}).`,
       );
       setAmount('');
       setNote('');

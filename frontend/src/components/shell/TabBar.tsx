@@ -4,7 +4,7 @@ import { cx } from '@/components/ui/cx';
 import { useAuth } from '@/features/auth/auth-context';
 
 import { useTabTap } from './useScrollRestoration';
-import { activeTab, MORE_PATH, RECORD_PATH, tabItems } from './navItems';
+import { activeTab, MORE_PATH, RECORD_PATH, replaceForm, tabItems } from './navItems';
 
 /** Reiter am unteren Rand (Handy). „Erfassen“ trägt als einziger die gelbe Fläche. */
 export function TabBar({
@@ -33,6 +33,7 @@ export function TabBar({
             key={to}
             to={to}
             onClick={(e) => tapTab(to, e)}
+            {...replaceForm(to, pathname)}
             aria-current={active === to ? 'page' : undefined}
             className={cx(
               'flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] leading-4 font-semibold tracking-[-0.02em] transition-colors',

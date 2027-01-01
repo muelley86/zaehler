@@ -1,293 +1,251 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import type { ReactNode } from 'react';
-import { useLocation, useNavigate, useSearchParams } from 'react-router';
-import { Gauge, QrCode } from 'lucide-react';
+/** Seite „Erfassen“: Auswahl, Formular einer Messstelle und Rundgang. */
 
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { RefObject } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
+
+import { RECORD_PATH } from '@/components/shell/navItems';
 import { StaleDataHint } from '@/components/StaleDataHint';
-import { EmptyState, LargeTitle, Section, SingleSelectDropdown } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
+import { monthWindow } from '@/features/overview/monthWindow';
+import { pointsAsItems } from '@/features/overview/snapshotItems';
+import { useOverview } from '@/features/overview/useOverview';
+import type { ScannedQr } from '@/features/scanner/parseScannedUrl';
 import { isMeasuringPointReadable } from '@/lib/readingDue';
 import type { MeasuringPointRead } from '@/lib/types';
+import { useLatestRef } from '@/lib/useLatestRef';
 
-import { RecordPanel } from './RecordPanel';
+import {
+  LIST_PATH,
+  cameFromList,
+  parseMonth,
+  parseMpId,
+  recordPath,
+  viewOf,
+} from './recordAddress';
+import type { RecordView } from './recordAddress';
+import { RecordPanelView } from './RecordPanel';
+import type { SavedGroup } from './RecordPanel';
+import { RecordPicker } from './RecordPicker';
+import { RecordSheets } from './RecordSheets';
+import {
+  Arrival,
+  Loading,
+  NothingToRecord,
+  OtherPoint,
+  PageContainer,
+  ParamWarning,
+  ResumeRow,
+  ScanTitle,
+} from './RecordPageParts';
+import { RoundBar } from './RoundBar';
+import { RoundSummary } from './RoundSummary';
 import { UndoNotices } from './UndoNotice';
+import { useArrival } from './useArrival';
 import { useQrToken } from './useQrToken';
 import { useRecordData } from './useRecordData';
+import { useRoundFlow } from './useRoundFlow';
 import { useUndoNotices } from './useUndoNotices';
 
-// Lazy-Load: der QR-Scanner zieht ``html5-qrcode`` nach (~70 KB) und wird
-// nur beim ersten Tap auf "Scannen" tatsächlich geladen.
-const QrScanSheet = lazy(() =>
-  import('@/features/scanner/QrScanSheet').then((m) => ({ default: m.QrScanSheet })),
-);
-const TokenAssignSheet = lazy(() =>
-  import('@/features/scanner/TokenAssignSheet').then((m) => ({ default: m.TokenAssignSheet })),
-);
+type RoundFlow = ReturnType<typeof useRoundFlow>;
 
-function rememberedMp(state: unknown): number | null {
-  if (typeof state !== 'object' || state === null || !('mpId' in state)) return null;
-  return typeof state.mpId === 'number' ? state.mpId : null;
-}
+const viewKeyOf = (view: RecordView): string =>
+  view.kind === 'form' ? `form:${view.mp.id}` : view.kind;
 
-interface MpSelection {
-  points: MeasuringPointRead[] | null;
-  mpId: number | null;
-  setMpId: (mpId: number) => void;
-  onWarning: (text: string) => void;
-}
-
-/**
- * Auswahl aus `?mp=`: hat IMMER Vorrang, auch wenn schon eine andere Messstelle
- * gewählt ist (typisch nach einem QR-Scan). Auswahl und Hinweis werden beim
- * Rendern abgeleitet; der Effekt räumt nur die Adresse auf, damit der nächste
- * Wechsel von Hand nicht zurückspringt.
- */
-function useMpParam({ points, mpId, setMpId, onWarning }: MpSelection): void {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const mpParam = searchParams.get('mp');
-  const [appliedMpParam, setAppliedMpParam] = useState<string | null>(null);
-  if (points && mpParam !== appliedMpParam) {
-    setAppliedMpParam(mpParam);
-    if (mpParam !== null) {
-      const parsed = Number.parseInt(mpParam, 10);
-      const target = points.find((mp) => mp.id === parsed);
-      if (target && isMeasuringPointReadable(target)) setMpId(target.id);
-      else {
-        onWarning(
-          target
-            ? `Messstelle „${target.name}" hat keine aktiven Register.`
-            : `Messstelle mit ID ${mpParam} wurde nicht gefunden.`,
-        );
-      }
+/** Hält den Rundgang am Laufen, ohne dass der Benutzer etwas tut. */
+function useRoundUpkeep(viewKey: string, flow: RoundFlow): void {
+  const latest = useLatestRef(flow);
+  const before = useRef(viewKey);
+  useEffect(() => {
+    const from = before.current;
+    before.current = viewKey;
+    if (viewKey === 'resume') latest.current.moveOn(null);
+    // Nach „resume“ ist der Abschluss schon unterwegs, er braucht den Rundgang noch.
+    else if (viewKey !== 'summary' && viewKey !== 'loading' && from !== 'resume') {
+      latest.current.dropFinished();
     }
-  }
-
-  // Default: erste Messstelle mit aktiven Registern, falls keine (gültige)
-  // gewählt ist. Solange ein ?mp= ansteht, hat der Vorrang.
-  if (points && mpParam === null && !points.some((mp) => mp.id === mpId)) {
-    const first = points.find(isMeasuringPointReadable);
-    if (first) setMpId(first.id);
-  }
-
-  useEffect(() => {
-    if (!points || mpParam === null) return;
-    const next = new URLSearchParams(searchParams);
-    next.delete('mp');
-    setSearchParams(next, { replace: true });
-  }, [points, mpParam, searchParams, setSearchParams]);
+  }, [viewKey, latest]);
 }
 
-/** Merkt die Auswahl im Verlaufseintrag: Nach einem App-Update lädt der Service
- * Worker die Seite neu, sonst stünde dann still die erste Messstelle da. */
-function useRememberMp(ready: boolean, mpId: number | null, rememberedMpId: number | null): void {
-  const { search } = useLocation();
+/** Daten und Ansicht zur Adresse. */
+function useRecordView() {
+  const userId = useAuth().me?.id ?? null;
+  const [params] = useSearchParams();
+  const data = useRecordData(parseMpId(params.get('mp')));
+  const { points } = data;
+  const { items, refreshing } = useOverview(monthWindow(new Date()));
+  const flow = useRoundFlow({ userId, points, items });
+  const overviewSettled = items !== null || !refreshing;
+  const view: RecordView = points
+    ? viewOf({ params, points, round: flow.round, overviewSettled })
+    : { kind: 'loading' };
+  useRoundUpkeep(viewKeyOf(view), flow);
+  return { data, items, flow, view, month: parseMonth(params.get('monat')) };
+}
+
+/** Wechsel der Messstelle durch Code, Zuordnung und die Knöpfe der Seite. */
+function useRecordNavigation(view: RecordView) {
   const navigate = useNavigate();
-  const params = new URLSearchParams(search);
-  // Erst merken, wenn die Parameter verarbeitet und aus der Adresse entfernt sind.
-  const paramsPending = params.has('mp') || params.has('token');
-  useEffect(() => {
-    if (!ready || paramsPending || mpId === null || mpId === rememberedMpId) return;
-    void navigate({ search }, { replace: true, state: { mpId } });
-  }, [ready, paramsPending, mpId, rememberedMpId, search, navigate]);
+  const location = useLocation();
+  const state: unknown = location.state;
+  // Aus der Liste kommt ein Schritt dazu, sonst ersetzt der neue Zähler den alten.
+  const replace = view.kind !== 'list';
+  return {
+    /** Der Token ist schon ein eigener Schritt im Verlauf oder hat ihn ersetzt. */
+    toResolved: (mpId: number) => void navigate(recordPath(mpId), { replace: true, state }),
+    toScanned: (scanned: ScannedQr) => {
+      if (scanned.kind === 'mp') {
+        void navigate(recordPath(scanned.mp), { replace, state });
+        return;
+      }
+      // Bis der Code aufgelöst ist, bleibt das Formular samt Fotos stehen.
+      const base = view.kind === 'form' ? `${recordPath(view.mp.id)}&` : `${RECORD_PATH}?`;
+      void navigate(`${base}token=${scanned.token}`, { replace, state });
+    },
+    toList: () => void navigate(LIST_PATH, { replace: true }),
+    /** Zurück zur Liste, an die alte Stelle, wenn sie im Verlauf davor liegt. */
+    toOther: () => {
+      if (cameFromList(state)) void navigate(-1);
+      else void navigate(RECORD_PATH, { replace: true });
+    },
+  };
 }
+
+/** Zustand der Seite und was die Knöpfe auslösen. */
+function useRecordPage(box: RefObject<HTMLElement | null>) {
+  const { data, items, flow, view, month } = useRecordView();
+  const go = useRecordNavigation(view);
+  const qr = useQrToken(go.toResolved);
+  const undoNotices = useUndoNotices(({ mpId }) => flow.reopen(mpId));
+  const { expectFocus } = useArrival(viewKeyOf(view), box);
+
+  /** Handlung im Rundgang: Der Hinweis zum letzten Code gilt dem Nächsten nicht mehr. */
+  function walk(step: () => void) {
+    qr.dismiss();
+    expectFocus();
+    step();
+  }
+  function handleSaved(group: SavedGroup, message: string) {
+    undoNotices.onSaved(group, message);
+    // Eine Lieferung ist keine Ablesung: Die Messstelle bleibt offen.
+    const isReading = group.readingIds.length + group.itemIds.length > 0;
+    if (isReading && flow.round) walk(() => flow.moveOn(group.mpId));
+  }
+  const urlWarning = view.kind === 'list' ? view.warning : null;
+  function closeWarning() {
+    qr.dismiss();
+    if (urlWarning !== null) go.toList();
+  }
+  const warning = { text: urlWarning ?? qr.warning, close: closeWarning };
+  return { data, items, flow, view, month, go, qr, undoNotices, walk, handleSaved, warning };
+}
+
+type Page = ReturnType<typeof useRecordPage>;
 
 export function RecordPage() {
-  const rememberedMpId = rememberedMp(useLocation().state);
-  const [mpId, setMpId] = useState<number | null>(rememberedMpId);
-  // Einmaliger Hinweis zu ?mp= oder QR-Code, bis er geschlossen wird.
-  const [paramWarning, setParamWarning] = useState<string | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const page = useRecordPage(box);
+  const { data, view, go, qr, warning } = page;
   const [scannerOpen, setScannerOpen] = useState(false);
-  // Noch unzugeordneter Token (Admin und Erfasser mit can_assign_qr_tokens).
-  const [assignToken, setAssignToken] = useState<string | null>(null);
-  const data = useRecordData(null); // nur für die Auswahl, Stände lädt `RecordPanel`
-  const { points } = data;
-  const undoNotices = useUndoNotices();
-
-  useQrToken({ onResolved: setMpId, onAssign: setAssignToken, onWarning: setParamWarning });
-  useMpParam({ points, mpId, setMpId, onWarning: setParamWarning });
-  useRememberMp(points !== null, mpId, rememberedMpId);
-
-  // Stabil, sonst fragt der Scanner bei jedem Render neu nach der Kamera.
-  const closeScanner = useCallback(() => setScannerOpen(false), []);
-  const closeAssign = useCallback(() => setAssignToken(null), []);
-  if (!points) return <LoadingPage error={data.error} />;
-  const recordable = points.filter(isMeasuringPointReadable);
-  if (recordable.length === 0) return <EmptyPage />;
-  const selected = points.find((mp) => mp.id === mpId) ?? null;
   const openScanner = () => setScannerOpen(true);
+  const closeScanner = useCallback(() => setScannerOpen(false), []);
+  // Hier, damit die Suche nach „Zurück“ noch dasteht.
+  const [query, setQuery] = useState('');
+  const recordable = data.points?.filter(isMeasuringPointReadable) ?? [];
+  const inList = view.kind === 'list';
+
   return (
     <PageContainer>
-      <div className="space-y-5">
-        <ScanTitle onScan={openScanner} />
+      <div ref={box} className="space-y-5">
+        <ScanTitle onScan={inList ? null : openScanner} />
         <StaleDataHint servedAt={data.servedAt} fromCache={data.fromCache} />
-        <ParamWarning text={paramWarning} onClose={() => setParamWarning(null)} />
-        <MpSection
-          recordable={recordable}
-          selected={selected}
-          onSelect={setMpId}
-          onScan={openScanner}
+        <ParamWarning
+          text={warning.text}
+          onClose={warning.close}
+          onList={inList ? null : go.toList}
         />
-        {selected ? (
-          <RecordPanel mpId={selected.id} suggestedMonth={null} onSaved={undoNotices.onSaved} />
-        ) : null}
-        <RecordSheets
-          scannerOpen={scannerOpen}
-          onCloseScanner={closeScanner}
-          assignToken={assignToken}
-          recordable={recordable}
-          onAssigned={setMpId}
-          onCloseAssign={closeAssign}
-        />
+        {inList ? (
+          <ListView {...{ page, recordable, query }} onQuery={setQuery} onScan={openScanner} />
+        ) : (
+          <RoundView page={page} />
+        )}
       </div>
-      {/* Außerhalb: Leer erzeugte er sonst einen Abstand am Seitenende. */}
-      <UndoNotices {...undoNotices} />
-    </PageContainer>
-  );
-}
-
-interface RecordSheetsProps {
-  scannerOpen: boolean;
-  onCloseScanner: () => void;
-  assignToken: string | null;
-  recordable: MeasuringPointRead[];
-  onAssigned: (mpId: number) => void;
-  onCloseAssign: () => void;
-}
-
-function RecordSheets(props: RecordSheetsProps) {
-  const { scannerOpen, assignToken, onAssigned, onCloseAssign } = props;
-  const handleAssigned = (mpId: number) => {
-    onAssigned(mpId);
-    onCloseAssign();
-  };
-  return (
-    <>
-      <Suspense fallback={null}>
-        {scannerOpen ? <QrScanSheet open onClose={props.onCloseScanner} /> : null}
-      </Suspense>
-      <Suspense fallback={null}>
-        {assignToken !== null ? (
-          <TokenAssignSheet
-            token={assignToken}
-            measuringPoints={props.recordable}
-            onAssigned={handleAssigned}
-            onClose={onCloseAssign}
-          />
-        ) : null}
-      </Suspense>
-    </>
-  );
-}
-
-function ScanTitle({ onScan }: { onScan: () => void }) {
-  return (
-    <LargeTitle
-      title="Erfassen"
-      headerAction={
-        <button
-          type="button"
-          onClick={onScan}
-          aria-label="QR-Code scannen"
-          className="flex h-11 w-11 items-center justify-center rounded-full"
-        >
-          <QrCode size={22} />
-        </button>
-      }
-    />
-  );
-}
-
-interface MpSectionProps {
-  recordable: MeasuringPointRead[];
-  selected: MeasuringPointRead | null;
-  onSelect: (mpId: number) => void;
-  onScan: () => void;
-}
-
-function MpSection({ recordable, selected, onSelect, onScan }: MpSectionProps) {
-  return (
-    <Section header="Messstelle">
-      <div className="p-5">
-        <div className="flex items-stretch gap-2">
-          <div className="flex-1">
-            <SingleSelectDropdown
-              options={recordable.map((mp) => ({ value: mp.id, label: mp.name }))}
-              value={selected?.id ?? null}
-              onChange={onSelect}
-              placeholder="Messstelle wählen"
-            />
-          </div>
-          <button
-            type="button"
-            onClick={onScan}
-            aria-label="QR-Code scannen"
-            title="QR-Code scannen"
-            className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-pill border-hairline border-border bg-fill text-secondary transition-colors hover:bg-fill-strong hover:text-label md:inline-flex"
-          >
-            <QrCode size={20} />
-          </button>
-        </div>
-      </div>
-    </Section>
-  );
-}
-
-function ParamWarning({ text, onClose }: { text: string | null; onClose: () => void }) {
-  if (text === null) return null;
-  return (
-    <div
-      data-testid="record-param-warning"
-      className="flex items-start justify-between gap-3 rounded-card border-hairline border-warning/40 bg-warning/10 p-3 text-caption text-secondary"
-    >
-      <span>{text}</span>
-      <button
-        type="button"
-        onClick={onClose}
-        className="font-semibold text-primary-deep hover:underline"
-        aria-label="Hinweis schließen"
-      >
-        OK
-      </button>
-    </div>
-  );
-}
-
-function LoadingPage({ error }: { error: string | null }) {
-  return (
-    <PageContainer>
-      <LargeTitle title="Erfassen" />
-      <div className="text-tertiary">Lade…</div>
-      {error ? (
-        <div className="mt-3 rounded-card border-hairline border-danger/40 bg-danger/10 p-3 text-caption text-danger">
-          {error}
-        </div>
-      ) : null}
-    </PageContainer>
-  );
-}
-
-function EmptyPage() {
-  const isAdmin = useAuth().me?.role === 'admin';
-  return (
-    <PageContainer>
-      <LargeTitle title="Erfassen" />
-      <EmptyState
-        icon={<Gauge size={32} />}
-        title="Keine aktiven Register"
-        description={
-          isAdmin
-            ? 'Lege zuerst eine Messstelle an.'
-            : 'Für dich ist noch keine Messstelle freigegeben. Bitte wende dich an einen Admin.'
-        }
+      <Arrival view={view} round={page.flow.round} />
+      {/* Immer an derselben Stelle: Die Meldung übersteht jeden Wechsel der Ansicht. */}
+      <UndoNotices {...page.undoNotices} />
+      <RecordSheets
+        scannerOpen={scannerOpen}
+        onScanned={go.toScanned}
+        onCloseScanner={closeScanner}
+        assignToken={data.points ? qr.assignToken : null}
+        recordable={recordable}
+        onAssigned={go.toResolved}
+        onCloseAssign={qr.closeAssign}
       />
     </PageContainer>
   );
 }
 
-function PageContainer({ children }: { children: ReactNode }) {
+interface ListViewProps {
+  page: Page;
+  recordable: MeasuringPointRead[];
+  query: string;
+  onQuery: (query: string) => void;
+  onScan: () => void;
+}
+
+function ListView({ page, recordable, query, onQuery, onScan }: ListViewProps) {
+  const { flow, items, walk, qr } = page;
+  if (recordable.length === 0) return <NothingToRecord />;
   return (
-    <div className="min-h-full bg-bg">
-      <div className="p-4 md:p-7">{children}</div>
-    </div>
+    <>
+      <ResumeRow round={flow.round} onResume={() => walk(() => flow.moveOn(null))} />
+      <RecordPicker
+        points={recordable}
+        items={items ?? pointsAsItems(recordable)}
+        query={query}
+        onQuery={onQuery}
+        onScan={onScan}
+        onPick={qr.dismiss}
+      />
+    </>
+  );
+}
+
+/** Formular einer Messstelle, Abschluss oder Platzhalter. */
+function RoundView({ page }: { page: Page }) {
+  const { data, flow, view, month, go, walk, handleSaved } = page;
+  if (view.kind === 'summary') {
+    return (
+      <RoundSummary
+        round={view.round}
+        onContinue={() => walk(() => flow.moveOn(null))}
+        onRetry={() => walk(flow.retry)}
+        onEnd={flow.end}
+      />
+    );
+  }
+  if (view.kind !== 'form') return <Loading error={data.error} />;
+  const { id } = view.mp;
+  return (
+    <>
+      {flow.round ? (
+        <RoundBar
+          round={flow.round}
+          mpId={id}
+          onSkip={() => walk(() => flow.skip(id))}
+          onEnd={flow.end}
+        />
+      ) : (
+        <OtherPoint onClick={go.toOther} />
+      )}
+      <RecordPanelView
+        mpId={id}
+        data={data}
+        suggestedMonth={month}
+        saveLabel={flow.round ? 'Speichern und weiter' : 'Speichern'}
+        onSaved={handleSaved}
+      />
+    </>
   );
 }

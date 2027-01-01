@@ -1,6 +1,6 @@
 import { CloudUpload, Gauge, LogOut, Search } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { NavLink } from 'react-router';
+import { NavLink, useLocation } from 'react-router';
 
 import { cx } from '@/components/ui/cx';
 import { useAuth } from '@/features/auth/auth-context';
@@ -9,7 +9,7 @@ import { ROLE_LABELS } from '@/lib/roleLabels';
 import { useIsDesktop } from '@/lib/useMediaQuery';
 
 import { useTabTap } from './useScrollRestoration';
-import { HOME_PATH, MORE_PATH, RECORD_PATH, railItems } from './navItems';
+import { HOME_PATH, MORE_PATH, RECORD_PATH, railItems, replaceForm } from './navItems';
 
 const ITEM =
   'relative flex min-h-15 w-full shrink-0 flex-col items-center justify-center gap-1 rounded-pill px-1 py-1.5 text-center text-caption leading-4 font-semibold transition-colors';
@@ -38,6 +38,7 @@ export function NavRail({
   pendingBadge: string;
 }) {
   const { me } = useAuth();
+  const { pathname } = useLocation();
   const tapTab = useTabTap();
   // Unter 768 px ist die Leiste nur versteckt und soll nichts laden.
   const dueCount = useDueCount(useIsDesktop());
@@ -66,6 +67,7 @@ export function NavRail({
               to={to}
               end={end ?? false}
               onClick={(e) => tapTab(to, e)}
+              {...replaceForm(to, pathname)}
               className={itemClass}
               aria-label={due > 0 ? `${label}, ${due} fällig` : undefined}
               {...(label === 'Abrechnung' ? { 'data-testid': 'sidebar-billing' } : {})}

@@ -2,7 +2,7 @@
  * Tests für die Erfassen-Seite (MP-zentriert).
  *
  * Was abgedeckt wird:
- * 1. MP-Auswahl + Default auf erste MP mit aktiven Registern
+ * 1. Messstelle aus der Adresse (Auswahl und Rundgang: eigene Testdateien)
  * 2. Stand-Modus: alle aktiven Register werden als eigene Zeile gerendert
  * 3. Wandlerfaktor-Hinweis erscheint bei MPs mit ``transformer_factor``
  * 4. Pill „Lieferung" erscheint nur bei MPs mit nachfüllbarem Register
@@ -101,6 +101,16 @@ beforeEach(() => {
   );
 });
 
+/** Formular der Messstelle 1; ohne `?mp=` steht dort die Auswahl. */
+const openForm = () => renderWithRouter(<RecordPage />, { initialEntries: ['/erfassen?mp=1'] });
+
+/** Über die Liste zu einer anderen Messstelle. */
+async function switchTo(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(screen.getByRole('button', { name: 'Andere Messstelle' }));
+  await user.click(await screen.findByText(name, { selector: 'a span' }));
+  await screen.findByRole('heading', { level: 2, name });
+}
+
 const confirmButton = () => screen.getByRole('button', { name: 'Trotzdem speichern' });
 
 /** Zeitpunkt, Foto und Notiz sind zugeklappt; danach steht das Feld da. */
@@ -111,11 +121,11 @@ function openRow(name: 'Zeitpunkt' | 'Foto' | 'Notiz') {
 describe('RecordPage', () => {
   it('zeigt empty-state, wenn es keine aktiven Register gibt', async () => {
     _mockListEndpoints([]);
-    renderWithRouter(<RecordPage />);
+    openForm();
     expect(await screen.findByText(/Keine aktiven Register/)).toBeInTheDocument();
   });
 
-  it('rendert die erste MP als Default und zeigt jedes Register als eigene Zeile', async () => {
+  it('zeigt jedes Register der Messstelle aus ?mp= als eigene Zeile', async () => {
     _mockListEndpoints([
       _mp({
         physical_meters: [
@@ -133,21 +143,21 @@ describe('RecordPage', () => {
       }),
     ]);
 
-    renderWithRouter(<RecordPage />);
+    openForm();
     expect(await screen.findByText('Bezug HT')).toBeInTheDocument();
     expect(screen.getByText('Bezug NT')).toBeInTheDocument();
   });
 
   it('zeigt den Wandlerfaktor-Hinweis bei MPs mit transformer_factor', async () => {
     _mockListEndpoints([_mp({ transformer_factor: 50 })]);
-    renderWithRouter(<RecordPage />);
+    openForm();
     expect(await screen.findByText(/Wandlerfaktor ×50/)).toBeInTheDocument();
   });
 
   it('zeigt die Pill "Lieferung" nur bei nachfüllbarem Register', async () => {
     // Heizöl-MP mit Tank-Register
     const oilMP = _mp({
-      id: 2,
+      id: 1,
       name: 'Heizöl',
       type: 'heating',
       heating_source: 'oil',
@@ -172,7 +182,7 @@ describe('RecordPage', () => {
       ],
     });
     _mockListEndpoints([oilMP]);
-    renderWithRouter(<RecordPage />);
+    openForm();
     // Pill „Lieferung" sichtbar
     expect(await screen.findByRole('button', { name: /^Lieferung$/i })).toBeInTheDocument();
     // Pill „Stand" auch
@@ -182,7 +192,7 @@ describe('RecordPage', () => {
   it('Submit ohne Werte zeigt Inline-Fehler', async () => {
     _mockListEndpoints([_mp()]);
     const user = userEvent.setup();
-    renderWithRouter(<RecordPage />);
+    openForm();
     await screen.findByText('Bezug');
     await user.click(screen.getByRole('button', { name: /Speichern/i }));
     await waitFor(() =>
@@ -192,7 +202,7 @@ describe('RecordPage', () => {
 
   it('meldet Fehler in der Speichern-Leiste, damit sie auf dem Smartphone sichtbar sind', async () => {
     _mockListEndpoints([_mp()]);
-    renderWithRouter(<RecordPage />);
+    openForm();
     const button = await screen.findByRole('button', { name: /Speichern/ });
     fireEvent.click(button);
 
@@ -223,8 +233,8 @@ describe('RecordPage', () => {
       }),
     ]);
     renderWithRouter(<RecordPage />, { initialEntries: ['/erfassen?mp=2'] });
-    // MP 2 ist vorgewählt: Picker-Trigger zeigt Wasser, MP-1-Register "Bezug" fehlt.
-    expect(await screen.findByRole('button', { name: 'Wasser' })).toBeInTheDocument();
+    // MP 2 ist gewählt: Das Formular nennt Wasser, MP-1-Register "Bezug" fehlt.
+    expect(await screen.findByRole('heading', { level: 2, name: 'Wasser' })).toBeInTheDocument();
     expect(screen.queryByText('Bezug')).not.toBeInTheDocument();
     // Internes Kürzel ohne OBIS-Kennzahl bleibt verborgen, die Einheit behält ihre Schreibweise.
     expect(screen.queryByText('water')).not.toBeInTheDocument();
@@ -235,8 +245,9 @@ describe('RecordPage', () => {
     _mockListEndpoints([_mp({ id: 1, name: 'Strom' })]);
     renderWithRouter(<RecordPage />, { initialEntries: ['/erfassen?mp=999'] });
     expect(await screen.findByTestId('record-param-warning')).toHaveTextContent(/999/);
-    // Default-MP greift trotzdem.
-    expect(await screen.findByText('Bezug')).toBeInTheDocument();
+    // Keine stille Vorauswahl: Darunter steht die Liste.
+    expect(screen.getByRole('link', { name: /Strom/ })).toBeInTheDocument();
+    expect(screen.queryByText('Bezug')).not.toBeInTheDocument();
   });
 
   it('haengt ein Foto an erfolgreiche Readings an und meldet Erfolg', async () => {
@@ -282,7 +293,7 @@ describe('RecordPage', () => {
     );
 
     const user = userEvent.setup();
-    renderWithRouter(<RecordPage />);
+    openForm();
     await screen.findByText('Bezug');
 
     const input = screen.getByPlaceholderText(/leer = nicht erfassen/i);
@@ -321,7 +332,7 @@ describe('RecordPage', () => {
   it('zeigt einen Platzhalter, wenn die Foto-Vorschau nicht dekodiert werden kann', async () => {
     _mockListEndpoints([_mp()]);
 
-    renderWithRouter(<RecordPage />);
+    openForm();
     await screen.findByText('Bezug');
 
     openRow('Foto');
@@ -396,7 +407,7 @@ describe('RecordPage', () => {
     );
 
     const user = userEvent.setup();
-    renderWithRouter(<RecordPage />);
+    openForm();
     await screen.findByText('Bezug');
     await user.type(screen.getByPlaceholderText(/leer = nicht erfassen/i), '123');
     openRow('Foto');
@@ -439,7 +450,7 @@ describe('RecordPage', () => {
     );
 
     const user = userEvent.setup();
-    renderWithRouter(<RecordPage />);
+    openForm();
     await screen.findByText('Bezug');
     await user.type(screen.getByPlaceholderText(/leer = nicht erfassen/i), '123');
     openRow('Foto');
@@ -497,19 +508,18 @@ describe('RecordPage', () => {
         <ScanTrigger />
         <RecordPage />
       </>,
-      { initialEntries: ['/erfassen'] },
+      { initialEntries: ['/erfassen?mp=1'] },
     );
 
-    // Default-MP (Strom) wird zuerst geladen.
     expect(await screen.findByText('Bezug')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Strom' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Strom' })).toBeInTheDocument();
 
     // Scan simulieren: navigate setzt ?mp=2.
     await user.click(screen.getByRole('button', { name: 'simulate-scan' }));
 
-    // MP 2 muss aktiv werden — Bezug-Register verschwindet, Trigger zeigt Wasser.
+    // MP 2 muss aktiv werden — Bezug-Register verschwindet, die Überschrift nennt Wasser.
     await waitFor(() => expect(screen.queryByText('Bezug')).not.toBeInTheDocument());
-    expect(screen.getByRole('button', { name: 'Wasser' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Wasser' })).toBeInTheDocument();
   });
 
   // Nach einem App-Update lädt der Service Worker die Seite neu. Ohne gemerkte
@@ -538,7 +548,7 @@ describe('RecordPage', () => {
       const first = render(<MemoryRouter initialEntries={[start]}>{ui}</MemoryRouter>);
       await screen.findByText('Bezug');
       await act?.();
-      await waitFor(() => expect(entry).toMatchObject({ search: '', state: { mpId } }));
+      await waitFor(() => expect(entry).toMatchObject({ search: `?mp=${mpId}` }));
       first.unmount();
       render(<MemoryRouter initialEntries={[entry!]}>{ui}</MemoryRouter>);
       await screen.findByText('Bezug');
@@ -546,26 +556,27 @@ describe('RecordPage', () => {
 
     it('behält die Messstelle aus dem Link', async () => {
       await openAndReload('/erfassen?mp=2', 2);
-      expect(screen.getByRole('button', { name: 'Strom Werkstatt' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Strom Werkstatt' })).toBeInTheDocument();
     });
 
     it('behält die von Hand gewählte Messstelle', async () => {
       const user = userEvent.setup();
       await openAndReload('/erfassen?mp=2', 3, async () => {
-        await user.click(screen.getByRole('button', { name: 'Strom Werkstatt' }));
-        await user.click(await screen.findByRole('button', { name: 'Strom Scheune' }));
+        await switchTo(user, 'Strom Scheune');
       });
-      expect(screen.getByRole('button', { name: 'Strom Scheune' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Strom Scheune' })).toBeInTheDocument();
     });
 
-    it('nimmt die erste, wenn die gemerkte nicht mehr da ist', async () => {
+    it('wählt nicht still eine andere, wenn die gemerkte nicht mehr da ist', async () => {
       _mockListEndpoints(points);
       render(
-        <MemoryRouter initialEntries={[{ pathname: '/erfassen', state: { mpId: 99 } }]}>
+        <MemoryRouter initialEntries={['/erfassen?mp=99']}>
           <RecordPage />
         </MemoryRouter>,
       );
-      expect(await screen.findByRole('button', { name: 'Strom' })).toBeInTheDocument();
+      expect(await screen.findByTestId('record-param-warning')).toHaveTextContent(/99/);
+      expect(screen.getAllByRole('link')).toHaveLength(3);
+      expect(screen.queryByText('Bezug')).not.toBeInTheDocument();
     });
   });
 
@@ -573,7 +584,7 @@ describe('RecordPage', () => {
     authState.role = 'recorder';
     try {
       _mockListEndpoints([]);
-      renderWithRouter(<RecordPage />);
+      openForm();
       expect(await screen.findByText(/Admin/)).toBeInTheDocument();
       expect(screen.queryByText(/Lege zuerst/)).not.toBeInTheDocument();
     } finally {
@@ -606,7 +617,7 @@ describe('RecordPage', () => {
     );
 
     const user = userEvent.setup();
-    renderWithRouter(<RecordPage />);
+    openForm();
     await screen.findByText('Bezug');
 
     openRow('Zeitpunkt');
@@ -635,7 +646,7 @@ describe('RecordPage', () => {
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
     };
     const user = userEvent.setup();
-    renderWithRouter(<RecordPage />);
+    openForm();
     await screen.findByText('Bezug');
     openRow('Zeitpunkt');
     await user.click(screen.getByRole('button', { name: 'Monatsende' }));
@@ -688,7 +699,7 @@ describe('RecordPage', () => {
       }),
     );
     const user = userEvent.setup();
-    renderWithRouter(<RecordPage />);
+    openForm();
     await screen.findByText('Bezug HT');
     const fields = screen.getAllByPlaceholderText(/leer = nicht erfassen/i);
     await user.type(fields[0]!, '10');
@@ -724,7 +735,7 @@ describe('RecordPage — Offline-Erfassung', () => {
     server.use(http.post('/api/v1/readings', () => HttpResponse.error()));
 
     const user = userEvent.setup();
-    renderWithRouter(<RecordPage />);
+    openForm();
     await screen.findByText('Bezug');
 
     const input = screen.getByPlaceholderText(/leer = nicht erfassen/i);
@@ -780,7 +791,7 @@ describe('RecordPage — Offline-Erfassung', () => {
     );
     await enqueueGroup({ userId: 1, readings: [PENDING_120], photos: [] });
 
-    renderWithRouter(<RecordPage />);
+    openForm();
 
     await screen.findByText(/ausstehend/i);
     expect(screen.getByPlaceholderText(/leer = nicht erfassen/i)).toHaveAccessibleDescription(
@@ -799,7 +810,7 @@ describe('RecordPage — Offline-Erfassung', () => {
     await enqueueGroup({ userId: 1, readings: [PENDING_120], photos: [] });
 
     const user = userEvent.setup();
-    renderWithRouter(<RecordPage />);
+    openForm();
     // Erst warten, bis der Outbox-Overlay geladen ist.
     await screen.findByText(/ausstehend/i);
 
@@ -846,7 +857,7 @@ describe('RecordPage — gemerkte Eingaben', () => {
     expect(screen.getByRole('button', { name: 'Zeitpunkt Jetzt' })).toBeInTheDocument();
 
   async function open() {
-    const view = renderWithRouter(<RecordPage />);
+    const view = openForm();
     await screen.findByText('Bezug HT');
     return view;
   }
@@ -1054,14 +1065,12 @@ describe('RecordPage — gemerkte Eingaben', () => {
       { ...TWO_REGISTERS, id: 2, name: 'Scheune' },
     ]);
     const user = userEvent.setup();
-    renderWithRouter(<RecordPage />);
+    openForm();
     await screen.findByText('Bezug');
     await user.type(fields()[0]!, '7');
-    await user.click(screen.getByRole('button', { name: 'Strom' }));
-    await user.click(await screen.findByRole('button', { name: 'Scheune' }));
+    await switchTo(user, 'Scheune');
     expect(fields()[0]).toHaveValue('');
-    await user.click(screen.getByRole('button', { name: 'Scheune' }));
-    await user.click(await screen.findByRole('button', { name: 'Strom' }));
+    await switchTo(user, 'Strom');
     expect(fields()[0]).toHaveValue('7');
   });
 
@@ -1152,19 +1161,17 @@ describe('RecordPage — gemerkte Eingaben', () => {
     ]);
     const { bodies, answer } = holdPosts();
     const user = userEvent.setup();
-    renderWithRouter(<RecordPage />);
+    openForm();
     await screen.findByText('Bezug');
     await user.type(fields()[0]!, '7');
     await user.click(saveButton());
     await waitFor(() => expect(bodies).toHaveLength(1));
-    await user.click(screen.getByRole('button', { name: 'Strom' }));
-    await user.click(await screen.findByRole('button', { name: 'Scheune' }));
+    await switchTo(user, 'Scheune');
     answer(HttpResponse.json({ title: 'Abgelehnt', status: 409 }, { status: 409 }));
     await waitFor(() => expect(readDraft(1, 1, todayIso())?.time.kind).toBe('now'));
     expect(screen.queryByTestId('record-error')).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Scheune' }));
-    await user.click(await screen.findByRole('button', { name: 'Strom' }));
+    await switchTo(user, 'Strom');
     expect(screen.getByTestId('record-error')).toHaveTextContent('Abgelehnt');
     expect(fields()[0]).toHaveValue('7');
   });
@@ -1348,7 +1355,7 @@ describe('RecordPage — Rückgängig', () => {
   it('meldet den Erfolg einmal und stellt den alten Stand wieder her', async () => {
     mockServer();
     const user = userEvent.setup();
-    renderWithRouter(<RecordPage />);
+    openForm();
     await waitFor(() => expect(field()).toHaveAccessibleDescription(/100 kWh/));
     await saveValue(user, '150');
     await waitFor(() => expect(field()).toHaveAccessibleDescription(/150 kWh/));
@@ -1369,7 +1376,7 @@ describe('RecordPage — Rückgängig', () => {
   it('zweites Speichern ersetzt die Meldung, ein Fehlschlag bleibt', async () => {
     mockServer();
     const user = userEvent.setup();
-    renderWithRouter(<RecordPage />);
+    openForm();
     await screen.findByText('Bezug');
     server.use(http.delete('/api/v1/readings/:id', () => HttpResponse.error()));
     await saveValue(user, '150');
@@ -1389,7 +1396,7 @@ describe('RecordPage — Rückgängig', () => {
       finish = resolve;
     });
     const user = userEvent.setup();
-    renderWithRouter(<RecordPage />);
+    openForm();
     await screen.findByText('Bezug');
     await saveValue(user, '510');
     await user.click(await screen.findByRole('button', { name: 'Rückgängig' }));
@@ -1411,7 +1418,7 @@ describe('RecordPage — Rückgängig', () => {
 
   it('der leere Meldungsbereich liegt außerhalb der Abstände der Seite', async () => {
     mockServer();
-    const { container } = renderWithRouter(<RecordPage />);
+    const { container } = openForm();
     await screen.findByText('Bezug');
     const region = container.querySelector('[aria-atomic="false"]');
     expect(region).toBeEmptyDOMElement();
@@ -1421,7 +1428,7 @@ describe('RecordPage — Rückgängig', () => {
   it('nach einem Benutzerwechsel ist die Meldung weg', async () => {
     mockServer();
     const user = userEvent.setup();
-    const view = renderWithRouter(<RecordPage />);
+    const view = openForm();
     await screen.findByText('Bezug');
     await saveValue(user, '150');
     await screen.findByTestId('undo-notice');
@@ -1453,7 +1460,7 @@ describe('RecordPage — Rückgängig', () => {
   /** Speichern, „Rückgängig“, sofort der richtige Wert samt Foto. */
   async function saveUndoSave() {
     const user = userEvent.setup();
-    renderWithRouter(<RecordPage />);
+    openForm();
     await screen.findByText('Bezug');
     await saveValue(user, '510');
     await user.click(await screen.findByRole('button', { name: 'Rückgängig' }));
@@ -1497,7 +1504,7 @@ describe('RecordPage — Rückgängig', () => {
   it('nach einem Benutzerwechsel erscheint auch der späte Fehlschlag nicht', async () => {
     const answer = holdDelete();
     const user = userEvent.setup();
-    const view = renderWithRouter(<RecordPage />);
+    const view = openForm();
     await screen.findByText('Bezug');
     await saveValue(user, '150');
     await user.click(await screen.findByRole('button', { name: 'Rückgängig' }));

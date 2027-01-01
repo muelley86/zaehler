@@ -83,6 +83,16 @@ describe('QrScanSheet', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it('überlässt das Ziel der Seite, wenn sie es selbst bestimmt', async () => {
+    const QrScanSheet = await loadSheet();
+    const onScanned = vi.fn();
+    renderWithRouter(<QrScanSheet open onClose={vi.fn()} onScanned={onScanned} />);
+    await waitFor(() => expect(_capturedSuccess).not.toBeNull());
+    _capturedSuccess?.('https://zaehler.example/q/k7mp3x9f');
+    expect(onScanned).toHaveBeenCalledWith({ kind: 'token', token: 'K7MP3X9F' });
+    expect(navigateMock).not.toHaveBeenCalled();
+  });
+
   it('zeigt Permission-Denied-Hinweis, wenn Kamera abgelehnt wurde', async () => {
     _startBehavior = 'denied';
 

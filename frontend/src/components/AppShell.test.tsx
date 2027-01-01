@@ -6,6 +6,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 
+import { useLocation, useNavigationType } from 'react-router';
+
 import { renderWithRouter } from '@/tests/render';
 
 import { AppShell } from './AppShell';
@@ -120,6 +122,26 @@ describe('AppShell', () => {
     fireEvent.keyDown(document.body, { key: 'k', metaKey: true });
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
   });
+
+  it.each(['app-tabbar', 'sidebar-nav'])(
+    '„Erfassen“ ersetzt das offene Formular, statt den Verlauf zu verlängern (%s)',
+    (bar) => {
+      const visited: string[] = [];
+      function Probe() {
+        const { pathname, search } = useLocation();
+        visited.push(`${useNavigationType()} ${pathname}${search}`);
+        return null;
+      }
+      renderWithRouter(
+        <AppShell>
+          <Probe />
+        </AppShell>,
+        { initialEntries: ['/erfassen?mp=2'] },
+      );
+      fireEvent.click(within(screen.getByTestId(bar)).getByRole('link', { name: 'Erfassen' }));
+      expect(visited.at(-1)).toBe('REPLACE /erfassen');
+    },
+  );
 
   it('zeigt Zurück auf Unterseiten, nicht auf Hauptseiten', () => {
     const { unmount } = renderShell('/admin/messstellen');

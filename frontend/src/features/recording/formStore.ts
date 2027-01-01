@@ -12,6 +12,7 @@ import { todayIso } from '@/lib/format';
 
 import { clearRecordSession, isBlank, readDraft, writeDraft } from './recordDraft';
 import type { ReadingTime } from './recordDraft';
+import { markSaved } from './round';
 import { NO_MESSAGES, storedMessage } from './saveMessages';
 import type { Messages, StoredReading } from './saveMessages';
 import type { SaveWarning } from './saveReadings';
@@ -161,6 +162,10 @@ export function showMessages(key: FormKey, messages: Messages): void {
   write(key, { ...readForm(key), messages });
 }
 
+/** Ein Teil der Register ist gesichert, am Rest wartet noch ein Wert. */
+export const isHalfSaved = (key: FormKey): boolean =>
+  (forms.get(idOf(key))?.stored.length ?? 0) > 0;
+
 export const saveCount = (key: FormKey): number => saveCounts.get(idOf(key)) ?? 0;
 
 /** Wie `SaveRun`: nach Abmelden oder Benutzerwechsel überholt. `end` gibt ihn frei. */
@@ -248,6 +253,7 @@ export function finishIfDone(key: FormKey, registerIds: number[]): boolean {
   if (form.saving || form.stored.length === 0 || open) return false;
   const seen = watchers.has(idOf(key)) && !isOutdated(form);
   write(key, completeForm(form, seen ? form.stored : []));
+  if (key.userId !== null) markSaved(key.userId, key.mpId);
   return true;
 }
 
@@ -284,7 +290,10 @@ function releaseForm(key: FormKey): void {
   const halfDone = form.stored.length > 0;
   if (form.warnings.length > 0 || (halfDone && !isBlank(form.values))) return;
   // Feld geleert und gegangen: still abschließen, auch Notiz und Entwurf.
-  if (halfDone) write(key, completeForm(form, []));
+  if (halfDone) {
+    write(key, completeForm(form, []));
+    if (key.userId !== null) markSaved(key.userId, key.mpId);
+  }
   forms.delete(id);
 }
 

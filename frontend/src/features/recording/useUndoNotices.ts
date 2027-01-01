@@ -7,6 +7,7 @@ import { useCallback, useState } from 'react';
 
 import { useAuth } from '@/features/auth/auth-context';
 import { refreshOverview } from '@/features/overview/overviewStore';
+import { useLatestRef } from '@/lib/useLatestRef';
 
 import { forgetReport, saveCount, userGuard } from './formStore';
 import type { SavedGroup } from './RecordPanel';
@@ -68,7 +69,8 @@ function reload({ userId, group, saves }: Notice, { removed, failed }: UndoResul
   void refreshOverview();
 }
 
-export function useUndoNotices() {
+/** `onUndone`: Alles aus diesem Erfassen ist gelöscht, und es kam kein neues dazu. */
+export function useUndoNotices(onUndone?: (group: SavedGroup) => void) {
   const userId = useAuth().me?.id ?? null;
   const [state, setState] = useState<State>({ nr: 0, current: null, late: [] });
 
@@ -86,17 +88,23 @@ export function useUndoNotices() {
     [userId],
   );
 
-  const undo = useCallback(async (notice: Notice) => {
-    const guard = userGuard(notice.userId);
-    setState((last) => settle(last, { ...notice, phase: 'busy' }));
-    const outcome = await undoSave(notice.group, guard.isCurrent);
-    const outdated = !guard.isCurrent();
-    guard.end();
-    if (outdated) return;
-    const phase = outcome.failed === 0 ? 'done' : 'failed';
-    setState((last) => settle(last, { ...notice, phase, result: resultText(outcome) }));
-    reload(notice, outcome);
-  }, []);
+  const undone = useLatestRef(onUndone);
+  const undo = useCallback(
+    async (notice: Notice) => {
+      const guard = userGuard(notice.userId);
+      setState((last) => settle(last, { ...notice, phase: 'busy' }));
+      const outcome = await undoSave(notice.group, guard.isCurrent);
+      const outdated = !guard.isCurrent();
+      guard.end();
+      if (outdated) return;
+      const phase = outcome.failed === 0 ? 'done' : 'failed';
+      setState((last) => settle(last, { ...notice, phase, result: resultText(outcome) }));
+      const key = { userId: notice.userId, mpId: notice.group.mpId };
+      if (outcome.failed === 0 && saveCount(key) === notice.saves) undone.current?.(notice.group);
+      reload(notice, outcome);
+    },
+    [undone],
+  );
 
   const dismiss = useCallback((nr: number) => {
     setState((last) => ({

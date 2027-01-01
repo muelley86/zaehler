@@ -51,6 +51,13 @@ export function railItems(me: Me | null): ShellNavItem[] {
   return [HOME, ...(canRecord(me) ? [RECORD] : []), READINGS, REPORTS, ...extra];
 }
 
+/**
+ * Vom offenen Formular (`/erfassen?mp=…`) führt „Erfassen“ zu Rundgang oder Auswahl.
+ * Das ersetzt den Eintrag im Verlauf, damit „Zurück“ nicht durch alle Zähler geht.
+ */
+export const replaceForm = (to: string, pathname: string): { replace?: true } =>
+  to === RECORD_PATH && pathname === RECORD_PATH ? { replace: true } : {};
+
 /** Der Router behandelt `/admin/` wie `/admin`, hier muss es auch so sein. */
 function withoutTrailingSlash(pathname: string): string {
   return pathname.replace(/\/+$/, '') || '/';

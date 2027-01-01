@@ -5,7 +5,7 @@ import { isReadingDue } from '@/lib/readingDue';
 import type { OverviewItem } from './monthTable';
 
 /** Jüngeres von Server-Ablesung und noch nicht übertragenem Stand. */
-function latestReadingAt(item: OverviewItem): string | null {
+export function latestReadingAt(item: OverviewItem): string | null {
   const { last_reading_at: server, pending_reading_at: pending } = item;
   if (server === null) return pending;
   if (pending === null) return server;

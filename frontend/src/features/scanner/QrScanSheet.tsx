@@ -24,6 +24,7 @@ import { Camera, X } from 'lucide-react';
 import { useScrollLock } from '@/components/ui/useScrollLock';
 import { useLatestRef } from '@/lib/useLatestRef';
 import { parseScannedUrl } from './parseScannedUrl';
+import type { ScannedQr } from './parseScannedUrl';
 
 /** Minimaler Subtype der ``html5-qrcode``-API, damit der dynamische Import
  *  TypeScript-strikt bleibt. Wir nutzen nur den Konstruktor + start/stop.
@@ -81,9 +82,11 @@ function isIphoneChrome(): boolean {
 interface QrScanSheetProps {
   open: boolean;
   onClose: () => void;
+  /** Statt der Navigation nach `/erfassen`, wenn die Seite selbst entscheidet. */
+  onScanned?: (scanned: ScannedQr) => void;
 }
 
-export function QrScanSheet({ open, onClose }: QrScanSheetProps) {
+export function QrScanSheet({ open, onClose, onScanned }: QrScanSheetProps) {
   const navigate = useNavigate();
   const instanceRef = useRef<Html5QrcodeInstance | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -100,6 +103,7 @@ export function QrScanSheet({ open, onClose }: QrScanSheetProps) {
   // Damit bleibt der Camera-Effect unabhängig vom Render-Zyklus stabil.
   const navigateRef = useLatestRef(navigate);
   const onCloseRef = useLatestRef(onClose);
+  const onScannedRef = useLatestRef(onScanned);
 
   // Stop & clear in einem zentralen Helper, damit Unmount, manueller Close
   // und Erfolgs-Pfad alle dieselbe Cleanup-Sequenz verwenden.
@@ -213,7 +217,8 @@ export function QrScanSheet({ open, onClose }: QrScanSheetProps) {
               result.kind === 'token'
                 ? `/erfassen?token=${result.token}`
                 : `/erfassen?mp=${result.mp}`;
-            void navigateRef.current(target);
+            if (onScannedRef.current) onScannedRef.current(result);
+            else void navigateRef.current(target);
             onCloseRef.current();
           },
           () => {
@@ -320,7 +325,7 @@ export function QrScanSheet({ open, onClose }: QrScanSheetProps) {
     };
     // navigate und onClose absichtlich NICHT in den Deps — wir lesen sie
     // über die Refs und vermeiden dadurch unnötige Stream-Neustarts.
-  }, [open, teardown, navigateRef, onCloseRef]);
+  }, [open, teardown, navigateRef, onCloseRef, onScannedRef]);
 
   // Scrollsperre + ESC analog zur Sheet-Komponente. Der Scanner braucht
   // ein eigenes Layout (Vollbild Video), darum kein Re-Use des Sheet-UI.

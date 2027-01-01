@@ -113,9 +113,19 @@
   auf Position 0.
 - `Sheet` mit `dismissible={false}` schließt nur per Knopf, nicht per Escape, Hintergrund oder
   Wegziehen: während des Speicherns (sonst geht die Fehlermeldung verloren) und bei Backup-Codes.
-- `/erfassen` merkt sich die gewählte Messstelle im Verlaufseintrag (`location.state.mpId`). Nach einem
-  App-Update lädt der Service Worker die Seite neu; ohne das stünde still die erste Messstelle da.
-  Eingetippte Werte gehen dabei weiterhin verloren.
+- **Erfassen** (`features/recording/`): Die Adresse nennt immer, was zu sehen ist, und übersteht so das
+  Neuladen nach einem App-Update. Nie still eine Messstelle vorwählen, der Stand landete sonst beim
+  falschen Zähler.
+  - `/erfassen` setzt den Rundgang fort, ohne Rundgang zeigt es die Auswahl. `?mp=7` ist das Formular,
+    `&monat=2026-12` die angetippte Lücke, `?token=` wird durch `?mp=` ersetzt. `?ansicht=liste` zeigt
+    die Auswahl neben einem laufenden Rundgang, `?ansicht=abschluss` dessen Ergebnis
+    (`recordAddress.ts`).
+  - Der Rundgang (`round.ts`) liegt mit den Entwürfen im `sessionStorage` und gilt nur am selben Tag.
+    Gestartet wird er mit `writeRound(userId, startRound(ids))` und dem Wechsel zu `/erfassen`.
+  - Wechsel im Rundgang ersetzen den Verlaufseintrag, damit „Zurück“ zur Übersicht führt; nur die Auswahl
+    aus der Liste ist ein eigener Schritt.
+  - Mit der Übersicht abgeglichen wird beim Betreten von `/erfassen` und beim Weitergehen, nie während
+    ein Zähler offen ist.
 - Seitenüberschrift (`components/ui/LargeTitle.tsx`): einzige Quelle der `h1`. Am Handy steht sie per
   Portal in der Kopfzeile, `headerAction` ergänzt dort einen Knopf; `trailing` und `subtitle` bleiben
   auf der Seite. Ab 768 px steht der Titel auf der Seite und bleibt beim Scrollen oben stehen.

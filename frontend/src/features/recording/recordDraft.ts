@@ -1,7 +1,7 @@
 /**
  * Angefangene Eingaben je Benutzer und Messstelle im `sessionStorage`, damit ein
  * Neuladen (App-Update, Kamera) sie nicht kostet. Sie gelten nur am selben Tag.
- * Im selben Objekt liegen später weitere Felder; unbekannte bleiben beim
+ * Im selben Objekt liegt der Rundgang (`round`); andere Felder bleiben beim
  * Schreiben stehen. Ein gesperrter oder voller Speicher stört das Erfassen nicht.
  */
 
@@ -19,10 +19,10 @@ type JsonObject = Record<string, unknown>;
 
 const keyOf = (userId: number): string => `app.record.${userId}`;
 
-const isObject = (value: unknown): value is JsonObject =>
+export const isObject = (value: unknown): value is JsonObject =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-function readSession(userId: number): JsonObject {
+export function readSession(userId: number): JsonObject {
   try {
     const parsed: unknown = JSON.parse(window.sessionStorage.getItem(keyOf(userId)) ?? 'null');
     return isObject(parsed) ? parsed : {};
@@ -31,7 +31,7 @@ function readSession(userId: number): JsonObject {
   }
 }
 
-function writeSession(userId: number, session: JsonObject): void {
+export function writeSession(userId: number, session: JsonObject): void {
   try {
     if (Object.keys(session).length === 0) window.sessionStorage.removeItem(keyOf(userId));
     else window.sessionStorage.setItem(keyOf(userId), JSON.stringify(session));
