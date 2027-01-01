@@ -15,10 +15,8 @@ export function Section({
 }) {
   return (
     <section className={cx('space-y-2', className)}>
-      {header ? (
-        <div className="px-1 text-caption-bold text-tertiary uppercase">{header}</div>
-      ) : null}
-      <div className="overflow-hidden rounded-card border-hairline border-border bg-surface shadow-glass glass dark:shadow-glass-dark">
+      {header ? <div className="px-1 text-headline text-label">{header}</div> : null}
+      <div className="overflow-hidden rounded-card border-hairline border-border bg-surface">
         {children}
       </div>
       {footer ? <div className="px-1 text-caption text-tertiary">{footer}</div> : null}

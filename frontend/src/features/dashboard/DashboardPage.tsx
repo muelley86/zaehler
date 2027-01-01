@@ -35,7 +35,6 @@ import { Filter, Loader2, Plus } from 'lucide-react';
 import { Link } from 'react-router';
 
 import { Button, Card, EmptyState, LargeTitle, Section } from '@/components/ui';
-import { PageGlows } from '@/components/PageGlows';
 import { StaleDataHint } from '@/components/StaleDataHint';
 import { formatDateDe } from '@/lib/format';
 import { useFilterPrefs } from '@/features/prefs/filter-prefs-context';
@@ -313,9 +312,8 @@ export function DashboardPage() {
 
 function PageContainer({ children }: { children: ReactNode }) {
   return (
-    <div className="relative min-h-full overflow-hidden bg-bg md:overflow-clip">
-      <PageGlows accent="electricity" />
-      <div className="relative z-10 space-y-5 p-4 pb-12 md:p-7">{children}</div>
+    <div className="min-h-full bg-bg">
+      <div className="space-y-5 p-4 pb-12 md:p-7">{children}</div>
     </div>
   );
 }

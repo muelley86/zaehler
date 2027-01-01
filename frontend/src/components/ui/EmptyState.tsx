@@ -12,7 +12,7 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-3 rounded-card border-hairline border-border bg-surface p-10 text-center shadow-glass glass dark:shadow-glass-dark">
+    <div className="flex flex-col items-center justify-center gap-3 rounded-card border-hairline border-border bg-surface p-10 text-center">
       {icon ? <div className="text-tertiary">{icon}</div> : null}
       <div className="text-headline text-label">{title}</div>
       {description ? <div className="max-w-sm text-body text-secondary">{description}</div> : null}

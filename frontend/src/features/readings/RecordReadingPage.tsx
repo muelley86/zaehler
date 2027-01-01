@@ -14,7 +14,6 @@ import {
   TextField,
   TypeBadge,
 } from '@/components/ui';
-import { PageGlows } from '@/components/PageGlows';
 import { isValidToken } from '@/features/scanner/parseScannedUrl';
 import { ApiError, NetworkError, api, errorMessage, isPlausibilityWarning } from '@/lib/api';
 import { StaleDataHint } from '@/components/StaleDataHint';
@@ -408,7 +407,6 @@ export function RecordReadingPage() {
           <div
             data-testid="record-param-warning"
             className="flex items-start justify-between gap-3 rounded-card border-hairline border-warning/40 bg-warning/10 p-3 text-caption text-secondary"
-            style={{ borderColor: 'var(--gas)' }}
           >
             <span>{paramWarning}</span>
             <button
@@ -843,7 +841,7 @@ function ReadingsForm({
       <Section header="Zeitpunkt & Notiz">
         <div className="space-y-3 p-5">
           <div>
-            <span className="mb-1.5 block text-caption-bold text-tertiary uppercase">Ablesung</span>
+            <span className="mb-1.5 block text-caption-bold text-tertiary">Ablesung</span>
             <div className="flex gap-1.5">
               <button
                 type="button"
@@ -1250,7 +1248,7 @@ function StickySave({
   return (
     <div
       data-testid="save-bar"
-      className="fixed right-0 bottom-[calc(env(safe-area-inset-bottom)+72px)] left-0 z-30 space-y-2 border-t-hairline border-border bg-surface-high px-4 py-3 glass md:static md:bottom-auto md:border-0 md:bg-transparent md:p-0 md:pt-2"
+      className="fixed right-0 bottom-[calc(env(safe-area-inset-bottom)+72px)] left-0 z-30 space-y-2 border-t-hairline border-border bg-surface-high px-4 py-3 md:static md:bottom-auto md:border-0 md:bg-transparent md:p-0 md:pt-2"
     >
       {error ? (
         <div
@@ -1266,7 +1264,6 @@ function StickySave({
           role="status"
           data-testid="record-photo-warning"
           className="rounded-card border-hairline border-warning/40 bg-warning/10 p-3 text-caption text-secondary"
-          style={{ borderColor: 'var(--gas)' }}
         >
           {warning}
         </div>
@@ -1296,9 +1293,8 @@ function StickySave({
 
 function PageContainer({ children }: { children: React.ReactNode }) {
   return (
-    <div className="relative min-h-full overflow-hidden bg-bg md:overflow-clip">
-      <PageGlows accent="electricity" />
-      <div className="relative z-10 p-4 md:p-7">{children}</div>
+    <div className="min-h-full bg-bg">
+      <div className="p-4 md:p-7">{children}</div>
     </div>
   );
 }

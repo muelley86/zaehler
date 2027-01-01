@@ -4,7 +4,6 @@ import { KeyRound } from 'lucide-react';
 import { useNavigate } from 'react-router';
 
 import { Button, Card, LargeTitle, TextField } from '@/components/ui';
-import { PageGlows } from '@/components/PageGlows';
 import { ApiError, api } from '@/lib/api';
 import type { Me } from '@/lib/types';
 import { useAuth } from './auth-context';
@@ -44,11 +43,10 @@ export function ChangePasswordPage() {
   // Force-change-Modus: kein AppShell drum, zentrierte Karte mit Glows.
   if (me?.force_password_change) {
     return (
-      <div className="relative flex min-h-full items-center justify-center overflow-hidden bg-bg p-4 pt-safe-top md:overflow-clip">
-        <PageGlows accent="electricity" />
-        <Card className="relative z-10 w-full max-w-sm" padded={false}>
+      <div className="flex min-h-full items-center justify-center bg-bg p-4 pt-safe-top">
+        <Card className="w-full max-w-sm" padded={false}>
           <div className="flex flex-col items-center gap-3 px-6 pt-8 pb-2 text-center">
-            <div className="flex h-14 w-14 items-center justify-center rounded-card text-white shadow-glow-primary bg-gradient-brand">
+            <div className="flex h-14 w-14 items-center justify-center rounded-card bg-brand text-white">
               <KeyRound size={26} strokeWidth={2.5} />
             </div>
             <div>

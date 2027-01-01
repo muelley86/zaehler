@@ -1,31 +1,13 @@
-import { Droplet, Thermometer, type LucideIcon } from 'lucide-react';
+import { Droplet, Thermometer, Zap, type LucideIcon } from 'lucide-react';
 
 import { cx } from './cx';
 
 export type MeterType = 'electricity' | 'water' | 'heating';
 
-const META: Record<
-  MeterType,
-  { label: string; symbol?: string; Icon?: LucideIcon; gradient: string; glow: string }
-> = {
-  electricity: {
-    label: 'Strom',
-    symbol: '⚡',
-    gradient: 'bg-type-electricity',
-    glow: 'shadow-glow-electricity',
-  },
-  water: {
-    label: 'Wasser',
-    Icon: Droplet,
-    gradient: 'bg-type-water',
-    glow: 'shadow-glow-water',
-  },
-  heating: {
-    label: 'Heizung',
-    Icon: Thermometer,
-    gradient: 'bg-type-heating',
-    glow: 'shadow-glow-heating',
-  },
+const META: Record<MeterType, { label: string; Icon: LucideIcon; color: string }> = {
+  electricity: { label: 'Strom', Icon: Zap, color: 'bg-electricity/15 text-electricity' },
+  water: { label: 'Wasser', Icon: Droplet, color: 'bg-water/15 text-water' },
+  heating: { label: 'Heizung', Icon: Thermometer, color: 'bg-oil/15 text-oil' },
 };
 
 // Icon-Kantenlänge je Badge-Größe (passend zu h-7 / h-9 / h-12).
@@ -40,23 +22,21 @@ export function TypeBadge({
   size?: 'sm' | 'md' | 'lg';
   className?: string;
 }) {
-  const meta = META[type];
-  const Icon = meta.Icon;
+  const { label, Icon, color } = META[type];
   return (
     <div
       role="img"
-      aria-label={meta.label}
+      aria-label={label}
       className={cx(
-        'flex shrink-0 items-center justify-center leading-none font-semibold text-white',
-        size === 'sm' && 'h-7 w-7 rounded-[9px] text-[13px]',
-        size === 'md' && 'h-9 w-9 rounded-[11.5px] text-base',
-        size === 'lg' && 'h-12 w-12 rounded-[15.4px] text-[22px]',
-        meta.gradient,
-        meta.glow,
+        'flex shrink-0 items-center justify-center rounded-pill',
+        size === 'sm' && 'h-7 w-7',
+        size === 'md' && 'h-9 w-9',
+        size === 'lg' && 'h-12 w-12',
+        color,
         className,
       )}
     >
-      {Icon ? <Icon size={ICON_SIZE[size]} aria-hidden /> : meta.symbol}
+      <Icon size={ICON_SIZE[size]} aria-hidden />
     </div>
   );
 }

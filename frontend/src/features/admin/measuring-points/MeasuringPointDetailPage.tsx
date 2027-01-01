@@ -325,7 +325,7 @@ function MeasuringPointTitle({
     <div className="flex items-start gap-3">
       <TypeBadge type={mp.type} size="lg" />
       <div className="min-w-0 flex-1">
-        <div className="text-caption-bold text-tertiary uppercase">Messstelle</div>
+        <div className="text-caption-bold text-tertiary">Messstelle</div>
         {editing ? (
           <form onSubmit={(e) => void save(e)} className="mt-1 space-y-2">
             <TextField
@@ -398,7 +398,7 @@ function StammdatenCard({
   return (
     <Card>
       <div className="flex items-start justify-between gap-2">
-        <div className="text-caption-bold text-tertiary uppercase">Stammdaten</div>
+        <div className="text-caption-bold text-tertiary">Stammdaten</div>
         {!editing ? (
           <Button
             type="button"
@@ -1122,7 +1122,7 @@ function ReplaceMeterForm({
         />
       ) : null}
       <div>
-        <div className="mb-2 text-caption-bold text-tertiary uppercase">Endstände (alt)</div>
+        <div className="mb-2 text-caption-bold text-tertiary">Endstände (alt)</div>
         <div className="space-y-2">
           {obis.map((code) => (
             <TextField
@@ -1138,7 +1138,7 @@ function ReplaceMeterForm({
         </div>
       </div>
       <div>
-        <div className="mb-2 text-caption-bold text-tertiary uppercase">Anfangsstände (neu)</div>
+        <div className="mb-2 text-caption-bold text-tertiary">Anfangsstände (neu)</div>
         <div className="space-y-2">
           {obis.map((code) => (
             <TextField
@@ -1688,9 +1688,7 @@ function HeatingRegisterEditor({
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <div className="text-caption-bold text-tertiary uppercase">
-          Register am aktiven Zähler verwalten
-        </div>
+        <div className="text-caption-bold text-tertiary">Register am aktiven Zähler verwalten</div>
         <Button
           type="button"
           variant="plain"

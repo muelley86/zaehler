@@ -40,14 +40,14 @@ export function LargeTitle({
         // seitlich hervorschaut. Setzt voraus, dass kein Vorfahre einen Scroll-
         // Container bildet (Seiten-Container: md:overflow-clip statt -hidden).
         sticky &&
-          'md:sticky md:top-0 md:z-10 md:-mx-7 md:-mt-1 md:border-b-hairline md:border-separator md:bg-bg/80 md:px-8 md:pt-3 md:backdrop-blur-md',
+          'md:sticky md:top-0 md:z-10 md:-mx-7 md:-mt-1 md:border-b-hairline md:border-separator md:bg-bg md:px-8 md:pt-3',
         className,
       )}
     >
       {/* flex-wrap: passen Titel und Aktionen nicht nebeneinander (Handy), rutschen die Aktionen
           unter den Titel statt rechts aus dem Bild. */}
       <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
-        <h1 className="min-w-0 text-title-2 wrap-break-word hyphens-auto text-label md:text-display">
+        <h1 className="min-w-0 text-title-2 wrap-break-word hyphens-auto text-label md:text-title-1">
           {title}
         </h1>
         {trailing ? <div className="pb-1.5">{trailing}</div> : null}

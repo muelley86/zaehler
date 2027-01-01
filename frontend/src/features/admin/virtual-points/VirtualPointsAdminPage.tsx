@@ -151,7 +151,7 @@ function VmpCard({
     <Card>
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-card text-white shadow-glow-primary bg-gradient-primary">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-card bg-primary-fill text-white">
             <Sigma size={20} strokeWidth={2} />
           </div>
           <div className="min-w-0">
@@ -347,7 +347,7 @@ function VmpForm({
       </Select>
 
       <div className="space-y-2">
-        <div className="text-caption-bold text-tertiary uppercase">Komponenten</div>
+        <div className="text-caption-bold text-tertiary">Komponenten</div>
         {components.length === 0 ? (
           <div className="text-caption text-tertiary">
             Diese Verrechnung hat keine Komponenten — sie liefert keine Werte, bis Komponenten

@@ -557,7 +557,7 @@ function CreateForm({
         </button>
       ) : type === null ? (
         <div className="space-y-2 p-5">
-          <div className="text-caption-bold text-tertiary uppercase">Welcher Messstellen-Typ?</div>
+          <div className="text-caption-bold text-tertiary">Welcher Messstellen-Typ?</div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             {(['electricity', 'water', 'heating'] as MeterType[]).map((t) => (
               <button
@@ -934,7 +934,7 @@ function RegisterDraftList({
   }
   return (
     <div className="space-y-2">
-      <div className="text-caption-bold text-tertiary uppercase">Register</div>
+      <div className="text-caption-bold text-tertiary">Register</div>
       {registers.map((r, idx) => (
         <div key={idx} className="space-y-2 rounded-card border-hairline border-border bg-fill p-3">
           <div className="flex items-start gap-2">

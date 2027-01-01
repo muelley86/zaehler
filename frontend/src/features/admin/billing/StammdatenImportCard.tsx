@@ -91,9 +91,7 @@ export function StammdatenImportCard({ onApplied }: { onApplied: () => void }) {
           Gültigkeitsdatum nachgetragen, Abweichungen nur gemeldet.
         </p>
         <label className="block">
-          <span className="mb-1.5 block text-caption-bold text-tertiary uppercase">
-            Import-Datei
-          </span>
+          <span className="mb-1.5 block text-caption-bold text-tertiary">Import-Datei</span>
           <input
             type="file"
             accept="application/json,.json"

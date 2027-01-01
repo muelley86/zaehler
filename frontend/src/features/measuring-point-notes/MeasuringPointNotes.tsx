@@ -206,7 +206,7 @@ export function MeasuringPointNotes({ mpId, variant }: MeasuringPointNotesProps)
   return (
     <Card>
       <div className="flex items-center justify-between">
-        <div className="text-caption-bold text-tertiary uppercase">Notizen</div>
+        <div className="text-caption-bold text-tertiary">Notizen</div>
         {notes !== null ? (
           <div className="inline-flex items-center gap-1.5 text-caption text-tertiary">
             <StickyNote size={14} />

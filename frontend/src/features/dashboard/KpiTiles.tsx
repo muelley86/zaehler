@@ -68,7 +68,7 @@ export function KpiTiles({ tiles, compareLabel }: KpiTilesProps) {
       <ul className="flex flex-wrap gap-px bg-separator">
         {tiles.map((tile) => (
           <li key={tile.key} className="grow basis-[40%] space-y-1 bg-surface p-4 md:basis-[22%]">
-            <div className="text-caption-bold text-tertiary uppercase">
+            <div className="text-caption-bold text-tertiary">
               <TileLabel tile={tile} />
             </div>
             <div className="num text-title-3 text-label">

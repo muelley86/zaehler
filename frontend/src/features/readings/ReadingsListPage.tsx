@@ -26,7 +26,6 @@ import {
   TypeBadge,
 } from '@/components/ui';
 import type { DropdownOption } from '@/components/ui';
-import { PageGlows } from '@/components/PageGlows';
 import { StaleDataHint } from '@/components/StaleDataHint';
 import { PendingEntriesSection } from '@/features/offline/PendingEntriesSection';
 import { ApiError, api, isPlausibilityWarning, errorMessage } from '@/lib/api';
@@ -758,7 +757,7 @@ export function ReadingsListPage() {
       </Section>
 
       {selectMode ? (
-        <div className="shadow-card sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-card border-hairline border-border bg-surface-solid/95 p-3 backdrop-blur-sm md:top-[4.5rem]">
+        <div className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-card border-hairline border-border bg-surface-solid p-3 md:top-[4.5rem]">
           <span className="text-body-sm font-semibold text-label">{selected.size} ausgewählt</span>
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <Button
@@ -917,9 +916,8 @@ function LoadErrorBox({ message, onRetry }: { message: string; onRetry: () => vo
 
 function PageContainer({ children }: { children: React.ReactNode }) {
   return (
-    <div className="relative min-h-full overflow-hidden bg-bg md:overflow-clip">
-      <PageGlows accent="electricity" />
-      <div className="relative z-10 space-y-5 p-4 pb-12 md:p-7">{children}</div>
+    <div className="min-h-full bg-bg">
+      <div className="space-y-5 p-4 pb-12 md:p-7">{children}</div>
     </div>
   );
 }
@@ -1385,7 +1383,7 @@ function PhotoEditField({
 
   return (
     <div className="space-y-2">
-      <div className="text-caption-bold text-tertiary uppercase">Fotos ({total}/6)</div>
+      <div className="text-caption-bold text-tertiary">Fotos ({total}/6)</div>
       <input
         ref={cameraInputRef}
         type="file"

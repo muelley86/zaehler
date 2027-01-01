@@ -591,9 +591,7 @@ function PrintParamsPanel({
   return (
     <div className="rounded-card border-hairline border-border bg-fill/40 p-4">
       <div className="mb-3 flex items-center justify-between">
-        <span className="text-caption-bold text-tertiary uppercase">
-          Druckparameter — {layout.name}
-        </span>
+        <span className="text-caption-bold text-tertiary">Druckparameter — {layout.name}</span>
         {override ? (
           <button
             type="button"
@@ -686,7 +684,7 @@ function TokenRow({
         className="h-4 w-4 accent-primary"
         aria-label={`Token ${token.token} zur Auswahl hinzufügen`}
       />
-      <div className="rounded-card border-hairline border-border bg-white p-1.5 shadow-glass">
+      <div className="rounded-card border-hairline border-border bg-white p-1.5">
         <img
           src={previewUrl}
           alt={`QR ${token.token}`}

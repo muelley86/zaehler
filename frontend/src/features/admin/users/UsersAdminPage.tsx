@@ -113,7 +113,7 @@ export function UsersAdminPage() {
         <Card padded={false}>
           {/* Desktop-Tabelle */}
           <div className="hidden xl:block">
-            <div className="grid grid-cols-[40px_minmax(0,1.4fr)_minmax(0,1.3fr)_100px_108px_minmax(0,1.1fr)_120px] items-center gap-3 border-b-hairline border-separator px-5 py-3 text-micro text-tertiary uppercase">
+            <div className="grid grid-cols-[40px_minmax(0,1.4fr)_minmax(0,1.3fr)_100px_108px_minmax(0,1.1fr)_120px] items-center gap-3 border-b-hairline border-separator px-5 py-3 text-micro text-tertiary">
               <div />
               <div>Benutzer</div>
               <div>E-Mail</div>
@@ -144,7 +144,7 @@ export function UsersAdminPage() {
 function UserAvatar({ user, size = 32 }: { user: UserRead; size?: number }) {
   const initial = user.username[0]?.toUpperCase() ?? '?';
   const gradient =
-    user.role === 'admin' ? 'text-white bg-gradient-primary' : 'bg-fill-strong text-label';
+    user.role === 'admin' ? 'text-white bg-primary-fill' : 'bg-fill-strong text-label';
   return (
     <div
       className={cx('flex shrink-0 items-center justify-center rounded-full font-bold', gradient)}
@@ -185,7 +185,7 @@ function BillingMarker({ user }: { user: UserRead }) {
   return (
     <span
       data-testid="user-billing-marker"
-      className="rounded-badge bg-primary-soft px-1.5 py-0.5 text-micro font-semibold text-primary-deep uppercase"
+      className="rounded-badge bg-primary-soft px-1.5 py-0.5 text-micro font-semibold text-primary-deep"
     >
       Abrechnung
     </span>
@@ -244,7 +244,7 @@ function UserRow({
           <div className="flex items-baseline gap-2">
             <span className="truncate text-body font-semibold text-label">{user.username}</span>
             {isSelf ? (
-              <span className="rounded-badge bg-primary-soft px-1.5 py-0.5 text-micro font-semibold text-primary-deep uppercase">
+              <span className="rounded-badge bg-primary-soft px-1.5 py-0.5 text-micro font-semibold text-primary-deep">
                 Du
               </span>
             ) : null}
@@ -370,7 +370,7 @@ function UserListItem({
             <RoleBadge role={user.role} />
             <BillingMarker user={user} />
             {isSelf ? (
-              <span className="rounded-badge bg-primary-soft px-1.5 py-0.5 text-micro font-semibold text-primary-deep uppercase">
+              <span className="rounded-badge bg-primary-soft px-1.5 py-0.5 text-micro font-semibold text-primary-deep">
                 Du
               </span>
             ) : null}

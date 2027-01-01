@@ -137,7 +137,7 @@ function CreateMasterView<TAssignment, TMaster>({
   if (!config.createMaster) return null;
   return (
     <div className="space-y-3">
-      <div className="text-caption-bold text-tertiary uppercase">{config.createMaster.label}</div>
+      <div className="text-caption-bold text-tertiary">{config.createMaster.label}</div>
       {config.createMaster.render({
         onCreated: (m) => {
           onMasterCreated(m);

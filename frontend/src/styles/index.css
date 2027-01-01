@@ -57,10 +57,8 @@
   --radius-pill: 10px;
   --radius-badge: 6px;
 
-  --shadow-glass:
-    0 1px 0 rgba(255, 255, 255, 0.6) inset, 0 1px 2px rgba(60, 40, 20, 0.04),
-    0 8px 24px rgba(60, 40, 20, 0.06);
-  --shadow-glass-dark: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 8px 24px rgba(0, 0, 0, 0.3);
+  /* Nur für Schwebendes: Auswahllisten, Dialoge, gezogene Zeilen. */
+  --shadow-float: 0 12px 32px rgb(0 0 0 / 0.18);
 
   --text-display: 2.25rem;
   --text-display--line-height: 2.5rem;
@@ -173,7 +171,6 @@
   --primary-soft: #dcebe1;
   --accent-tint: #dcebe1;
   --primary-fill: #14532f;
-  --primary-fill-end: #14532f;
   --success: #1b6e3c;
   --success-fill: #1b6e3c;
   --warning: #8a4b00;
@@ -218,7 +215,6 @@
   --primary-soft: #1f3d2d;
   --accent-tint: #1f3d2d;
   --primary-fill: #2b6b4b;
-  --primary-fill-end: #2b6b4b;
   --success: #7fd49c;
   --success-fill: #1f6b3e;
   --warning: #ffc46b;
@@ -317,88 +313,12 @@
 }
 
 /* ===========================================================
-   glass — Standard-Glas-Effekt für Karten/Sheets/Sidebars
-   =========================================================== */
-@utility glass {
-  /* Ohne eigene -webkit--Zeile: Der Build ergänzt sie selbst und würde sonst die
-     Standard-Eigenschaft streichen. @utility statt .glass, damit md:glass greift. */
-  backdrop-filter: blur(40px) saturate(180%);
-}
-
-/* ===========================================================
-   Focus-Ring — auf Glasflächen sichtbar
+   Fokusrahmen
    =========================================================== */
 *:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
   border-radius: inherit;
-}
-
-/* ===========================================================
-   Liquid-Glass Component-Layer — Type-Gradients und -Glows
-   =========================================================== */
-/* Linear-Gradients für TypeBadge (135deg, color → 70 % alpha) */
-@utility bg-type-electricity {
-  background: linear-gradient(
-    135deg,
-    var(--electricity),
-    color-mix(in oklch, var(--electricity), transparent 30%)
-  );
-}
-@utility bg-type-gas {
-  background: linear-gradient(135deg, var(--gas), color-mix(in oklch, var(--gas), transparent 30%));
-}
-@utility bg-type-water {
-  background: linear-gradient(
-    135deg,
-    var(--water),
-    color-mix(in oklch, var(--water), transparent 30%)
-  );
-}
-@utility bg-type-oil {
-  background: linear-gradient(135deg, var(--oil), color-mix(in oklch, var(--oil), transparent 30%));
-}
-@utility bg-type-heating {
-  background: linear-gradient(135deg, var(--oil), color-mix(in oklch, var(--oil), transparent 30%));
-}
-@utility bg-gradient-primary {
-  background: linear-gradient(135deg, var(--primary-fill), var(--primary-fill-end));
-}
-/* Markenfarbe für Logo und Schmucksymbole; nie unter Text (Kontrast zu gering). */
-@utility bg-gradient-brand {
-  background: linear-gradient(135deg, var(--primary), oklch(0.62 0.17 50));
-}
-
-/* Type-Glows: warmer Drop-Shadow + Inset-Highlight */
-@utility shadow-glow-primary {
-  box-shadow:
-    0 4px 12px oklch(0.72 0.17 55 / 0.55),
-    0 1px 0 rgba(255, 255, 255, 0.3) inset;
-}
-@utility shadow-glow-electricity {
-  box-shadow:
-    0 4px 12px oklch(0.78 0.16 80 / 0.4),
-    0 1px 0 rgba(255, 255, 255, 0.3) inset;
-}
-@utility shadow-glow-gas {
-  box-shadow:
-    0 4px 12px oklch(0.72 0.14 35 / 0.4),
-    0 1px 0 rgba(255, 255, 255, 0.3) inset;
-}
-@utility shadow-glow-water {
-  box-shadow:
-    0 4px 12px oklch(0.7 0.13 220 / 0.4),
-    0 1px 0 rgba(255, 255, 255, 0.3) inset;
-}
-@utility shadow-glow-oil {
-  box-shadow:
-    0 4px 12px oklch(0.55 0.1 40 / 0.4),
-    0 1px 0 rgba(255, 255, 255, 0.3) inset;
-}
-@utility shadow-glow-heating {
-  box-shadow:
-    0 4px 12px oklch(0.55 0.1 40 / 0.4),
-    0 1px 0 rgba(255, 255, 255, 0.3) inset;
 }
 
 /* Systemeinstellung „Bewegung reduzieren“: Übergänge und Animationen praktisch abschalten. */

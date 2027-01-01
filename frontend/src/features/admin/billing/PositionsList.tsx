@@ -41,7 +41,7 @@ import type { PositionGroup } from './positionGroups';
 const GRIP =
   'flex h-8 w-8 shrink-0 cursor-grab touch-none items-center justify-center rounded-full text-tertiary hover:bg-fill-strong hover:text-label active:cursor-grabbing';
 
-const DRAGGING = 'relative z-20 opacity-90 shadow-glass';
+const DRAGGING = 'relative z-20 opacity-90 shadow-float';
 
 // Stabile Optionen: `useSensor` memoisiert über das Options-Objekt.
 const POINTER_OPTIONS = { activationConstraint: { distance: 5 } };

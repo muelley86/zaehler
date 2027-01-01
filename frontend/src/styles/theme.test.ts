@@ -87,3 +87,39 @@ describe.each<Theme>(['light', 'dark'])('Farben %s', (theme) => {
     expect(contrast(color(fg), color(bg))).toBeGreaterThanOrEqual(MIN_CONTRAST);
   });
 });
+
+describe('Altlasten des früheren Aussehens', () => {
+  const sources = Object.entries(
+    import.meta.glob<string>('../**/*.{tsx,css}', {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    }),
+  ).filter(([file]) => !file.includes('.test.'));
+  /** Kamera- und Fotoansicht liegen immer auf Schwarz, der Rechnungsanhang ist ein Druckbogen. */
+  const ALLOWED: Record<string, string[]> = {
+    'backdrop-blur': ['QrScanSheet.tsx', 'PhotoLightbox.tsx'],
+    'shadow-card': ['BillingAttachmentPage.tsx'],
+  };
+
+  it.each([
+    ['PageGlows', /PageGlows/],
+    ['shadow-glow', /shadow-glow/],
+    ['glass', /(?<![\w-])(md:)?glass(?![\w-])/],
+    ['shadow-glass', /shadow-glass/],
+    ['shadow-card', /shadow-card/],
+    ['backdrop-blur', /backdrop-blur/],
+    ['bg-gradient', /bg-gradient-(primary|brand)/],
+    ['bg-type', /bg-type-/],
+    ['uppercase', /(?<![\w-])uppercase(?![\w-])/],
+  ])('kein „%s“ mehr im Code', (name, pattern) => {
+    expect(sources.length).toBeGreaterThan(50);
+    const hits = sources
+      .filter(([file, code]) => {
+        const allowed = ALLOWED[name]?.some((end) => file.endsWith(end)) ?? false;
+        return !allowed && pattern.test(code);
+      })
+      .map(([file]) => file);
+    expect(hits).toEqual([]);
+  });
+});

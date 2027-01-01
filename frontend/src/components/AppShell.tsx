@@ -76,7 +76,7 @@ function LogoLockup({ size = 'md', versionTestId }: { size?: 'sm' | 'md'; versio
     <div className="flex items-center gap-2.5" data-testid="logo-lockup">
       <div
         className={cx(
-          'flex shrink-0 items-center justify-center rounded-[9px] text-white shadow-glow-primary bg-gradient-brand',
+          'flex shrink-0 items-center justify-center rounded-[9px] bg-brand text-white',
           square,
         )}
       >
@@ -99,7 +99,7 @@ function Avatar({ name, role }: { name: string; role: string }) {
   const initial = (name[0] ?? '?').toUpperCase();
   return (
     <div className="flex min-w-0 flex-1 items-center gap-2.5">
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-body-sm font-bold text-white bg-gradient-primary">
+      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary-fill text-body-sm font-bold text-white">
         {initial}
       </div>
       <div className="min-w-0 flex-1">
@@ -159,7 +159,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           'hidden md:flex md:w-60 md:shrink-0 md:flex-col',
           // Am Viewport fixiert: bleibt stehen, während die Seite scrollt.
           'md:sticky md:top-0 md:h-dvh md:self-start',
-          'md:border-r-hairline md:border-border md:bg-surface md:glass',
+          'md:border-r-hairline md:border-border md:bg-surface',
           'md:px-3 md:pt-5 md:pt-safe-top md:pb-3',
         )}
       >
@@ -208,7 +208,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
           {isAdmin && (
             <>
-              <div className="px-2.5 pt-4 pb-1.5 text-caption-bold text-tertiary uppercase">
+              <div className="px-2.5 pt-4 pb-1.5 text-caption-bold text-tertiary">
                 Administration
               </div>
               {ADMIN_NAV.map((n) => (
@@ -231,9 +231,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
           {billingSections.length > 0 && (
             <>
-              <div className="px-2.5 pt-4 pb-1.5 text-caption-bold text-tertiary uppercase">
-                Abrechnung
-              </div>
+              <div className="px-2.5 pt-4 pb-1.5 text-caption-bold text-tertiary">Abrechnung</div>
               {billingSections.map((n) => (
                 <NavLink key={n.to} to={n.to} className={sidebarLink} data-testid="sidebar-billing">
                   {(state) => (
@@ -312,7 +310,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {/* Mobile-Header */}
         <header
           data-testid="app-mobile-header"
-          className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b-hairline border-border bg-surface px-4 pt-safe-top pb-2.5 glass md:hidden"
+          className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b-hairline border-border bg-surface px-4 pt-safe-top pb-2.5 md:hidden"
         >
           <div className="pt-3">
             <LogoLockup size="sm" versionTestId="mobile-version" />
@@ -352,7 +350,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           data-testid="app-tabbar"
           className={cx(
             'fixed right-0 bottom-0 left-0 z-20 grid grid-cols-4',
-            'border-t-hairline border-border bg-surface-high glass',
+            'border-t-hairline border-border bg-surface-high',
             'pb-safe-bottom md:hidden',
           )}
         >
@@ -373,7 +371,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   <span
                     className={cx(
                       'flex h-9 w-9 items-center justify-center rounded-[12px]',
-                      'text-white shadow-glow-primary bg-gradient-primary',
+                      'bg-primary-fill text-white',
                       isActive && 'ring-2 ring-primary ring-offset-2 ring-offset-surface-high',
                     )}
                   >

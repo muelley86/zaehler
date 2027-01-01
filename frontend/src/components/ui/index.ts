@@ -12,6 +12,7 @@ export { Section } from './Section';
 export { Select } from './Select';
 export { Sheet } from './Sheet';
 export { SingleSelectDropdown } from './SingleSelectDropdown';
+export { PageSkeleton, Skeleton } from './Skeleton';
 export { Switch } from './Switch';
 export { TextField } from './TextField';
 export { TypeBadge } from './TypeBadge';

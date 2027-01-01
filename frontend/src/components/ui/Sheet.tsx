@@ -104,7 +104,7 @@ export function Sheet({
   if (typeof document === 'undefined') return null;
 
   // Render via Portal direkt auf document.body. Kritisch für iOS Safari:
-  // Ein Ancestor mit ``backdrop-filter`` (.glass) oder ``transform`` macht
+  // Ein Ancestor mit ``filter`` oder ``transform`` macht
   // das Element zum containing block für ``position: fixed``, wodurch das
   // Sheet auf die Container-Größe schrumpft — sichtbar als "kleines
   // graues Fenster" statt eines viewport-füllenden Modals.
@@ -114,7 +114,7 @@ export function Sheet({
         type="button"
         aria-label="Sheet schließen"
         onClick={onClose}
-        className="absolute inset-0 bg-black/40 backdrop-blur-xs"
+        className="absolute inset-0 bg-black/40"
       />
       <div
         ref={panelRef}
@@ -123,15 +123,15 @@ export function Sheet({
         aria-labelledby={titleId}
         onKeyDown={handlePanelKeyDown}
         className={cx(
-          'relative z-10 w-full max-w-lg border-hairline border-border bg-surface-high glass',
-          'shadow-glass dark:shadow-glass-dark',
+          'relative z-10 w-full max-w-lg border-hairline border-border bg-surface-high',
+          'shadow-float',
           'rounded-t-sheet md:rounded-card',
           'md:max-h-[80vh]',
           'max-h-[90vh] overflow-y-auto pb-[env(safe-area-inset-bottom)]',
         )}
       >
         {/* Handle-Bar nur auf Mobile sichtbar */}
-        <div className="sticky top-0 z-10 bg-surface-high/95 glass">
+        <div className="sticky top-0 z-10 bg-surface-high">
           <div className="flex justify-center pt-2 md:hidden">
             <div className="h-1 w-9 rounded-full bg-fill-strong" />
           </div>

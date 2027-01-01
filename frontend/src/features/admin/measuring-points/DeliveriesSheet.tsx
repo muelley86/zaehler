@@ -105,7 +105,7 @@ export function DeliveriesSheet({
 
         <div>
           <div className="mb-2 flex items-baseline justify-between">
-            <div className="text-caption-bold text-tertiary uppercase">Bisherige Lieferungen</div>
+            <div className="text-caption-bold text-tertiary">Bisherige Lieferungen</div>
             {items.length > 0 ? (
               <div className="num text-caption text-tertiary">
                 Σ {formatDe(totalRefilled)} {register.unit}

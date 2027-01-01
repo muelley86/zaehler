@@ -15,7 +15,7 @@ const MIN_PANEL_SPACE = 240;
  * Generische Popover-Hülle: ein Trigger-Button, der ein schwebendes Panel
  * öffnet. Das Panel wird per Portal an ``document.body`` gerendert und fix
  * positioniert — so entkommt es ``overflow-hidden``/Stacking-Contexts von
- * Vorfahren (z. B. der ``glass``-Filterkarte) und liegt immer obenauf.
+ * Vorfahren (z. B. einer Filterkarte) und liegt immer obenauf.
  * Schließt bei Klick außerhalb und Escape.
  *
  * Basis für {@link MultiSelectDropdown} (Pills/Filter) und
@@ -181,6 +181,7 @@ export function Dropdown({
         ? createPortal(
             <div
               ref={panelRef}
+              data-testid="dropdown-panel"
               style={{
                 position: 'fixed',
                 ...(pos.top !== undefined ? { top: pos.top } : { bottom: pos.bottom }),
@@ -188,7 +189,7 @@ export function Dropdown({
                 width: pos.width,
                 maxHeight: pos.maxHeight,
               }}
-              className="z-50 max-w-[calc(100vw-1rem)] overflow-hidden rounded-card border-hairline border-border bg-surface-high shadow-glass glass dark:shadow-glass-dark"
+              className="z-50 max-w-[calc(100vw-1rem)] overflow-hidden rounded-card border-hairline border-border bg-surface-high shadow-float"
             >
               {content}
             </div>,
