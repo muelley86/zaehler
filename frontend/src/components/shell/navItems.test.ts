@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Me, UserRole } from '@/lib/types';
 
-import { parentPath, railItems, tabItems } from './navItems';
+import { activeTab, parentPath, railItems, tabItems } from './navItems';
 
 function user(role: UserRole, can_billing = false): Me {
   return {
@@ -87,5 +87,21 @@ describe('parentPath', () => {
   it('führt ohne Adminrechte nie auf eine gesperrte Seite', () => {
     expect(parentPath('/admin/abrechnungskreise', user('reader', true))).toBe('/mehr');
     expect(parentPath('/verrechnung/4', user('recorder'))).toBe('/auswertungen');
+  });
+});
+
+describe('activeTab', () => {
+  it.each([
+    ['/', '/'],
+    ['/erfassungen', '/erfassungen'],
+    ['/mehr', '/mehr'],
+    ['/sync', '/mehr'],
+    ['/admin/abrechnungskreise/3/laeufe/9/anhang', '/mehr'],
+  ])('%s gehört zum Reiter %s', (path, tab) => {
+    expect(activeTab(path, user('admin'))).toBe(tab);
+  });
+
+  it('ordnet eine verrechnete Messstelle beim Erfasser den Auswertungen zu', () => {
+    expect(activeTab('/verrechnung/4', user('recorder'))).toBe('/auswertungen');
   });
 });

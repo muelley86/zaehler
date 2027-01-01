@@ -349,12 +349,27 @@ function MeasuringPointTitle({
           </form>
         ) : (
           <div className="flex items-center gap-2">
-            <LargeTitle title={mp.name} sticky={false} />
+            <LargeTitle
+              title={mp.name}
+              sticky={false}
+              headerAction={
+                isAdmin ? (
+                  <button
+                    type="button"
+                    onClick={startEdit}
+                    aria-label="Namen bearbeiten"
+                    className="flex h-11 w-11 items-center justify-center rounded-full"
+                  >
+                    <Pencil size={20} />
+                  </button>
+                ) : undefined
+              }
+            />
             {isAdmin ? (
               <button
                 type="button"
                 onClick={startEdit}
-                className="rounded-full bg-fill p-2 text-tertiary transition-colors hover:bg-fill-strong hover:text-label"
+                className="hidden rounded-full bg-fill p-2 text-tertiary transition-colors hover:bg-fill-strong hover:text-label md:block"
                 aria-label="Namen bearbeiten"
                 title="Namen bearbeiten"
               >

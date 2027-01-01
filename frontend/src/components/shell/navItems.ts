@@ -61,3 +61,9 @@ export function parentPath(pathname: string, me: Me | null): string | null {
   // „laeufe“ ist keine eigene Seite, sondern nur ein Teil der Adresse.
   return pathname.replace(/\/laeufe\/[^/]+$|\/[^/]+$/, '');
 }
+
+/** Reiter, zu dem eine Seite gehört — Unterseiten über ihre übergeordneten Seiten. */
+export function activeTab(pathname: string, me: Me | null): string {
+  const parent = parentPath(pathname, me);
+  return parent === null ? pathname : activeTab(parent, me);
+}

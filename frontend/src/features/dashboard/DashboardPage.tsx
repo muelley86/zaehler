@@ -201,7 +201,7 @@ export function DashboardPage() {
 
   return (
     <PageContainer>
-      <LargeTitle title="Dashboard" />
+      <LargeTitle title="Übersicht" />
       <GlobalDateRange />
       <StaleDataHint servedAt={servedAt} fromCache={fromCache} />
 

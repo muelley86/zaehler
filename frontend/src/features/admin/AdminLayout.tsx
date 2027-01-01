@@ -76,7 +76,7 @@ export function AdminLayout() {
         <div
           ref={stripRef}
           data-testid="admin-tab-strip"
-          className="sticky top-0 z-10 mb-1 overflow-x-auto border-b-hairline border-border bg-bg md:hidden"
+          className="sticky top-(--app-header) z-20 mb-1 overflow-x-auto border-b-hairline border-border bg-bg md:hidden"
         >
           <nav aria-label="Verwaltung" className="flex gap-1 px-4 py-2">
             <NavLink to="/admin" end className={chipLink}>

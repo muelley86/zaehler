@@ -759,7 +759,7 @@ export function ReadingsListPage() {
       </Section>
 
       {selectMode ? (
-        <div className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-card border-hairline border-border bg-surface-solid p-3 md:top-[4.5rem]">
+        <div className="sticky top-[calc(var(--app-header)+0.5rem)] z-20 flex flex-wrap items-center gap-2 rounded-card border-hairline border-border bg-surface-solid p-3 md:top-[4.5rem]">
           <span className="text-body-sm font-semibold text-label">{selected.size} ausgewählt</span>
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <Button

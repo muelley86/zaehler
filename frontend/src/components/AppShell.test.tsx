@@ -1,11 +1,6 @@
 /**
- * Tests fuer die App-Shell: Versions-Indikator unter dem App-Namen,
- * fixierte Sidebar und rollenabhaengige Navigation.
- *
- * Vite injiziert ``__APP_VERSION__`` zur Build-Zeit aus
- * ``.release-please-manifest.json``. In Tests wird derselbe Mechanismus
- * via ``vite.config.ts::define`` verwendet, sodass das Symbol auch in
- * jsdom verfuegbar ist.
+ * Tests fuer die App-Shell: fixierte Leiste, rollenabhaengige Navigation,
+ * Kopfzeile mit Zurueck und Suche per Tastatur.
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -18,7 +13,7 @@ import { AppShell } from './AppShell';
 const { authState, onlineState, logout } = vi.hoisted(() => ({
   logout: vi.fn(),
   authState: { role: 'admin', can_billing: false },
-  onlineState: { pendingCount: 0 },
+  onlineState: { pendingCount: 0, isOnline: true },
 }));
 
 vi.mock('@/features/auth/auth-context', () => ({
@@ -39,7 +34,7 @@ vi.mock('@/features/auth/auth-context', () => ({
 
 vi.mock('@/features/offline/offline-context', () => ({
   useOnlineStatus: () => ({
-    isOnline: true,
+    isOnline: onlineState.isOnline,
     pendingCount: onlineState.pendingCount,
     oldestPendingAt: null,
     syncPhase: 'idle',
@@ -48,11 +43,12 @@ vi.mock('@/features/offline/offline-context', () => ({
   }),
 }));
 
-function renderShell() {
+function renderShell(path = '/') {
   return renderWithRouter(
     <AppShell>
       <div>content</div>
     </AppShell>,
+    { initialEntries: [path] },
   );
 }
 
@@ -65,6 +61,7 @@ describe('AppShell', () => {
     authState.role = 'admin';
     authState.can_billing = false;
     onlineState.pendingCount = 0;
+    onlineState.isOnline = true;
   });
 
   it('enthält keinen Zeitraum, der steht bei den Filtern der Seiten', () => {
@@ -85,20 +82,65 @@ describe('AppShell', () => {
     alert.mockRestore();
   });
 
-  it('zeigt die Version im Sidebar-Kopf direkt unter dem App-Namen', () => {
+  it('zeigt die Version weder in der Kopfzeile noch in der Leiste', () => {
     renderShell();
-    const lockup = within(screen.getByTestId('app-sidebar')).getByTestId('logo-lockup');
-    const versionEl = within(lockup).getByTestId('sidebar-version');
-    // Muss mit "v" beginnen — kann "vdev" im Test-Setup oder eine echte
-    // Versionsnummer sein. Wir verlassen uns nicht auf die genaue Form.
-    expect(versionEl.textContent).toMatch(/^v\S+/);
-    expect(lockup).toHaveTextContent(/^Zählerstandv\S+/);
+    expect(screen.queryByText(new RegExp(`v${__APP_VERSION__}`))).not.toBeInTheDocument();
   });
 
-  it('zeigt die Version auch im mobilen Header unter dem App-Namen', () => {
+  it('zeigt fünf Reiter, einem Leser vier', () => {
+    const { unmount } = renderShell();
+    expect(within(screen.getByTestId('app-tabbar')).getAllByRole('link')).toHaveLength(5);
+    unmount();
+    authState.role = 'reader';
     renderShell();
-    const lockup = within(screen.getByTestId('app-mobile-header')).getByTestId('logo-lockup');
-    expect(within(lockup).getByTestId('mobile-version').textContent).toMatch(/^v\S+/);
+    expect(within(screen.getByTestId('app-tabbar')).getAllByRole('link')).toHaveLength(4);
+  });
+
+  it.each(['/mehr', '/admin/messstellen/7', '/sync'])('färbt auf %s den Reiter Mehr', (path) => {
+    renderShell(path);
+    const active = within(screen.getByTestId('app-tabbar'))
+      .getAllByRole('link')
+      .filter((a) => a.getAttribute('aria-current') === 'page');
+    expect(active.map((a) => a.textContent)).toEqual(['Mehr']);
+  });
+
+  it.each([{ metaKey: true }, { ctrlKey: true }])('öffnet die Suche mit %o + K', (modifier) => {
+    renderShell();
+    const handled = !fireEvent.keyDown(document.body, { key: 'k', ...modifier });
+    expect(handled).toBe(true);
+    expect(screen.getByRole('dialog', { name: 'Suche' })).toBeInTheDocument();
+  });
+
+  it('öffnet keine zweite Ebene, solange ein Dialog offen ist', () => {
+    renderWithRouter(
+      <AppShell>
+        <div role="dialog" aria-label="Bearbeiten" />
+      </AppShell>,
+    );
+    fireEvent.keyDown(document.body, { key: 'k', metaKey: true });
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+  });
+
+  it('zeigt Zurück auf Unterseiten, nicht auf Hauptseiten', () => {
+    const { unmount } = renderShell('/admin/messstellen');
+    expect(screen.getByRole('button', { name: 'Zurück' })).toBeInTheDocument();
+    unmount();
+    renderShell('/erfassungen');
+    expect(screen.queryByRole('button', { name: 'Zurück' })).not.toBeInTheDocument();
+  });
+
+  it('macht auf Erfassen in der Kopfzeile Platz für den QR-Knopf', () => {
+    const { unmount } = renderShell('/erfassen');
+    expect(screen.queryByTestId('mobile-search')).not.toBeInTheDocument();
+    unmount();
+    renderShell('/erfassungen');
+    expect(screen.getByTestId('mobile-search')).toBeInTheDocument();
+  });
+
+  it('sperrt Abmelden offline', () => {
+    onlineState.isOnline = false;
+    renderShell();
+    expect(screen.getByTestId('sidebar-logout')).toBeDisabled();
   });
 
   it('fixiert die Sidebar auf Fensterhöhe, nur die Navigation scrollt', () => {

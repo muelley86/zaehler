@@ -299,6 +299,11 @@
     color: inherit;
   }
 
+  /* OBIS-Codes, Tokens: Tabellenziffern genügen, keine zweite Schrift. */
+  code {
+    font-family: inherit;
+  }
+
   input[type='date'] {
     /* iOS-Safari spacing fix */
     min-height: 1.5rem;
@@ -319,6 +324,11 @@
   outline: 2px solid var(--primary);
   outline-offset: 2px;
   border-radius: inherit;
+}
+
+/* Auf dem dunklen Rahmen wäre der grüne Fokusrahmen nicht zu sehen. */
+.on-brand *:focus-visible {
+  outline-color: var(--action);
 }
 
 /* Systemeinstellung „Bewegung reduzieren“: Übergänge und Animationen praktisch abschalten. */
