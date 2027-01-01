@@ -1,0 +1,231 @@
+/**
+ * Regeln der Monatstabelle: aus den Dashboard-Daten entstehen Gruppen, Zeilen
+ * und Zellzustände. Die API liefert volle Monatsgrenzen, auch wenn nur Teile
+ * abgedeckt sind — deshalb entscheidet die letzte Ablesung (L).
+ */
+
+import type {
+  ConsumptionPoint,
+  DashboardMeasuringPoint,
+  DashboardVirtualMeasuringPoint,
+  FlowDirection,
+  MeterType,
+} from '@/lib/types';
+
+import { compareNames, isItemDue } from './dueOrder';
+import { dayKey, monthKey } from './monthWindow';
+
+export type OverviewItem = DashboardMeasuringPoint & { pending_reading_at: string | null };
+export type CellState = 'full' | 'partial' | 'gap' | 'open' | 'pending' | 'none';
+
+export interface MonthCell {
+  month: string;
+  state: CellState;
+  value: number | null;
+  share: number | null;
+}
+
+export interface MonthRow {
+  key: string;
+  mpId: number;
+  virtual: boolean;
+  name: string;
+  type: MeterType;
+  unit: string;
+  direction: FlowDirection;
+  due: boolean;
+  lastReadingAt: string | null;
+  gapMonth: string | null; // letzter abgeschlossener Monat im Band oder in den offenen Zellen
+  cells: MonthCell[];
+}
+
+export interface MonthGroup {
+  key: string;
+  label: string;
+  rows: MonthRow[];
+}
+
+const FEED_IN_PREFIX = '2.8.';
+const NO_LOCATION_LABEL = 'Ohne Standort';
+const VIRTUAL_LABEL = 'Verrechnet';
+/** Summen dienen nur der Anzeige; so fallen Fließkomma-Reste weg. */
+const ROUNDING_FACTOR = 1e6;
+
+interface Channel {
+  unit: string;
+  direction: FlowDirection;
+  values: Map<string, number>;
+}
+
+const directionOf = (obis: string): FlowDirection =>
+  obis.startsWith(FEED_IN_PREFIX) ? 'einspeisung' : 'bezug';
+
+/** Eine Zeile je Einheit und Richtung — aus Registern UND Verbrauch. */
+function channelsOf(
+  registers: { obis_code: string; unit: string }[],
+  consumption: ConsumptionPoint[],
+): Channel[] {
+  const channels = new Map<string, Channel>();
+  const channel = (obis: string, unit: string): Channel => {
+    const direction = directionOf(obis);
+    const key = `${direction}|${unit}`;
+    const found = channels.get(key) ?? { unit, direction, values: new Map<string, number>() };
+    channels.set(key, found);
+    return found;
+  };
+  for (const r of registers) channel(r.obis_code, r.unit);
+  for (const p of consumption) {
+    const { values } = channel(p.obis_code, p.unit);
+    const month = p.period_start.slice(0, 7);
+    const sum = (values.get(month) ?? 0) + Number(p.consumption);
+    values.set(month, Math.round(sum * ROUNDING_FACTOR) / ROUNDING_FACTOR);
+  }
+  // Auch ohne Register und Werte bleibt die Messstelle sichtbar.
+  if (channels.size === 0) channel('', '');
+  return [...channels.values()].sort(
+    (a, b) => compareNames(a.direction, b.direction) || compareNames(a.unit, b.unit),
+  );
+}
+
+function monthEnd(month: string): string {
+  const [year, number] = month.split('-').map(Number);
+  return dayKey(new Date(year!, number!, 0));
+}
+
+interface ItemContext {
+  lastDay: string | null; // L als lokaler Tag
+  pendingMonth: string | null;
+  lastValueMonth: string | null;
+  currentMonth: string;
+  readable: boolean;
+  due: boolean;
+}
+
+function contextOf(item: OverviewItem, now: Date): ItemContext {
+  const { last_reading_at: last, pending_reading_at: pending } = item;
+  const months = item.consumption.map((p) => p.period_start.slice(0, 7)).sort();
+  return {
+    lastDay: last === null ? null : dayKey(new Date(last)),
+    pendingMonth: pending === null ? null : monthKey(new Date(pending)),
+    lastValueMonth: months.at(-1) ?? null,
+    currentMonth: monthKey(now),
+    readable: item.registers.length > 0,
+    due: isItemDue(item, now),
+  };
+}
+
+/** Liegt der Monat ohne Wert hinter allem, was abgelesen ist? */
+function isAfterData(month: string, ctx: ItemContext): boolean {
+  if (ctx.lastDay !== null) return month > ctx.lastDay.slice(0, 7);
+  if (ctx.lastValueMonth !== null) return month > ctx.lastValueMonth;
+  // Nie abgelesen: ab dem ausstehenden Stand, sonst nur der laufende Monat.
+  return month >= (ctx.pendingMonth ?? ctx.currentMonth);
+}
+
+function stateOf(month: string, hasValue: boolean, ctx: ItemContext): CellState {
+  if (hasValue) {
+    return ctx.lastDay === null || ctx.lastDay >= monthEnd(month) ? 'full' : 'partial';
+  }
+  if (!ctx.readable || month > ctx.currentMonth || !isAfterData(month, ctx)) return 'none';
+  if (ctx.pendingMonth !== null && month <= ctx.pendingMonth) return 'pending';
+  return ctx.due ? 'gap' : 'open';
+}
+
+function cellsOf(
+  months: string[],
+  values: Map<string, number>,
+  state: (month: string, hasValue: boolean) => CellState,
+): MonthCell[] {
+  const max = Math.max(0, ...months.map((m) => values.get(m) ?? 0));
+  return months.map((month) => {
+    const value = values.get(month) ?? null;
+    const cellState = state(month, value !== null);
+    const share =
+      cellState === 'full' && value !== null ? (max > 0 ? Math.max(0, value) / max : 0) : null;
+    return { month, state: cellState, value, share };
+  });
+}
+
+function gapMonthOf(cells: MonthCell[], currentMonth: string): string | null {
+  const closed = cells.filter(
+    (c) => c.month < currentMonth && (c.state === 'gap' || c.state === 'open'),
+  );
+  return closed.at(-1)?.month ?? null;
+}
+
+function itemRows(item: OverviewItem, months: string[], now: Date): MonthRow[] {
+  const ctx = contextOf(item, now);
+  return channelsOf(item.registers, item.consumption).map(({ unit, direction, values }) => {
+    const cells = cellsOf(months, values, (month, hasValue) => stateOf(month, hasValue, ctx));
+    return {
+      key: `mp-${item.id}-${direction}-${unit}`,
+      mpId: item.id,
+      virtual: false,
+      name: item.name,
+      type: item.type,
+      unit,
+      direction,
+      due: ctx.due,
+      lastReadingAt: item.last_reading_at,
+      gapMonth: gapMonthOf(cells, ctx.currentMonth),
+      cells,
+    };
+  });
+}
+
+function virtualRows(item: DashboardVirtualMeasuringPoint, months: string[]): MonthRow[] {
+  return channelsOf([], item.consumption).map(({ unit, direction, values }) => ({
+    key: `virtual-${item.id}-${direction}-${unit}`,
+    mpId: item.id,
+    virtual: true,
+    name: item.name,
+    type: item.type,
+    unit,
+    direction,
+    due: false,
+    lastReadingAt: null,
+    gapMonth: null,
+    cells: cellsOf(months, values, (_, hasValue) => (hasValue ? 'full' : 'none')),
+  }));
+}
+
+const byName = <T extends { name: string }>(items: T[]): T[] =>
+  [...items].sort((a, b) => compareNames(a.name, b.name));
+
+function locationGroups(items: OverviewItem[], months: string[], now: Date): MonthGroup[] {
+  const groups = new Map<number | null, { name: string | null; items: OverviewItem[] }>();
+  for (const item of items) {
+    const group = groups.get(item.location_id) ?? { name: item.location_name, items: [] };
+    groups.set(item.location_id, { ...group, items: [...group.items, item] });
+  }
+  return [...groups.entries()]
+    .sort(([, a], [, b]) => compareNames(a.name, b.name))
+    .map(([id, group]) => ({
+      key: `location-${id ?? 'none'}`,
+      label: group.name ?? NO_LOCATION_LABEL,
+      rows: byName(group.items).flatMap((item) => itemRows(item, months, now)),
+    }));
+}
+
+export function buildMonthGroups(
+  items: OverviewItem[],
+  virtual: DashboardVirtualMeasuringPoint[],
+  months: string[],
+  now: Date,
+): MonthGroup[] {
+  const groups = locationGroups(items, months, now);
+  if (virtual.length === 0) return groups;
+  const rows = byName(virtual).flatMap((item) => virtualRows(item, months));
+  return [...groups, { key: 'virtual', label: VIRTUAL_LABEL, rows }];
+}
+
+const wholeFmt = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
+const decimalFmt = new Intl.NumberFormat('de-DE', {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+
+/** Ab 100 ohne, darunter mit einer Nachkommastelle. */
+export function formatCell(value: number): string {
+  return (Math.abs(value) >= 100 ? wholeFmt : decimalFmt).format(value);
+}
