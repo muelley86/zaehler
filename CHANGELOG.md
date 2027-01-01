@@ -10,6 +10,13 @@ Ab v1.0.0 wird dieses File **automatisch** von
 generiert. Manuelle Einträge bitte oberhalb der nächsten Tag-Zeile
 ergänzen, sonst werden sie beim nächsten Lauf überschrieben.
 
+## [2.100.1](https://github.com/muelley86/zaehler/compare/v2.100.0...v2.100.1) (2027-01-01)
+
+
+### Dokumentation
+
+* Heizungsregister, Verbrauchskurve und Release-Ablauf beschrieben ([#432](https://github.com/muelley86/zaehler/issues/432)) ([9d04855](https://github.com/muelley86/zaehler/commit/9d04855fd01af8f633f39689e67d03124d273a55))
+
 ## [2.100.0](https://github.com/muelley86/zaehler/compare/v2.99.0...v2.100.0) (2027-01-01)
 
 
