@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import pyotp
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 from tests.conftest import reset_totp_replay_counter
 
+from meters.db import SessionLocal
 from meters.models import User
 
 
@@ -755,3 +757,71 @@ def test_change_password_enforces_bcrypt_byte_limit(
         json={"current_password": "admin-pass-12345", "new_password": passwort},
     )
     assert resp.status_code == erwartet, resp.text
+
+
+def test_session_expiry_is_fixed_from_login(admin_client: TestClient) -> None:
+    """Schreibende Anfragen verlängern die Sitzung nicht (docs/auth.md)."""
+    from datetime import UTC, datetime, timedelta
+
+    from meters.models import Session as SessionModel
+
+    with SessionLocal() as db:
+        session = db.query(SessionModel).one()
+        session.expires_at = datetime.now(UTC) + timedelta(days=1)
+        db.commit()
+        db.refresh(session)
+        before = session.expires_at
+
+    layout = admin_client.get("/api/v1/auth/me/dashboard-layout").json()
+    assert admin_client.put("/api/v1/auth/me/dashboard-layout", json=layout).status_code == 200
+
+    with SessionLocal() as db:
+        assert db.query(SessionModel).one().expires_at == before
+
+
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("/api/v1/auth/change-password", {"new_password": "ein-neues-passwort-123"}),
+        ("/api/v1/auth/2fa/disable", {}),
+    ],
+)
+def test_wrong_current_password_is_throttled_and_audited(
+    admin_client: TestClient, path: str, body: dict[str, str]
+) -> None:
+    from meters.models import AuditAction, AuditLog
+    from meters.services.rate_limit import reauth_limiter, username_limiter
+
+    wrong = {**body, "current_password": "falsch"}
+    for _ in range(reauth_limiter._max):
+        assert admin_client.post(path, json=wrong).status_code == 400
+    locked = admin_client.post(path, json=wrong)
+    assert locked.status_code == 429
+    assert "Erneut versuchen" in locked.json()["detail"]
+
+    # Eigener Zähler: Ein gestohlenes Cookie darf die Anmeldung nicht sperren.
+    assert username_limiter.check("admin") is None
+    with SessionLocal() as db:
+        entries = db.query(AuditLog).filter_by(action=AuditAction.LOGIN_FAILED).all()
+        assert len(entries) == reauth_limiter._max
+        assert all(e.user_id is not None for e in entries)
+        assert "falsch" not in str([e.diff for e in entries])
+
+
+def test_wrong_reauth_code_is_throttled_and_audited(admin_client: TestClient) -> None:
+    from meters.models import AuditAction, AuditLog
+    from meters.services.rate_limit import reauth_limiter
+
+    secret = admin_client.post("/api/v1/auth/2fa/setup").json()["secret"]
+    code = pyotp.TOTP(secret).now()
+    assert admin_client.post("/api/v1/auth/2fa/activate", json={"code": code}).status_code == 200
+
+    body = {"current_password": "admin-pass-12345", "code": "abcdef"}
+    for _ in range(reauth_limiter._max):
+        assert admin_client.post("/api/v1/auth/2fa/disable", json=body).status_code == 400
+    path = "/api/v1/auth/2fa/backup-codes/regenerate"
+    assert admin_client.post(path, json=body).status_code == 429
+
+    with SessionLocal() as db:
+        failed = db.query(AuditLog).filter_by(action=AuditAction.TOTP_FAILED).count()
+        assert failed == reauth_limiter._max

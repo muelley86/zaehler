@@ -16,7 +16,7 @@ greifen unverändert.
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Literal, NoReturn
 
 from fastapi import APIRouter, Request, Response, status
 from sqlalchemy.orm import Session as DbSession
@@ -45,7 +45,7 @@ from meters.schemas.dashboard_layout import normalize_layout
 from meters.services import auth as auth_service
 from meters.services import totp as totp_service
 from meters.services.audit import record
-from meters.services.rate_limit import login_limiter, username_limiter
+from meters.services.rate_limit import login_limiter, reauth_limiter, username_limiter
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -256,6 +256,42 @@ def put_dashboard_layout(payload: DashboardLayout, db: DbDep, user: CurrentUser)
     return layout
 
 
+def _reject_reauth(
+    db: DbSession, *, user: User, action: AuditAction, title: str, request: Request
+) -> NoReturn:
+    """Zählt und protokolliert einen Fehlversuch innerhalb einer Sitzung."""
+    reauth_limiter.record_failure(str(user.id))
+    record(
+        db,
+        user_id=user.id,
+        action=action,
+        entity_type=AuditEntityType.USER,
+        entity_id=user.id,
+        diff={"path": request.url.path},
+        ip_address=client_ip(request),
+    )
+    db.commit()
+    raise ProblemError(status_code=400, title=title)
+
+
+def _verify_current_password(db: DbSession, *, user: User, password: str, request: Request) -> None:
+    locked_for = reauth_limiter.check(str(user.id))
+    if locked_for is not None:
+        raise ProblemError(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            title="Too many attempts",
+            detail=f"Zu viele Fehlversuche. Erneut versuchen in ~{int(locked_for)}s.",
+        )
+    if not verify_password(password, user.password_hash):
+        _reject_reauth(
+            db,
+            user=user,
+            action=AuditAction.LOGIN_FAILED,
+            title="Current password incorrect",
+            request=request,
+        )
+
+
 @router.post("/change-password", response_model=MeResponse)
 def change_password(
     payload: ChangePasswordRequest,
@@ -264,8 +300,7 @@ def change_password(
     db: DbDep,
     user: CurrentUser,
 ) -> MeResponse:
-    if not verify_password(payload.current_password, user.password_hash):
-        raise ProblemError(status_code=400, title="Current password incorrect")
+    _verify_current_password(db, user=user, password=payload.current_password, request=request)
     if payload.current_password == payload.new_password:
         raise ProblemError(status_code=400, title="New password must differ")
 
@@ -274,7 +309,7 @@ def change_password(
     # Ein Passwortwechsel ist haeufig die Reaktion auf ein abhanden
     # gekommenes Geraet oder einen Cookie-Diebstahl. Bliebe eine fremde
     # Session bestehen, liefe die Schutzreaktion ins Leere: Sessions sind
-    # 30 Tage gueltig und verlaengern sich per Sliding Expiration weiter.
+    # 30 Tage gueltig.
     #
     # Darum *rotieren* statt ausnehmen: alle Sessions fallen, auch die
     # eigene, und der Nutzer bekommt sofort eine neue. Wuerden wir die
@@ -386,12 +421,13 @@ def totp_activate(
     return TotpActivateResponse(backup_codes=backup_codes)
 
 
-def _require_reauth(db: DbSession, *, user: User, payload: TotpReauthRequest) -> None:
+def _require_reauth(
+    db: DbSession, *, user: User, payload: TotpReauthRequest, request: Request
+) -> None:
     """Verlangt aktuelles Passwort und — bei aktivem 2FA — einen gültigen
     TOTP- oder Backup-Code. Schützt sicherheitskritische 2FA-Aktionen davor,
     allein mit einem entwendeten Session-Cookie ausgelöst zu werden."""
-    if not verify_password(payload.current_password, user.password_hash):
-        raise ProblemError(status_code=400, title="Current password incorrect")
+    _verify_current_password(db, user=user, password=payload.current_password, request=request)
     if not user.totp_enabled:
         return
     if not payload.code:
@@ -399,7 +435,13 @@ def _require_reauth(db: DbSession, *, user: User, payload: TotpReauthRequest) ->
     code = payload.code.strip()
     ok = totp_service.consume_totp(db, user=user, code=code)
     if not ok and not totp_service.consume_backup_code(db, user=user, code=code):
-        raise ProblemError(status_code=400, title="Invalid TOTP / backup code")
+        _reject_reauth(
+            db,
+            user=user,
+            action=AuditAction.TOTP_FAILED,
+            title="Invalid TOTP / backup code",
+            request=request,
+        )
 
 
 @router.post("/2fa/disable", response_model=MeResponse)
@@ -409,7 +451,7 @@ def totp_disable(
     db: DbDep,
     user: CurrentUser,
 ) -> MeResponse:
-    _require_reauth(db, user=user, payload=payload)
+    _require_reauth(db, user=user, payload=payload, request=request)
 
     user.totp_enabled = False
     user.totp_secret = None
@@ -438,7 +480,7 @@ def regenerate_backup_codes(
 ) -> BackupCodesResponse:
     if not user.totp_enabled:
         raise ProblemError(status_code=400, title="TOTP not enabled")
-    _require_reauth(db, user=user, payload=payload)
+    _require_reauth(db, user=user, payload=payload, request=request)
     codes = totp_service.issue_backup_codes(db, user=user)
     record(
         db,

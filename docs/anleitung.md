@@ -319,6 +319,8 @@ Schutz vor Brute-Force greift:
 
 - **5 Fehlversuche** in 1 Minute pro IP → 15 min Sperre
 - **10 Fehlversuche** in 10 Minuten pro Username → 30 min Sperre
+- **10 Fehlversuche** in 10 Minuten beim Ändern des Passworts oder Verwalten
+  der 2FA → 30 min Sperre nur für diese Abfragen, die Anmeldung geht weiter
 
 Einfach abwarten, oder als root den Service neu starten — dann ist der
 In-Memory-Lockout weg:
