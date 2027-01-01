@@ -10,6 +10,45 @@ Ab v1.0.0 wird dieses File **automatisch** von
 generiert. Manuelle Einträge bitte oberhalb der nächsten Tag-Zeile
 ergänzen, sonst werden sie beim nächsten Lauf überschrieben.
 
+## [2.101.0](https://github.com/muelley86/zaehler/compare/v2.100.1...v2.101.0) (2027-01-01)
+
+
+### Funktionen
+
+* **frontend:** App-Symbole und Startbildschirm in Tannengrün ([ce688d2](https://github.com/muelley86/zaehler/commit/ce688d2ff54815cdf1131bb13f2e1bcd2d9168b2))
+* **frontend:** Dialoge lassen sich nach unten wegziehen ([d16fb4a](https://github.com/muelley86/zaehler/commit/d16fb4a31253c8958560e452678808ed0b6f7622))
+* **frontend:** Erfassungsliste bleibt beim Zurückgehen stehen ([e3b46e1](https://github.com/muelley86/zaehler/commit/e3b46e1d4e98a211c067b4989a63e1ac8f9c5920))
+* **frontend:** neue Farben und Schrift ([9d1ae7e](https://github.com/muelley86/zaehler/commit/9d1ae7ebbe3a60142f3713a43ce3623f65addb77))
+* **frontend:** neuer Rahmen mit Kopfzeile, Tab-Leiste und Seitenleiste ([5394aba](https://github.com/muelley86/zaehler/commit/5394aba79b20d158a82fff16df69836dfd53fbe8))
+* **frontend:** schlichte Grundbausteine ohne Glas und Glanz ([6305c38](https://github.com/muelley86/zaehler/commit/6305c38814196383fc5de969208b62cadc0f1648))
+* **frontend:** Scrollposition bleibt beim Zurückgehen erhalten ([596dbef](https://github.com/muelley86/zaehler/commit/596dbef926957da57fe8b0c22766654abeb1cb78))
+* **frontend:** Seitentitel und Zurück für die Kopfzeile ([d461d40](https://github.com/muelley86/zaehler/commit/d461d4004fa8963405dd199485282e757e8220fc))
+* **frontend:** Speichern sitzt über der Bildschirmtastatur ([cb90776](https://github.com/muelley86/zaehler/commit/cb90776c78c2f6e454aef7122e105b0fc46515e6))
+* **frontend:** Zeitraum steht bei den Filtern der Seiten ([f4d80b1](https://github.com/muelley86/zaehler/commit/f4d80b19691ee88d2df6859f94ae655d70146099))
+* neue Oberfläche, Etappe 1, und Sicherheitskorrekturen ([36d811f](https://github.com/muelley86/zaehler/commit/36d811fd7d1b736ce2c92a72908a4e8722223ed7))
+
+
+### Fehlerbehebungen
+
+* **backend:** Sitzungen enden fest, Passwortabfragen sind begrenzt ([3d97c3c](https://github.com/muelley86/zaehler/commit/3d97c3c19cfc29ef5ccffa6ba4a774c2f3be8e3a))
+* **backend:** Suche durchsucht Eigentümer-Notizen nur für Admins ([8aa539d](https://github.com/muelley86/zaehler/commit/8aa539dc89df02bb9e12273e032679c6e0ac7d2d))
+* **backend:** Wiederherstellung belebt keine beendeten Sitzungen ([a82f7c2](https://github.com/muelley86/zaehler/commit/a82f7c21a3976562e73a6bdad4417432b4672304))
+* **frontend:** Befunde aus dem Review der neuen Oberfläche ([6430524](https://github.com/muelley86/zaehler/commit/6430524208558a470244afd51b53674baf464e3d))
+* **frontend:** Dialoge schließen beim Speichern nicht aus Versehen ([b92229d](https://github.com/muelley86/zaehler/commit/b92229db164b17415d2a44440e7bcf27a88eca5f))
+* **frontend:** gewählte Messstelle übersteht ein App-Update ([756874d](https://github.com/muelley86/zaehler/commit/756874d39e5ca041efb4db384436f88022835879))
+* **frontend:** größere Bedienflächen am Handy ([21930a9](https://github.com/muelley86/zaehler/commit/21930a9aacb0e866b6bc080d8fb606c2b4695e8e))
+* **frontend:** Links heißen für Hilfstechnik wie sichtbar beschriftet ([0fad5ec](https://github.com/muelley86/zaehler/commit/0fad5ecd18a1f08ac96c716588572d7f287d8442))
+* **frontend:** Scrollposition bleibt beim Öffnen von Dialogen erhalten ([69a7118](https://github.com/muelley86/zaehler/commit/69a7118b049c02cbd09a35f19ff05c10ff43ea86))
+* **frontend:** Seitentitel beim Umbenennen und Fokusrahmen der Felder ([b8a49ae](https://github.com/muelley86/zaehler/commit/b8a49ae3aa18d1f5015894413eea2885e607d3dc))
+* **frontend:** Seitentitel steht schon beim Laden einer Messstelle ([4dccc69](https://github.com/muelley86/zaehler/commit/4dccc696f129150e10f0f22ede0342a69ef23e45))
+
+
+### Dokumentation
+
+* Entwurf für die neue Oberfläche Rundgang mit Monatstabelle ([f5eefb7](https://github.com/muelley86/zaehler/commit/f5eefb7f91b9429ed3c511a63f4e6f6296eb7cb8))
+* neue Oberfläche, Etappe 1 ([7b42a62](https://github.com/muelley86/zaehler/commit/7b42a6257631c1afe1f71737abae27cda3b1985a))
+* Umsetzungsplan für Etappe 1 der neuen Oberfläche ([dea1f8d](https://github.com/muelley86/zaehler/commit/dea1f8d63965394380653515b6fac8871b30d8f9))
+
 ## [2.100.1](https://github.com/muelley86/zaehler/compare/v2.100.0...v2.100.1) (2027-01-01)
 
 
