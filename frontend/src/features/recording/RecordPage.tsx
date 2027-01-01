@@ -16,15 +16,15 @@ import { useAuth } from '@/features/auth/auth-context';
 import { MeasuringPointNotes } from '@/features/measuring-point-notes/MeasuringPointNotes';
 import { refreshOverview } from '@/features/overview/overviewStore';
 import { activeRegisters } from '@/features/overview/snapshotItems';
-import { isValidToken } from '@/features/scanner/parseScannedUrl';
-import { ApiError, api } from '@/lib/api';
 import { describeMeterType } from '@/lib/meterLabels';
 import { isMeasuringPointReadable } from '@/lib/readingDue';
-import type { MeasuringPointRead, QrTokenResolveResponse } from '@/lib/types';
+import type { MeasuringPointRead } from '@/lib/types';
 
 import { DeliveryForm } from './DeliveryForm';
 import { ReadingsForm } from './ReadingsForm';
+import { useQrToken } from './useQrToken';
 import { useRecordData } from './useRecordData';
+import type { RecordData } from './useRecordData';
 
 // Lazy-Load: der QR-Scanner zieht ``html5-qrcode`` nach (~70 KB) und wird
 // nur beim ersten Tap auf "Scannen" tatsächlich geladen.
@@ -35,58 +35,9 @@ const TokenAssignSheet = lazy(() =>
   import('@/features/scanner/TokenAssignSheet').then((m) => ({ default: m.TokenAssignSheet })),
 );
 
-/** ``?token=`` mit ungültigem Format — läuft wie ein Resolve-Fehler durch die
- * Promise-Kette des Token-Effekts, ohne dass ein Request abgeht. */
-class InvalidQrTokenError extends Error {}
-
 function rememberedMp(state: unknown): number | null {
   if (typeof state !== 'object' || state === null || !('mpId' in state)) return null;
   return typeof state.mpId === 'number' ? state.mpId : null;
-}
-
-/** Löst den Token auf. Das Format wird geprüft, BEVOR er in den API-Pfad kommt —
- * ein manipulierter Query-Param (z. B. `..%2f..`) darf ihn nicht verschieben. */
-function resolveToken(token: string): Promise<QrTokenResolveResponse> {
-  return isValidToken(token)
-    ? api.get<QrTokenResolveResponse>(`/qr-tokens/${encodeURIComponent(token)}/resolve`)
-    : Promise.reject(new InvalidQrTokenError());
-}
-
-function tokenErrorText(err: unknown): string {
-  if (err instanceof InvalidQrTokenError) return 'Ungültiger QR-Code.';
-  return err instanceof ApiError && err.status === 404
-    ? 'Ungültiger QR-Code — keine Zuordnung gefunden.'
-    : 'QR-Code konnte nicht aufgelöst werden.';
-}
-
-interface TokenHandlers {
-  onResolved: (mpId: number) => void;
-  onAssign: (token: string) => void;
-  onWarning: (text: string) => void;
-}
-
-/** `?token=` auflösen und danach aus der Adresse nehmen. Handler müssen stabil sein. */
-function useTokenParam({ onResolved, onAssign, onWarning }: TokenHandlers): void {
-  const [searchParams, setSearchParams] = useSearchParams();
-  useEffect(() => {
-    const tokenParam = searchParams.get('token');
-    if (tokenParam === null) return;
-    const next = new URLSearchParams(searchParams);
-    next.delete('token');
-    const token = tokenParam.trim();
-    resolveToken(token)
-      .then((resolved) => {
-        if (resolved.measuring_point_id !== null) onResolved(resolved.measuring_point_id);
-        else if (resolved.can_assign) onAssign(token);
-        else {
-          onWarning(
-            'Dieser QR-Code ist noch keiner Messstelle zugeordnet — bitte den Admin um die Zuordnung bitten.',
-          );
-        }
-      })
-      .catch((err: unknown) => onWarning(tokenErrorText(err)))
-      .finally(() => setSearchParams(next, { replace: true }));
-  }, [searchParams, setSearchParams, onResolved, onAssign, onWarning]);
 }
 
 interface MpSelection {
@@ -152,7 +103,6 @@ function useRememberMp(ready: boolean, mpId: number | null, rememberedMpId: numb
 }
 
 export function RecordPage() {
-  const { me } = useAuth();
   const rememberedMpId = rememberedMp(useLocation().state);
   const [mpId, setMpId] = useState<number | null>(rememberedMpId);
   // Einmaliger Hinweis zu ?mp= oder QR-Code, bis er geschlossen wird.
@@ -161,29 +111,19 @@ export function RecordPage() {
   // Noch unzugeordneter Token (Admin und Erfasser mit can_assign_qr_tokens).
   const [assignToken, setAssignToken] = useState<string | null>(null);
   const data = useRecordData(mpId);
-  const { points, reloadStates } = data;
+  const { points } = data;
 
-  useTokenParam({ onResolved: setMpId, onAssign: setAssignToken, onWarning: setParamWarning });
+  useQrToken({ onResolved: setMpId, onAssign: setAssignToken, onWarning: setParamWarning });
   useMpParam({ points, mpId, setMpId, onWarning: setParamWarning });
   useRememberMp(points !== null, mpId, rememberedMpId);
 
-  // Stabil, sonst startet der QrScanSheet-Effect bei jedem Render neu (neuer
-  // getUserMedia-Aufruf und damit neuer Permission-Prompt).
+  // Stabil, sonst fragt der Scanner bei jedem Render neu nach der Kamera.
   const closeScanner = useCallback(() => setScannerOpen(false), []);
+  const closeAssign = useCallback(() => setAssignToken(null), []);
   const openScanner = () => setScannerOpen(true);
-  const handleSaved = useCallback(() => {
-    reloadStates();
-    void refreshOverview();
-  }, [reloadStates]);
-
-  const handleAssigned = (assignedMpId: number) => {
-    setMpId(assignedMpId);
-    setAssignToken(null);
-  };
-
   if (!points) return <LoadingPage error={data.error} />;
   const recordable = points.filter(isMeasuringPointReadable);
-  if (recordable.length === 0) return <EmptyPage isAdmin={me?.role === 'admin'} />;
+  if (recordable.length === 0) return <EmptyPage />;
   const selected = points.find((mp) => mp.id === mpId) ?? null;
 
   return (
@@ -191,32 +131,58 @@ export function RecordPage() {
       <div className="space-y-5">
         <ScanTitle onScan={openScanner} />
         <StaleDataHint servedAt={data.servedAt} fromCache={data.fromCache} />
-        {paramWarning ? (
-          <ParamWarning text={paramWarning} onClose={() => setParamWarning(null)} />
-        ) : null}
+        <ParamWarning text={paramWarning} onClose={() => setParamWarning(null)} />
         <MpSection
           recordable={recordable}
           selected={selected}
-          mpId={mpId}
           onSelect={setMpId}
           onScan={openScanner}
         />
-        {selected ? <MpForms mp={selected} data={data} onSaved={handleSaved} /> : null}
-        <Suspense fallback={null}>
-          {scannerOpen ? <QrScanSheet open={scannerOpen} onClose={closeScanner} /> : null}
-        </Suspense>
-        <Suspense fallback={null}>
-          {assignToken !== null ? (
-            <TokenAssignSheet
-              token={assignToken}
-              measuringPoints={recordable}
-              onAssigned={handleAssigned}
-              onClose={() => setAssignToken(null)}
-            />
-          ) : null}
-        </Suspense>
+        {selected ? <MpForms mp={selected} data={data} /> : null}
+        <RecordSheets
+          scannerOpen={scannerOpen}
+          onCloseScanner={closeScanner}
+          assignToken={assignToken}
+          recordable={recordable}
+          onAssigned={setMpId}
+          onCloseAssign={closeAssign}
+        />
       </div>
     </PageContainer>
+  );
+}
+
+interface RecordSheetsProps {
+  scannerOpen: boolean;
+  onCloseScanner: () => void;
+  assignToken: string | null;
+  recordable: MeasuringPointRead[];
+  onAssigned: (mpId: number) => void;
+  onCloseAssign: () => void;
+}
+
+function RecordSheets(props: RecordSheetsProps) {
+  const { scannerOpen, assignToken, onAssigned, onCloseAssign } = props;
+  const handleAssigned = (mpId: number) => {
+    onAssigned(mpId);
+    onCloseAssign();
+  };
+  return (
+    <>
+      <Suspense fallback={null}>
+        {scannerOpen ? <QrScanSheet open onClose={props.onCloseScanner} /> : null}
+      </Suspense>
+      <Suspense fallback={null}>
+        {assignToken !== null ? (
+          <TokenAssignSheet
+            token={assignToken}
+            measuringPoints={props.recordable}
+            onAssigned={handleAssigned}
+            onClose={onCloseAssign}
+          />
+        ) : null}
+      </Suspense>
+    </>
   );
 }
 
@@ -240,12 +206,16 @@ function ScanTitle({ onScan }: { onScan: () => void }) {
 
 interface MpFormsProps {
   mp: MeasuringPointRead;
-  data: ReturnType<typeof useRecordData>;
-  onSaved: () => void;
+  data: RecordData;
 }
 
 /** Stände oder, bei nachfüllbaren Registern, Lieferung. */
-function MpForms({ mp, data, onSaved }: MpFormsProps) {
+function MpForms({ mp, data }: MpFormsProps) {
+  const { reloadStates } = data;
+  const handleDelivered = () => {
+    reloadStates();
+    void refreshOverview();
+  };
   const [mode, setMode] = useState<'reading' | 'delivery'>('reading');
   const registers = useMemo(() => activeRegisters(mp), [mp]);
   const deliveryRegisters = registers.filter((register) => register.accepts_deliveries);
@@ -267,10 +237,10 @@ function MpForms({ mp, data, onSaved }: MpFormsProps) {
           registers={registers}
           states={data.states}
           pendingRegisterIds={data.pendingRegisterIds}
-          onSaved={onSaved}
+          onSaved={reloadStates}
         />
       ) : (
-        <DeliveryForm registers={deliveryRegisters} onSaved={onSaved} />
+        <DeliveryForm registers={deliveryRegisters} onSaved={handleDelivered} />
       )}
     </>
   );
@@ -279,12 +249,11 @@ function MpForms({ mp, data, onSaved }: MpFormsProps) {
 interface MpSectionProps {
   recordable: MeasuringPointRead[];
   selected: MeasuringPointRead | null;
-  mpId: number | null;
   onSelect: (mpId: number) => void;
   onScan: () => void;
 }
 
-function MpSection({ recordable, selected, mpId, onSelect, onScan }: MpSectionProps) {
+function MpSection({ recordable, selected, onSelect, onScan }: MpSectionProps) {
   return (
     <Section header="Messstelle">
       <div className="p-5">
@@ -292,7 +261,7 @@ function MpSection({ recordable, selected, mpId, onSelect, onScan }: MpSectionPr
           <div className="flex-1">
             <SingleSelectDropdown
               options={recordable.map((mp) => ({ value: mp.id, label: mp.name }))}
-              value={mpId}
+              value={selected?.id ?? null}
               onChange={onSelect}
               placeholder="Messstelle wählen"
             />
@@ -332,7 +301,8 @@ function MpDetails({ mp }: { mp: MeasuringPointRead }) {
   );
 }
 
-function ParamWarning({ text, onClose }: { text: string; onClose: () => void }) {
+function ParamWarning({ text, onClose }: { text: string | null; onClose: () => void }) {
+  if (text === null) return null;
   return (
     <div
       data-testid="record-param-warning"
@@ -365,7 +335,8 @@ function LoadingPage({ error }: { error: string | null }) {
   );
 }
 
-function EmptyPage({ isAdmin }: { isAdmin: boolean }) {
+function EmptyPage() {
+  const isAdmin = useAuth().me?.role === 'admin';
   return (
     <PageContainer>
       <LargeTitle title="Erfassen" />

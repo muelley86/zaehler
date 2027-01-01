@@ -93,15 +93,10 @@ export function writeDraft(userId: number, mpId: number, draft: RecordDraft, tod
   writeSession(userId, Object.keys(next).length === 0 ? others : { ...others, drafts: next });
 }
 
-/** Änderung an einer vorhandenen Eingabe, für Entwurf und Formular gleich. */
-export type DraftEdit = (
+/** Änderung an einer vorhandenen Eingabe. */
+type DraftEdit = (
   draft: Pick<RecordDraft, 'values' | 'note'>,
 ) => Pick<RecordDraft, 'values' | 'note'>;
-
-export function editDraft(userId: number, mpId: number, today: string, edit: DraftEdit): void {
-  const draft = readDraft(userId, mpId, today);
-  if (draft) writeDraft(userId, mpId, { ...draft, ...edit(draft) }, today);
-}
 
 /**
  * Nimmt einen gespeicherten Stand heraus, mit dem letzten auch die Notiz. Was

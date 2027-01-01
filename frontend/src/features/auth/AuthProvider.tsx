@@ -16,7 +16,7 @@ import { subscribeUnauthorized } from '@/lib/authEvents';
 import { clearDashboardCache } from '@/features/dashboard/useDashboardData';
 import { clearOverview } from '@/features/overview/overviewStore';
 import { clearReadingsListCache } from '@/features/readings/readingsListCache';
-import { clearRecordSession } from '@/features/recording/recordDraft';
+import { clearRecordForms } from '@/features/recording/formStore';
 import { purgeApiCaches } from '@/lib/offline/apiCache';
 import { clearUserData } from '@/lib/offline/outbox';
 import type { LoginResponse, Me } from '@/lib/types';
@@ -140,7 +140,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Offline-Kaltstart mehr in den Account des vorherigen Users führen.
     clearMeSnapshot();
     // Nur hier, nicht bei 401: Eine abgelaufene Sitzung soll Getipptes nicht kosten.
-    if (userId !== null) clearRecordSession(userId);
+    if (userId !== null) clearRecordForms(userId);
     // Eigene Offline-Queue + Stammdaten-Snapshot ebenfalls purgen (die UI hat
     // bei offenen Einträgen vorher einen Confirm gezeigt).
     try {

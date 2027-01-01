@@ -28,8 +28,11 @@ export interface SaveInput {
   readingAt: string;
   note: string | null;
   photos: File[];
-  /** Register mit „Trotzdem speichern“. */
-  acknowledged: ReadonlySet<number>;
+  /**
+   * Bestätigte Register und wer gewarnt hatte. Nur `server` schaltet dessen
+   * Prüfung ab; `offline` befreit allein vom Vergleich mit `lastKnown`.
+   */
+  acknowledged: ReadonlyMap<number, WarningSource>;
   /** Letzter Stand je Register für die Prüfung, wenn der Server fehlt. */
   lastKnown: ReadonlyMap<number, string | null>;
   /**
@@ -40,16 +43,22 @@ export interface SaveInput {
   onStored?: (registerId: number) => void;
 }
 
+export type WarningSource = 'server' | 'offline';
+
 interface RegisterNotice {
   registerId: number;
   text: string;
+}
+
+export interface SaveWarning extends RegisterNotice {
+  source: WarningSource;
 }
 
 export interface SaveOutcome {
   saved: { registerId: number; readingId: number }[];
   queued: { registerId: number; itemId: string }[];
   /** Nicht gespeichert, wartet auf Entscheidung. */
-  warnings: RegisterNotice[];
+  warnings: SaveWarning[];
   /** Bricht ab; spätere Register bleiben ungesendet. */
   failure: RegisterNotice | null;
   photoCount: number;
@@ -65,7 +74,7 @@ type SendResult =
 type PhotoResult = Pick<SaveOutcome, 'photoCount' | 'photoWarning'>;
 
 async function sendReading(input: SaveInput, entry: ReadingEntry): Promise<SendResult> {
-  const acknowledged = input.acknowledged.has(entry.registerId);
+  const acknowledged = input.acknowledged.get(entry.registerId) === 'server';
   try {
     const reading = await api.post<ReadingRead>('/readings', {
       register_id: entry.registerId,
@@ -124,13 +133,14 @@ async function uploadPhotos(photos: File[], saved: SaveOutcome['saved']): Promis
 }
 
 /** Ohne Server kann nur der letzte bekannte Stand warnen. */
-function belowLastKnown(input: SaveInput, entry: ReadingEntry): RegisterNotice | null {
+function belowLastKnown(input: SaveInput, entry: ReadingEntry): SaveWarning | null {
   if (input.acknowledged.has(entry.registerId)) return null;
   const last = input.lastKnown.get(entry.registerId) ?? null;
   if (last === null || !(Number(entry.value) < Number(last))) return null;
   return {
     registerId: entry.registerId,
     text: `Wert liegt unter dem letzten bekannten Stand (${formatDe(last)} ${entry.unit}).`,
+    source: 'offline',
   };
 }
 
@@ -207,7 +217,7 @@ async function queueRest(
 
 export async function saveReadings(input: SaveInput): Promise<SaveOutcome> {
   const saved: SaveOutcome['saved'] = [];
-  const warnings: RegisterNotice[] = [];
+  const warnings: SaveWarning[] = [];
   let failure: RegisterNotice | null = null;
   for (const [index, entry] of input.entries.entries()) {
     const { registerId } = entry;
@@ -220,7 +230,7 @@ export async function saveReadings(input: SaveInput): Promise<SaveOutcome> {
       break;
     }
     if (result.kind === 'warning') {
-      warnings.push({ registerId, text: result.text });
+      warnings.push({ registerId, text: result.text, source: 'server' });
     } else {
       saved.push({ registerId, readingId: result.readingId });
       input.onStored?.(registerId);

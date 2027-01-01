@@ -35,7 +35,7 @@ const input = (patch: Partial<SaveInput> = {}): SaveInput => ({
   readingAt: READING_AT,
   note: 'Keller',
   photos: [],
-  acknowledged: new Set(),
+  acknowledged: new Map(),
   lastKnown: new Map(),
   ...patch,
 });
@@ -115,7 +115,9 @@ describe('saveReadings — online', () => {
     const { posted } = mockServer({ 1: warnUnlessAcknowledged });
     const outcome = await saveReadings(input());
 
-    expect(outcome.warnings).toEqual([{ registerId: 1, text: 'Wert ist kleiner.' }]);
+    expect(outcome.warnings).toEqual([
+      { registerId: 1, text: 'Wert ist kleiner.', source: 'server' },
+    ]);
     expect(outcome.saved).toEqual([{ registerId: 2, readingId: 1002 }]);
     expect(outcome.failure).toBeNull();
     expect(posted).toHaveLength(2);
@@ -124,7 +126,11 @@ describe('saveReadings — online', () => {
   it('bestätigtes Register geht mit acknowledge_warnings true', async () => {
     const { posted, photoTargets } = mockServer({ 1: warnUnlessAcknowledged });
     const outcome = await saveReadings(
-      input({ entries: [entry(1, '10.5')], acknowledged: new Set([1]), photos: [photo()] }),
+      input({
+        entries: [entry(1, '10.5')],
+        acknowledged: new Map([[1, 'server']]),
+        photos: [photo()],
+      }),
     );
 
     expect(posted.map((body) => body.acknowledge_warnings)).toEqual([true]);
@@ -135,7 +141,7 @@ describe('saveReadings — online', () => {
   it('warnt der Server trotz Bestätigung, ist das ein Fehler statt einer neuen Rückfrage', async () => {
     mockServer({ 1: warning });
     const outcome = await saveReadings(
-      input({ entries: [entry(1, '10.5')], acknowledged: new Set([1]) }),
+      input({ entries: [entry(1, '10.5')], acknowledged: new Map([[1, 'server']]) }),
     );
     expect(outcome.warnings).toEqual([]);
     expect(outcome.failure).toEqual({ registerId: 1, text: 'Wert ist kleiner.' });
@@ -213,17 +219,34 @@ describe('saveReadings — ohne Server', () => {
       {
         registerId: 1,
         text: 'Wert liegt unter dem letzten bekannten Stand (1.100,5 kWh).',
+        source: 'offline',
       },
     ]);
     expect(first.queued.map((item) => item.registerId)).toEqual([2]);
 
     const second = await saveReadings(
-      input({ entries: [entry(1, '10.5')], acknowledged: new Set([1]), lastKnown }),
+      input({ entries: [entry(1, '10.5')], acknowledged: new Map([[1, 'offline']]), lastKnown }),
     );
     expect(second.warnings).toEqual([]);
     expect(second.queued.map((item) => item.registerId)).toEqual([1]);
     const items = await listItems(1);
     expect(items.map((item) => item.acknowledgeWarnings)).toEqual([false, false]);
+  });
+
+  it('offline bestätigt, Server wieder da und warnt selbst: neue Warnung statt acknowledge_warnings true', async () => {
+    const { posted } = mockServer({ 1: warnUnlessAcknowledged });
+    const outcome = await saveReadings(
+      input({
+        entries: [entry(1, '10.5')],
+        acknowledged: new Map([[1, 'offline']]),
+        lastKnown: new Map([[1, '100']]),
+      }),
+    );
+    expect(posted.map((body) => body.acknowledge_warnings)).toEqual([false]);
+    expect(outcome.saved).toEqual([]);
+    expect(outcome.warnings).toEqual([
+      { registerId: 1, text: 'Wert ist kleiner.', source: 'server' },
+    ]);
   });
 
   it('volle Warteschlange: Stände gesichert, Hinweis zu den Fotos', async () => {

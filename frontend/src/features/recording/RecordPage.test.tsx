@@ -19,13 +19,15 @@ import { MemoryRouter, useLocation, useNavigate, type Location } from 'react-rou
 
 import * as overviewStore from '@/features/overview/overviewStore';
 import { api } from '@/lib/api';
-import { nowForInput } from '@/lib/format';
+import { nowForInput, todayIso } from '@/lib/format';
 import { resetOfflineDbForTests } from '@/lib/offline/db';
 import { enqueueGroup, listItems } from '@/lib/offline/outbox';
 import { SYNCED_EVENT } from '@/lib/offline/syncEngine';
 import { renderWithRouter } from '@/tests/render';
 import { server } from '@/tests/server';
 
+import { resetRecordFormsForTests } from './formStore';
+import { readDraft } from './recordDraft';
 import { RecordPage } from './RecordPage';
 
 const authState = vi.hoisted(() => ({ id: 1, role: 'admin' }));
@@ -88,7 +90,10 @@ function _mockListEndpoints(mps: ReturnType<typeof _mp>[]) {
 }
 
 // Gemerkte Eingaben eines Tests dürfen nicht im nächsten auftauchen.
-beforeEach(() => sessionStorage.clear());
+beforeEach(() => {
+  sessionStorage.clear();
+  resetRecordFormsForTests();
+});
 
 describe('RecordPage', () => {
   it('zeigt empty-state, wenn es keine aktiven Register gibt', async () => {
@@ -881,6 +886,7 @@ describe('RecordPage — gemerkte Eingaben', () => {
     await user.click(saveButton());
     await waitFor(() => expect(upload).toHaveBeenCalled());
     first.unmount();
+    resetRecordFormsForTests(); // wie ein Neuladen
 
     await open();
     expect(fields()[0]).toHaveValue('');
@@ -1027,5 +1033,170 @@ describe('RecordPage — gemerkte Eingaben', () => {
     await user.click(screen.getByRole('button', { name: 'Scheune' }));
     await user.click(await screen.findByRole('button', { name: 'Strom' }));
     expect(fields()[0]).toHaveValue('7');
+  });
+
+  /** Hält jeden POST an, bis `answer` ihn beantwortet. */
+  function holdPosts() {
+    const bodies: { register_id: number; reading_at: string }[] = [];
+    const waiting: ((response: Response) => void)[] = [];
+    server.use(
+      http.post('/api/v1/readings', async ({ request }) => {
+        bodies.push((await request.json()) as { register_id: number; reading_at: string });
+        return new Promise<Response>((resolve) => waiting.push(resolve));
+      }),
+    );
+    const answer = (response: Response) => waiting.shift()?.(response);
+    return { bodies, answer };
+  }
+  const created = () => HttpResponse.json({ id: 1 }, { status: 201 });
+
+  it('verlassen und wieder öffnen während des Sendens: gesperrt, ein POST, Feld danach leer', async () => {
+    _mockListEndpoints([TWO_REGISTERS]);
+    const { bodies, answer } = holdPosts();
+    const user = userEvent.setup();
+    const first = await open();
+    await user.type(fields()[0]!, '10');
+    await user.click(saveButton());
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    first.unmount();
+
+    await open();
+    expect(fields()[0]).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Speichere…' })).toBeDisabled();
+
+    answer(created());
+    expect(await screen.findByTestId('record-success')).toHaveTextContent('1 Stand gespeichert.');
+    expect(fields()[0]).toHaveValue('');
+    expect(fields()[0]).toBeEnabled();
+    await user.type(fields()[1]!, '20');
+    expect(readDraft(1, 1, todayIso())?.values).toEqual({ 101: '20' });
+    expect(bodies).toHaveLength(1);
+  });
+
+  it('neu geladen während des Sendens: der zweite POST trägt denselben Zeitpunkt', async () => {
+    _mockListEndpoints([TWO_REGISTERS]);
+    const { bodies } = holdPosts();
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-07-10T12:00:00') });
+    try {
+      const user = userEvent.setup();
+      const first = await open();
+      await user.type(fields()[0]!, '10');
+      await user.click(saveButton());
+      await waitFor(() => expect(bodies).toHaveLength(1));
+      first.unmount();
+      resetRecordFormsForTests(); // wie ein Neuladen
+
+      vi.setSystemTime(new Date('2026-07-10T12:05:00'));
+      await open();
+      expect(fields()[0]).toHaveValue('10');
+      await user.click(saveButton());
+      await waitFor(() => expect(bodies).toHaveLength(2));
+      expect(bodies[1]?.reading_at).toBe(bodies[0]?.reading_at);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('nach einer Ablehnung gilt für das übrige Register wieder „jetzt"', async () => {
+    _mockListEndpoints([TWO_REGISTERS]);
+    const { bodies, answer } = holdPosts();
+    const user = userEvent.setup();
+    await open();
+    await user.type(fields()[0]!, '10');
+    await user.click(saveButton());
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    expect(readDraft(1, 1, todayIso())?.time.kind).toBe('at');
+
+    answer(HttpResponse.json({ title: 'Abgelehnt', status: 409 }, { status: 409 }));
+    await screen.findByTestId('record-error');
+    expect(readDraft(1, 1, todayIso())).toMatchObject({
+      values: { 100: '10' },
+      time: { kind: 'now' },
+    });
+  });
+
+  it('Meldung erscheint bei ihrer Messstelle, nicht bei der inzwischen gewählten', async () => {
+    _mockListEndpoints([
+      _mp({ id: 1, name: 'Strom' }),
+      { ...TWO_REGISTERS, id: 2, name: 'Scheune' },
+    ]);
+    const { bodies, answer } = holdPosts();
+    const user = userEvent.setup();
+    renderWithRouter(<RecordPage />);
+    await screen.findByText('Bezug');
+    await user.type(fields()[0]!, '7');
+    await user.click(saveButton());
+    await waitFor(() => expect(bodies).toHaveLength(1));
+    await user.click(screen.getByRole('button', { name: 'Strom' }));
+    await user.click(await screen.findByRole('button', { name: 'Scheune' }));
+    answer(HttpResponse.json({ title: 'Abgelehnt', status: 409 }, { status: 409 }));
+    await waitFor(() => expect(readDraft(1, 1, todayIso())?.time.kind).toBe('now'));
+    expect(screen.queryByTestId('record-error')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Scheune' }));
+    await user.click(await screen.findByRole('button', { name: 'Strom' }));
+    expect(screen.getByTestId('record-error')).toHaveTextContent('Abgelehnt');
+    expect(fields()[0]).toHaveValue('7');
+  });
+
+  it('offline bestätigt, Server wieder da: dessen eigene Warnung wird noch einmal gefragt', async () => {
+    globalThis.indexedDB = new IDBFactory();
+    resetOfflineDbForTests();
+    const acknowledged: boolean[] = [];
+    server.use(
+      http.get('/api/v1/measuring-points', () => HttpResponse.json([TWO_REGISTERS])),
+      http.get('/api/v1/measuring-points/:id/state', () =>
+        HttpResponse.json([
+          {
+            register_id: 100,
+            last_reading_at: null,
+            last_reading_value: '100',
+            current_value: '100',
+          },
+        ]),
+      ),
+      http.post('/api/v1/readings', async ({ request }) => {
+        const body = (await request.json()) as { acknowledge_warnings: boolean };
+        acknowledged.push(body.acknowledge_warnings);
+        if (acknowledged.length === 1) return HttpResponse.error();
+        return body.acknowledge_warnings ? created() : belowPrevious();
+      }),
+    );
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    try {
+      const user = userEvent.setup();
+      await open();
+      await screen.findByText(/letzter Stand: 100/);
+      await user.type(fields()[0]!, '10');
+      await user.click(saveButton());
+      await screen.findByTestId('record-success');
+      expect(confirmSpy.mock.calls).toEqual([
+        [
+          'Bezug HT (1.8.1): Wert liegt unter dem letzten bekannten Stand (100 kWh).\n\nTrotzdem offline speichern?',
+        ],
+        ['Bezug HT (1.8.1): Wert ist kleiner als der vorherige.\n\nTrotzdem speichern?'],
+      ]);
+      expect(acknowledged).toEqual([false, false, true]);
+    } finally {
+      confirmSpy.mockRestore();
+    }
+  });
+
+  it('erste Eingabe nach Mitternacht verwirft gestrige Werte und übersteht den Tabwechsel', async () => {
+    _mockListEndpoints([TWO_REGISTERS]);
+    const user = userEvent.setup();
+    await open();
+    await user.type(fields()[0]!, '10');
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 24 * 60 * 60 * 1000 });
+    try {
+      await user.type(fields()[1]!, '20');
+      expect(fields()[0]).toHaveValue('');
+      expect(screen.getByLabelText(/Ablesedatum/)).toHaveValue(nowForInput());
+      fireEvent(document, new Event('visibilitychange'));
+      expect(fields()[1]).toHaveValue('20');
+      expect(readDraft(1, 1, todayIso())?.values).toEqual({ 101: '20' });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

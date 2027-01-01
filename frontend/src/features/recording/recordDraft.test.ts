@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   clearRecordSession,
-  editDraft,
   readDraft,
   withoutStored,
   writeDraft,
@@ -94,21 +93,19 @@ describe('recordDraft', () => {
     expect(sessionStorage.getItem(KEY)).toBeNull();
   });
 
-  it('vergisst nur den gespeicherten Wert, nicht einen inzwischen geänderten', () => {
-    writeDraft(1, 10, draft({ values: { 100: '1', 101: '2' }, note: 'Keller' }), TODAY);
-    editDraft(1, 10, TODAY, withoutStored({ registerId: 100, raw: '1' }, 'Keller'));
-    editDraft(1, 10, TODAY, withoutStored({ registerId: 101, raw: '1' }, 'Keller'));
-    expect(readDraft(1, 10, TODAY)).toMatchObject({ values: { 101: '2' }, note: 'Keller' });
+  it('withoutStored vergisst nur den gespeicherten Wert, nicht einen inzwischen geänderten', () => {
+    const edited = { values: { 100: '1', 101: '2' }, note: 'Keller' };
+    expect(withoutStored({ registerId: 100, raw: '1' }, 'Keller')(edited)).toEqual({
+      values: { 101: '2' },
+      note: 'Keller',
+    });
+    expect(withoutStored({ registerId: 101, raw: '1' }, 'Keller')(edited)).toEqual(edited);
   });
 
-  it('mit dem letzten Wert geht auch die gesendete Notiz, eine geänderte bleibt', () => {
-    writeDraft(1, 10, draft({ note: 'Keller' }), TODAY);
-    editDraft(1, 10, TODAY, withoutStored({ registerId: 100, raw: '12,5' }, 'Keller'));
-    expect(readDraft(1, 10, TODAY)).toBeNull();
-
-    writeDraft(1, 10, draft({ note: 'neu' }), TODAY);
-    editDraft(1, 10, TODAY, withoutStored({ registerId: 100, raw: '12,5' }, 'Keller'));
-    expect(readDraft(1, 10, TODAY)).toMatchObject({ values: {}, note: 'neu' });
+  it('withoutStored nimmt mit dem letzten Wert auch die gesendete Notiz, eine geänderte bleibt', () => {
+    const forget = withoutStored({ registerId: 100, raw: '1' }, 'Keller');
+    expect(forget({ values: { 100: '1' }, note: 'Keller' })).toEqual({ values: {}, note: '' });
+    expect(forget({ values: { 100: '1' }, note: 'neu' })).toEqual({ values: {}, note: 'neu' });
   });
 
   it('clearRecordSession löscht nur den eigenen Benutzer', () => {
