@@ -1,11 +1,12 @@
 /**
- * Auswertungen — messstellen-übergreifende Verbrauchs-Summen.
+ * Ansicht „Bericht“ der Auswertungen — messstellen-übergreifende Verbrauchs-Summen.
+ * Titel und Seitenrahmen stellt `AnalysisPage`.
  *
  * Gruppiert nach einer Dimension (Kostenstelle/Eigentümer/Standort/
  * Hauptstandort/Zählerart/Messstelle) über einen Zeitraum, optional je Bucket
  * oder gesamt, mit Perioden-Vergleich, CSV-/XLSX-Export und optionalem Diagramm.
  *
- * Die Seite lädt NICHT automatisch: Filter (oder eine gespeicherte Auswertung)
+ * Die Ansicht lädt NICHT automatisch: Filter (oder eine gespeicherte Auswertung)
  * setzen, dann „Auswerten" — erst dann wird `/reports/aggregate` abgefragt
  * (`useReportQuery`). Gespeicherte Konfigurationen stehen ganz oben und sind
  * geteilt: alle laden, nur Admin speichert/löscht. Sichtbar für alle
@@ -17,15 +18,7 @@ import { GlobalDateRange } from '@/components/GlobalDateRange';
 import { ChevronDown, Download, Loader2, Play, RotateCcw, Save } from 'lucide-react';
 
 import { useAuth } from '@/features/auth/auth-context';
-import {
-  Button,
-  LargeTitle,
-  MultiSelectDropdown,
-  Pill,
-  Section,
-  Select,
-  Switch,
-} from '@/components/ui';
+import { Button, MultiSelectDropdown, Pill, Section, Select, Switch } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { api, errorMessage } from '@/lib/api';
 import { csvLine } from '@/lib/csv';
@@ -613,260 +606,256 @@ export function ReportsPage() {
   const shownError = error ?? runError;
 
   return (
-    <div className="min-h-full bg-bg">
-      <div className="space-y-5 p-4 pb-12 md:p-7">
-        <LargeTitle title="Auswertungen" />
+    <div className="space-y-5">
+      <SavedReportsSection
+        configs={configs}
+        isAdmin={isAdmin}
+        onLoad={loadConfig}
+        onDelete={deleteConfig}
+      />
 
-        <SavedReportsSection
-          configs={configs}
-          isAdmin={isAdmin}
-          onLoad={loadConfig}
-          onDelete={deleteConfig}
-        />
+      {shownError ? (
+        <div className="rounded-card border-hairline border-danger/40 bg-danger/10 p-3 text-danger">
+          {shownError}
+        </div>
+      ) : null}
 
-        {shownError ? (
-          <div className="rounded-card border-hairline border-danger/40 bg-danger/10 p-3 text-danger">
-            {shownError}
-          </div>
-        ) : null}
+      <Section header="Gruppierung">
+        <div className="flex flex-wrap gap-2 p-3">
+          {DIMENSIONS.map((d) => (
+            <Pill key={d} active={dimension === d} onClick={() => setDimension(d)}>
+              {DIMENSION_LABELS[d]}
+            </Pill>
+          ))}
+        </div>
+      </Section>
 
-        <Section header="Gruppierung">
-          <div className="flex flex-wrap gap-2 p-3">
-            {DIMENSIONS.map((d) => (
-              <Pill key={d} active={dimension === d} onClick={() => setDimension(d)}>
-                {DIMENSION_LABELS[d]}
-              </Pill>
-            ))}
-          </div>
-        </Section>
-
-        <Section header="Zeitraum & Auflösung">
-          <div className="space-y-3 p-3">
-            <Select
-              label="Zeitraum"
-              value={periodKind}
-              onChange={(e) => setPeriodKind(e.target.value as ReportPeriodKind)}
-            >
-              {PERIOD_KINDS.map((k) => (
-                <option key={k} value={k}>
-                  {PERIOD_KIND_LABELS[k]}
-                </option>
-              ))}
-            </Select>
-            {periodKind === 'shared_range' ? <GlobalDateRange /> : null}
-            {periodKind === 'fixed' ? (
-              <div className="flex flex-wrap gap-3">
-                <label className="text-caption text-tertiary">
-                  Von
-                  <input
-                    type="date"
-                    value={customFrom}
-                    onChange={(e) => setCustomFrom(e.target.value)}
-                    className={DATE_INPUT_CLASS}
-                  />
-                </label>
-                <label className="text-caption text-tertiary">
-                  Bis
-                  <input
-                    type="date"
-                    value={customTo}
-                    onChange={(e) => setCustomTo(e.target.value)}
-                    className={DATE_INPUT_CLASS}
-                  />
-                </label>
-              </div>
-            ) : null}
-
-            {!compare ? (
-              <div className="flex flex-wrap gap-2">
-                {GRANULARITIES.map((g) => (
-                  <Pill
-                    key={g}
-                    size="sm"
-                    active={granularity === g}
-                    onClick={() => setGranularity(g)}
-                  >
-                    {GRANULARITY_LABELS[g]}
-                  </Pill>
-                ))}
-              </div>
-            ) : null}
-
-            <div className="flex items-center justify-between">
-              <span className="text-body-sm text-secondary">Zwei Perioden vergleichen</span>
-              <Switch checked={compare} onChange={setCompare} ariaLabel="Vergleich" />
-            </div>
-            {compare ? (
-              <ComparePeriodFields
-                period={period}
-                comparePeriod={comparePeriod}
-                compareKind={compareKind}
-                onKindChange={setCompareKind}
-                compareFrom={compareFrom}
-                compareTo={compareTo}
-                onFromChange={setCompareFrom}
-                onToChange={setCompareTo}
-              />
-            ) : null}
-          </div>
-        </Section>
-
-        <Section header="Filter">
-          <button
-            type="button"
-            onClick={() => setFiltersOpen((v) => !v)}
-            aria-expanded={filtersOpen}
-            aria-controls="reports-filter-panel"
-            className="flex w-full items-center justify-between p-3 text-body-sm text-secondary"
+      <Section header="Zeitraum & Auflösung">
+        <div className="space-y-3 p-3">
+          <Select
+            label="Zeitraum"
+            value={periodKind}
+            onChange={(e) => setPeriodKind(e.target.value as ReportPeriodKind)}
           >
-            <span className="flex items-center gap-2">
-              <span>Messstellen eingrenzen</span>
-              {activeFilterCount > 0 ? (
-                <span className="rounded-full bg-primary-soft px-2 py-0.5 text-caption font-semibold text-primary-deep">
-                  {activeFilterCount} aktiv
-                </span>
-              ) : null}
-            </span>
-            <ChevronDown
-              size={16}
-              aria-hidden
-              className={cx('text-tertiary transition-transform', filtersOpen && 'rotate-180')}
-            />
-          </button>
-          {filtersOpen ? (
-            <div id="reports-filter-panel" className="space-y-3 border-t border-border p-3">
-              <div className="flex flex-wrap items-center gap-2">
-                {measuringPointOptions.length > 0 ? (
-                  <MultiSelectDropdown
-                    label="Messstellen"
-                    options={measuringPointOptions}
-                    selected={measuringPointSelection}
-                    onChange={setMeasuringPointSelection}
-                  />
-                ) : null}
-                {typeOptions.length > 0 ? (
-                  <MultiSelectDropdown
-                    label="Zählerart"
-                    options={typeOptions.map((t) => ({ value: t, label: TYPE_LABELS[t] }))}
-                    selected={typeFilter}
-                    onChange={setTypeFilter}
-                  />
-                ) : null}
-                {kostenstelleOptions.length > 0 ? (
-                  <MultiSelectDropdown
-                    label="Kostenstelle"
-                    options={kostenstelleOptions.map((o) => ({ value: o.id, label: o.label }))}
-                    selected={kostenstelleFilter}
-                    onChange={setKostenstelleFilter}
-                  />
-                ) : null}
-                {ownerOptions.length > 0 ? (
-                  <MultiSelectDropdown
-                    label="Eigentümer"
-                    options={ownerOptions.map((o) => ({ value: o.id, label: o.label }))}
-                    selected={ownerFilter}
-                    onChange={setOwnerFilter}
-                  />
-                ) : null}
-                {mainLocationOptions.length > 0 ? (
-                  <MultiSelectDropdown
-                    label="Hauptstandort"
-                    options={mainLocationOptions.map((o) => ({ value: o.id, label: o.label }))}
-                    selected={mainLocationFilter}
-                    onChange={setMainLocationFilter}
-                  />
-                ) : null}
-                {locationOptions.length > 0 ? (
-                  <MultiSelectDropdown
-                    label="Standort"
-                    options={locationOptions.map((o) => ({ value: o.id, label: o.label }))}
-                    selected={locationFilter}
-                    onChange={setLocationFilter}
-                  />
-                ) : null}
-              </div>
+            {PERIOD_KINDS.map((k) => (
+              <option key={k} value={k}>
+                {PERIOD_KIND_LABELS[k]}
+              </option>
+            ))}
+          </Select>
+          {periodKind === 'shared_range' ? <GlobalDateRange /> : null}
+          {periodKind === 'fixed' ? (
+            <div className="flex flex-wrap gap-3">
+              <label className="text-caption text-tertiary">
+                Von
+                <input
+                  type="date"
+                  value={customFrom}
+                  onChange={(e) => setCustomFrom(e.target.value)}
+                  className={DATE_INPUT_CLASS}
+                />
+              </label>
+              <label className="text-caption text-tertiary">
+                Bis
+                <input
+                  type="date"
+                  value={customTo}
+                  onChange={(e) => setCustomTo(e.target.value)}
+                  className={DATE_INPUT_CLASS}
+                />
+              </label>
             </div>
           ) : null}
-        </Section>
 
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-3">
-            <Button
-              variant="filled"
-              size="sm"
-              leftIcon={
-                loading ? (
-                  <Loader2 size={16} className="animate-spin" aria-hidden />
-                ) : (
-                  <Play size={16} />
-                )
-              }
-              disabled={loading || blocker !== null}
-              onClick={execute}
-            >
-              Auswerten
-            </Button>
-            <Button
-              variant="bordered"
-              size="sm"
-              leftIcon={<RotateCcw size={16} />}
-              disabled={isDefaultFilters}
-              onClick={resetFilters}
-            >
-              Filter zurücksetzen
-            </Button>
-            {blocker ? (
-              <span role="status" className="text-caption text-warning">
-                {blocker}
+          {!compare ? (
+            <div className="flex flex-wrap gap-2">
+              {GRANULARITIES.map((g) => (
+                <Pill
+                  key={g}
+                  size="sm"
+                  active={granularity === g}
+                  onClick={() => setGranularity(g)}
+                >
+                  {GRANULARITY_LABELS[g]}
+                </Pill>
+              ))}
+            </div>
+          ) : null}
+
+          <div className="flex items-center justify-between">
+            <span className="text-body-sm text-secondary">Zwei Perioden vergleichen</span>
+            <Switch checked={compare} onChange={setCompare} ariaLabel="Vergleich" />
+          </div>
+          {compare ? (
+            <ComparePeriodFields
+              period={period}
+              comparePeriod={comparePeriod}
+              compareKind={compareKind}
+              onKindChange={setCompareKind}
+              compareFrom={compareFrom}
+              compareTo={compareTo}
+              onFromChange={setCompareFrom}
+              onToChange={setCompareTo}
+            />
+          ) : null}
+        </div>
+      </Section>
+
+      <Section header="Filter">
+        <button
+          type="button"
+          onClick={() => setFiltersOpen((v) => !v)}
+          aria-expanded={filtersOpen}
+          aria-controls="reports-filter-panel"
+          className="flex w-full items-center justify-between p-3 text-body-sm text-secondary"
+        >
+          <span className="flex items-center gap-2">
+            <span>Messstellen eingrenzen</span>
+            {activeFilterCount > 0 ? (
+              <span className="rounded-full bg-primary-soft px-2 py-0.5 text-caption font-semibold text-primary-deep">
+                {activeFilterCount} aktiv
               </span>
             ) : null}
-          </div>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="bordered"
-              size="sm"
-              leftIcon={<Download size={16} />}
-              disabled={run === null}
-              onClick={exportCsv}
-            >
-              CSV
-            </Button>
-            <Button
-              variant="bordered"
-              size="sm"
-              leftIcon={<Download size={16} />}
-              disabled={run === null || comparison !== null}
-              title={comparison ? XLSX_COMPARISON_HINT : undefined}
-              onClick={exportXlsx}
-            >
-              XLSX
-            </Button>
-            {isAdmin ? (
-              <Button variant="tinted" size="sm" leftIcon={<Save size={16} />} onClick={saveConfig}>
-                Speichern
-              </Button>
-            ) : null}
-          </div>
-        </div>
-
-        {run?.result.partial ? (
-          <div className="rounded-card border-hairline border-warning/40 bg-warning/10 p-3 text-body-sm text-secondary">
-            Als Erfasser werden nur Messstellen mit Zugriff einbezogen — die Summen können
-            unvollständig sein.
+          </span>
+          <ChevronDown
+            size={16}
+            aria-hidden
+            className={cx('text-tertiary transition-transform', filtersOpen && 'rotate-180')}
+          />
+        </button>
+        {filtersOpen ? (
+          <div id="reports-filter-panel" className="space-y-3 border-t border-border p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              {measuringPointOptions.length > 0 ? (
+                <MultiSelectDropdown
+                  label="Messstellen"
+                  options={measuringPointOptions}
+                  selected={measuringPointSelection}
+                  onChange={setMeasuringPointSelection}
+                />
+              ) : null}
+              {typeOptions.length > 0 ? (
+                <MultiSelectDropdown
+                  label="Zählerart"
+                  options={typeOptions.map((t) => ({ value: t, label: TYPE_LABELS[t] }))}
+                  selected={typeFilter}
+                  onChange={setTypeFilter}
+                />
+              ) : null}
+              {kostenstelleOptions.length > 0 ? (
+                <MultiSelectDropdown
+                  label="Kostenstelle"
+                  options={kostenstelleOptions.map((o) => ({ value: o.id, label: o.label }))}
+                  selected={kostenstelleFilter}
+                  onChange={setKostenstelleFilter}
+                />
+              ) : null}
+              {ownerOptions.length > 0 ? (
+                <MultiSelectDropdown
+                  label="Eigentümer"
+                  options={ownerOptions.map((o) => ({ value: o.id, label: o.label }))}
+                  selected={ownerFilter}
+                  onChange={setOwnerFilter}
+                />
+              ) : null}
+              {mainLocationOptions.length > 0 ? (
+                <MultiSelectDropdown
+                  label="Hauptstandort"
+                  options={mainLocationOptions.map((o) => ({ value: o.id, label: o.label }))}
+                  selected={mainLocationFilter}
+                  onChange={setMainLocationFilter}
+                />
+              ) : null}
+              {locationOptions.length > 0 ? (
+                <MultiSelectDropdown
+                  label="Standort"
+                  options={locationOptions.map((o) => ({ value: o.id, label: o.label }))}
+                  selected={locationFilter}
+                  onChange={setLocationFilter}
+                />
+              ) : null}
+            </div>
           </div>
         ) : null}
+      </Section>
 
-        <ReportResults
-          run={run}
-          loading={loading}
-          stale={stale}
-          comparison={comparison}
-          comparisonPeriods={comparisonPeriods}
-          showPeriodCol={showPeriodCol}
-          groupHeader={groupHeader}
-          compact={!isDesktop}
-        />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-3">
+          <Button
+            variant="filled"
+            size="sm"
+            leftIcon={
+              loading ? (
+                <Loader2 size={16} className="animate-spin" aria-hidden />
+              ) : (
+                <Play size={16} />
+              )
+            }
+            disabled={loading || blocker !== null}
+            onClick={execute}
+          >
+            Auswerten
+          </Button>
+          <Button
+            variant="bordered"
+            size="sm"
+            leftIcon={<RotateCcw size={16} />}
+            disabled={isDefaultFilters}
+            onClick={resetFilters}
+          >
+            Filter zurücksetzen
+          </Button>
+          {blocker ? (
+            <span role="status" className="text-caption text-warning">
+              {blocker}
+            </span>
+          ) : null}
+        </div>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="bordered"
+            size="sm"
+            leftIcon={<Download size={16} />}
+            disabled={run === null}
+            onClick={exportCsv}
+          >
+            CSV
+          </Button>
+          <Button
+            variant="bordered"
+            size="sm"
+            leftIcon={<Download size={16} />}
+            disabled={run === null || comparison !== null}
+            title={comparison ? XLSX_COMPARISON_HINT : undefined}
+            onClick={exportXlsx}
+          >
+            XLSX
+          </Button>
+          {isAdmin ? (
+            <Button variant="tinted" size="sm" leftIcon={<Save size={16} />} onClick={saveConfig}>
+              Speichern
+            </Button>
+          ) : null}
+        </div>
       </div>
+
+      {run?.result.partial ? (
+        <div className="rounded-card border-hairline border-warning/40 bg-warning/10 p-3 text-body-sm text-secondary">
+          Als Erfasser werden nur Messstellen mit Zugriff einbezogen — die Summen können
+          unvollständig sein.
+        </div>
+      ) : null}
+
+      <ReportResults
+        run={run}
+        loading={loading}
+        stale={stale}
+        comparison={comparison}
+        comparisonPeriods={comparisonPeriods}
+        showPeriodCol={showPeriodCol}
+        groupHeader={groupHeader}
+        compact={!isDesktop}
+      />
     </div>
   );
 }

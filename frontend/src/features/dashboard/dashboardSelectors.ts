@@ -65,10 +65,10 @@ export function isMpSelectionActive(f: DashboardFilters): boolean {
   return f.measuringPoint.size > 0 || f.virtual.size > 0;
 }
 
-export function selectFilteredItems(
-  items: DashboardMeasuringPoint[],
+export function selectFilteredItems<T extends DashboardMeasuringPoint>(
+  items: T[],
   f: DashboardFilters,
-): DashboardMeasuringPoint[] {
+): T[] {
   const selectionActive = isMpSelectionActive(f);
   return items.filter(
     (item) => matchesBaseFilters(item, f) && (!selectionActive || f.measuringPoint.has(item.id)),

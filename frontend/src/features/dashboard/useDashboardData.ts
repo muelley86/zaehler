@@ -21,10 +21,9 @@ interface CacheEntry {
   fetchedAt: number;
 }
 
-// Das Dashboard zeigt keine Verbrauchs-Diagramme mehr — die `totals[]` für
-// KPI/Hinweise/Top-Verbraucher sind taggenau und granularitätsunabhängig
-// (siehe services/dashboard.py). `month` hält die mitgelieferte
-// `consumption[]`-Reihe klein; das Frontend wertet sie nicht aus.
+// Die `totals[]` für KPI/Hinweise/Top-Verbraucher sind taggenau und
+// granularitätsunabhängig (siehe services/dashboard.py). Die Monatsreihe
+// `consumption[]` nutzt nur „Verbrauch je Monat“ in den Auswertungen.
 const DASHBOARD_GRANULARITY: DashboardGranularity = 'month';
 
 // Modul-Ebene (nicht per Hook-Instanz) — überlebt Remounts der Seite.

@@ -160,8 +160,8 @@ const PendingSyncPage = lazy(() =>
 const MorePage = lazy(() =>
   import('@/features/more/MorePage').then((m) => ({ default: m.MorePage })),
 );
-const ReportsPage = lazy(() =>
-  import('@/features/reports/ReportsPage').then((m) => ({ default: m.ReportsPage })),
+const AnalysisPage = lazy(() =>
+  import('@/features/analysis/AnalysisPage').then((m) => ({ default: m.AnalysisPage })),
 );
 const VirtualPointDetailPage = lazy(() =>
   import('@/features/virtual-points/VirtualPointDetailPage').then((m) => ({
@@ -270,7 +270,7 @@ export function App() {
           />
           <Route path="/q/:token" element={<QrShortRedirect />} />
           <Route path="/erfassungen" element={<ReadingsListPage />} />
-          <Route path="/auswertungen" element={<ReportsPage />} />
+          <Route path="/auswertungen" element={<AnalysisPage />} />
           {/* Detail einer verrechneten Messstelle — kein AdminOnly: das
               Backend liefert 404, wenn der Recorder keinen Vollzugriff hat. */}
           <Route path="/verrechnung/:id" element={<VirtualPointDetailPage />} />

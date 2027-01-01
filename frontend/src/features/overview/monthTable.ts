@@ -58,7 +58,7 @@ interface Channel {
   values: Map<string, number>;
 }
 
-const directionOf = (obis: string): FlowDirection =>
+export const directionOf = (obis: string): FlowDirection =>
   obis.startsWith(FEED_IN_PREFIX) ? 'einspeisung' : 'bezug';
 
 /** Eine Zeile je Einheit und Richtung — aus aktiven Registern UND Verbrauch. */

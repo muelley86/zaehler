@@ -2,8 +2,8 @@
  * Ergebnisblock der Auswertungen: Platzhalter vor dem ersten Lauf, Hinweis auf
  * geänderte Filter, Umschalter Tabelle | Diagramm (+ Linie | Balken bei
  * Zeitreihen). Das Diagramm wird erst beim Umschalten gemountet und dabei
- * `lazy` nachgeladen — dieser Import ist der EINZIGE Pfad der Route zum
- * Recharts-Chunk.
+ * `lazy` nachgeladen — dieser Import ist der EINZIGE Pfad des
+ * Berichts zum Recharts-Chunk.
  */
 
 import { Suspense, lazy, useMemo, useState } from 'react';

@@ -48,6 +48,9 @@ vi.mock('@/features/recording/RecordPage', () => ({
 vi.mock('@/features/readings/ReadingsListPage', () => ({
   ReadingsListPage: () => <div>erfassungen-seite</div>,
 }));
+vi.mock('@/features/analysis/AnalysisPage', () => ({
+  AnalysisPage: () => <div>auswertungen-seite</div>,
+}));
 vi.mock('@/features/offline/PendingSyncPage', () => ({
   PendingSyncPage: () => <div>sync-seite</div>,
 }));
@@ -86,6 +89,11 @@ describe('App — Routing fuer reader', () => {
     expect(await screen.findByText('dashboard-seite')).toBeInTheDocument();
     expect(screen.getByTestId('pfad')).toHaveTextContent(/^\/$/);
     expect(screen.queryByText('erfassen-seite')).not.toBeInTheDocument();
+  });
+
+  it('zeigt einem Leser unter /auswertungen die Seite mit den drei Ansichten', async () => {
+    renderAt('/auswertungen?ansicht=bericht');
+    expect(await screen.findByText('auswertungen-seite')).toBeInTheDocument();
   });
 
   it('fuehrt einen Leser von /q/:token zu den Erfassungen der zugeordneten Messstelle', async () => {

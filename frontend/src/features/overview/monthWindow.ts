@@ -1,7 +1,7 @@
 /** Monatsfenster der Übersicht, in lokaler Zeit (kein UTC-Parsing). */
 
-const MONTHS_PER_WINDOW = 12;
-const MONTHS_PER_PHONE_PAGE = 4;
+export const MONTHS_PER_WINDOW = 12;
+export const MONTHS_PER_PHONE_PAGE = 4;
 
 export interface MonthWindow {
   from: string; // 'YYYY-MM-DD'

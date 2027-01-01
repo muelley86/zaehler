@@ -29,7 +29,19 @@
   Top-Verbraucher sind granularitätsunabhängig, `consumption[]` wird nicht
   ausgewertet). Cache-Hit mit Hintergrund-Refetch zeigt „Aktualisiere…". Kein
   CSV-Export auf dieser Seite (dafür der Export-Bereich).
-- Auswertungen (`features/reports/`, Route `/auswertungen`): **kein Auto-Load**
+- Auswertungen (`features/analysis/AnalysisPage.tsx`, Route `/auswertungen`): drei Ansichten, in der
+  Adresse als `?ansicht=`. Ohne Angabe „Monate“, sonst `verbrauch` oder `bericht`. Nur die gezeigte
+  Ansicht ist eingehängt und lädt.
+  - **Monate** (`MonthsView.tsx`): die Monatstabelle aus `features/overview/` mit `useOverview`. Am Handy vier
+    Monate, ab 768 px zwölf, „Weiter“ endet am laufenden Monat. Bis ein neues Fenster geladen ist, bleibt das
+    alte stehen. Namen führen Admins zur Detailseite, alle anderen zu den Erfassungen.
+  - **Verbrauch** (`ConsumptionView.tsx`): Zeitraum, Kennzahlen mit Vergleich, Balken je Monat für eine
+    Zählerart, Abweichungen über 30 %, größte Verbraucher. Je Einheit und Richtung ein eigenes Diagramm
+    (`monthlyByType.ts`), nie eine gemeinsame Achse. Monate, die in der Antwort fehlen, sind „keine Daten“,
+    nie 0. Jedes Diagramm hat eine Tabelle für Vorleseprogramme.
+  - Beide teilen sich die sechs Filter `filters.dashboard.*`; „Bericht“ hat eigene.
+  - Der Seitentitel klebt hier nicht (`sticky={false}`), er läge über dem klebenden Tabellenkopf.
+- Ansicht „Bericht“ (`features/reports/`): **kein Auto-Load**
   — Filter setzen (Gruppierung, Zeitraum, Auflösung, Vergleich, kategoriale
   Filter inkl. expliziter **Messstellen**-Mehrfachauswahl, echte und
   verrechnete gemischt (Label „(verrechnet)", Dropdown-Keys `r:<id>`/`v:<id>`)
@@ -71,8 +83,8 @@
 - Globaler Datumsbereich (`components/GlobalDateRange.tsx`, State in
   `features/prefs/FilterPrefsProvider.tsx`, Helfer in `lib/dateRange.ts`):
   app-weiter Zeitraum-Filter. Er steht auf den Seiten selbst bei den Filtern (Übersicht,
-  Erfassungen, Messstellen-Detailseite über der Verbrauchskurve, Auswertungen — dort nur
-  bei Perioden-Preset `shared_range`), nicht in der Navigation; sitzungspersistent
+  Erfassungen, Messstellen-Detailseite über der Verbrauchskurve, Auswertungen ▸ Verbrauch und
+  Bericht — dort nur bei Perioden-Preset `shared_range`), nicht in der Navigation; sitzungspersistent
   (sessionStorage `app.dateRange`). Standard (v2.71.0): 1. Tag des Vormonats
   bis letzter Tag des laufenden Monats; „Datum zurücksetzen" stellt genau
   diesen Standard wieder her. Die ◀/▶-Pfeile verschieben monatsweise
