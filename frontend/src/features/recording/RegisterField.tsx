@@ -2,7 +2,7 @@ import { memo, useId, useRef } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import { TriangleAlert } from 'lucide-react';
 
-import { Button, TextField } from '@/components/ui';
+import { Button, TextField, cx } from '@/components/ui';
 import { formatDateDe, formatDe } from '@/lib/format';
 import { isObisCode } from '@/lib/meterLabels';
 import type { ConsumptionPoint, RegisterRead, RegisterStateRead } from '@/lib/types';
@@ -11,6 +11,7 @@ import type { OpenWarning } from './formStore';
 import { readingDate } from './readingTime';
 import type { ReadingTime } from './recordDraft';
 import { usageNotice } from './usageHint';
+import { ABOVE_BAR } from './useFieldAboveBar';
 
 interface RegisterFieldProps {
   register: RegisterRead;
@@ -61,7 +62,7 @@ export const RegisterField = memo(function RegisterField(props: RegisterFieldPro
         placeholder="leer = nicht erfassen"
         trailing={<Unit>{register.unit}</Unit>}
         numeric
-        inputClassName="text-right text-headline"
+        inputClassName={cx('text-right text-headline', ABOVE_BAR)}
       />
       <p
         role="status"

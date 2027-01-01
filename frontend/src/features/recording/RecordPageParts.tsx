@@ -105,10 +105,30 @@ export function ResumeRow({ round, onResume }: { round: Round | null; onResume: 
   );
 }
 
+const READING_CODE = 'QR-Code wird gelesen …';
+
+/** Steht anstelle des Formulars, bis der Code aufgelöst ist. */
+export function ReadingCode({ onCancel }: { onCancel: () => void }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+      <p className="text-body text-secondary">{READING_CODE}</p>
+      <Button variant="bordered" onClick={onCancel}>
+        Abbrechen
+      </Button>
+    </div>
+  );
+}
+
+interface ArrivalProps {
+  view: RecordView;
+  round: Round | null;
+  readingCode: boolean;
+}
+
 /** Sagt Vorleseprogrammen nach jedem Wechsel, wessen Stand jetzt gefragt ist. */
-export function Arrival({ view, round }: { view: RecordView; round: Round | null }) {
-  let text = '';
-  if (view.kind === 'form') {
+export function Arrival({ view, round, readingCode }: ArrivalProps) {
+  let text = readingCode ? READING_CODE : '';
+  if (!readingCode && view.kind === 'form') {
     const { id, name } = view.mp;
     text = round ? `${name}, ${roundPosition(round, id)}` : name;
   }

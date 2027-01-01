@@ -22,6 +22,7 @@ import { SaveBar } from './SaveBar';
 import { confirmWarning, submitForm } from './saveForm';
 import { NO_MESSAGES } from './saveMessages';
 import { scaleMonths } from './usageHint';
+import { ABOVE_BAR, useFieldAboveBar } from './useFieldAboveBar';
 import type { FormActions } from './useRecordForm';
 
 interface ReadingsFormProps {
@@ -77,6 +78,7 @@ export function ReadingsForm(props: ReadingsFormProps) {
   const { userId, mp, registers, states, form, actions, saveLabel } = props;
   const { saving, messages } = form;
   const finishOnLeave = useFinishOnLeave(registers, actions);
+  const formRef = useFieldAboveBar();
 
   const onConfirm = useCallback(
     (registerId: number) => {
@@ -96,7 +98,12 @@ export function ReadingsForm(props: ReadingsFormProps) {
   }
 
   return (
-    <form {...finishOnLeave} onSubmit={handleSubmit} className="space-y-4 pb-44 md:pb-8">
+    <form
+      ref={formRef}
+      {...finishOnLeave}
+      onSubmit={handleSubmit}
+      className="space-y-4 pb-44 md:pb-8"
+    >
       <fieldset disabled={saving} className="min-w-0 space-y-4">
         <RegisterFields {...props} onConfirm={onConfirm} />
         <FormRows {...props} />
@@ -191,6 +198,7 @@ function FormRows({ form, actions, suggestedMonth }: ReadingsFormProps) {
           type="text"
           value={form.note}
           onChange={(e) => actions.setNote(e.target.value)}
+          inputClassName={ABOVE_BAR}
           hint="Wird auf alle Register dieser Erfassung übernommen."
         />
       </DisclosureRow>

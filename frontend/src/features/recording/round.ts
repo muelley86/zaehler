@@ -14,11 +14,14 @@ export interface Round {
   status: Record<number, RoundStatus>;
   /** Nach „Rückgängig“ wieder offen, solange die Übersicht das Löschen nicht kennt. */
   reopened: number[];
+  /** Je weiterem Erfassen einer schon gespeicherten Messstelle ein Eintrag. */
+  repeats: number[];
 }
 
 export function startRound(mpIds: number[]): Round {
   const order = [...new Set(mpIds)];
-  return { order, status: Object.fromEntries(order.map((id) => [id, 'open'])), reopened: [] };
+  const status = Object.fromEntries(order.map((id) => [id, 'open' as const]));
+  return { order, status, reopened: [], repeats: [] };
 }
 
 /** Ab der Stelle danach, dann von vorn. */
@@ -65,6 +68,7 @@ export function reconcileRound(round: Round, dueIds: ReadonlySet<number>): Round
     order,
     status: Object.fromEntries(order.map((id) => [id, round.status[id] ?? 'open'])),
     reopened: round.reopened.filter((id) => dueIds.has(id)),
+    repeats: round.repeats,
   };
 }
 
@@ -93,7 +97,8 @@ const isId = (value: unknown): value is number =>
 /** Gelesenes prüfen; Unvollständiges ergibt `null`. */
 export function parseRound(value: unknown): Round | null {
   if (!isObject(value)) return null;
-  const { order, status, reopened } = value;
+  const { order, status, reopened, repeats } = value;
+  const ids = (list: unknown) => (Array.isArray(list) ? list.filter(isId) : []);
   if (!Array.isArray(order) || !order.every(isId) || !isObject(status)) return null;
   const known: Record<number, RoundStatus> = {};
   for (const id of order) {
@@ -101,7 +106,7 @@ export function parseRound(value: unknown): Round | null {
     if (!isStatus(entry)) return null;
     known[id] = entry;
   }
-  return { order, status: known, reopened: Array.isArray(reopened) ? reopened.filter(isId) : [] };
+  return { order, status: known, reopened: ids(reopened), repeats: ids(repeats) };
 }
 
 const listeners = new Set<() => void>();
@@ -133,6 +138,23 @@ export function writeRound(userId: number, round: Round | null): void {
  */
 export function markSaved(userId: number, mpId: number): void {
   const round = readRound(userId);
-  if (round?.status[mpId] === undefined || round.status[mpId] === 'saved') return;
-  writeRound(userId, markRound(round, mpId, 'saved'));
+  if (round?.status[mpId] === undefined) return;
+  const again = round.status[mpId] === 'saved';
+  writeRound(
+    userId,
+    again ? { ...round, repeats: [...round.repeats, mpId] } : markRound(round, mpId, 'saved'),
+  );
+}
+
+/** Ein Erfassen ist zurückgenommen. Offen ist sie erst wieder, wenn keines mehr bleibt. */
+export function undoSaved(userId: number, mpId: number): void {
+  const round = readRound(userId);
+  if (round?.status[mpId] !== 'saved') return;
+  const at = round.repeats.indexOf(mpId);
+  writeRound(
+    userId,
+    at < 0
+      ? markRound(round, mpId, 'open')
+      : { ...round, repeats: round.repeats.filter((_, index) => index !== at) },
+  );
 }

@@ -1,12 +1,14 @@
 /** QR-Code aus der Adresse (`/erfassen?token=`). */
 
 import { useCallback, useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
 
 import { isValidToken } from '@/features/scanner/parseScannedUrl';
 import { ApiError, NetworkError, api } from '@/lib/api';
 import type { QrTokenResolveResponse } from '@/lib/types';
 import { useLatestRef } from '@/lib/useLatestRef';
+
+import { cameFromList } from './recordAddress';
 
 /** ``?token=`` mit ungültigem Format — läuft wie ein Resolve-Fehler durch die
  * Promise-Kette des Token-Effekts, ohne dass ein Request abgeht. */
@@ -33,7 +35,16 @@ function tokenErrorText(err: unknown): string {
     : 'QR-Code konnte nicht aufgelöst werden.';
 }
 
+interface QrTokenHandlers {
+  onResolved: (mpId: number) => void;
+  /** Gescheitert, abgebrochen oder frei. `true`: Die Seite wechselt selbst die Adresse. */
+  onDropped: () => boolean;
+}
+
 interface QrToken {
+  /** Der Code wird noch gelesen. */
+  pending: boolean;
+  cancel: () => void;
   /** Hinweis zum letzten Code, bis er geschlossen wird. */
   warning: string | null;
   dismiss: () => void;
@@ -42,22 +53,36 @@ interface QrToken {
   closeAssign: () => void;
 }
 
-/**
- * Löst `?token=` auf. `onResolved` ersetzt die Adresse durch `?mp=`; sonst fällt
- * nur der Token weg, und was vorher zu sehen war, bleibt.
- */
-export function useQrToken(onResolved: (mpId: number) => void): QrToken {
+/** Nimmt den Token aus der Adresse; was vorher zu sehen war, kommt wieder. */
+function useRemoveToken() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const state: unknown = location.state;
+  return () => {
+    // Die Liste steht noch im Verlauf davor.
+    if (!searchParams.has('mp') && cameFromList(state)) {
+      void navigate(-1);
+      return;
+    }
+    const next = new URLSearchParams(searchParams);
+    next.delete('token');
+    setSearchParams(next, { replace: true, state });
+  };
+}
+
+/** Löst `?token=` auf. `onResolved` ersetzt die Adresse durch `?mp=`. */
+export function useQrToken({ onResolved, onDropped }: QrTokenHandlers): QrToken {
+  const [searchParams] = useSearchParams();
+  const removeToken = useRemoveToken();
   const [warning, setWarning] = useState<string | null>(null);
   const [assignToken, setAssignToken] = useState<string | null>(null);
   const token = searchParams.get('token')?.trim() ?? null;
 
-  const removeToken = () => {
-    const next = new URLSearchParams(searchParams);
-    next.delete('token');
-    setSearchParams(next, { replace: true });
+  const drop = () => {
+    if (!onDropped()) removeToken();
   };
-  const handlers = useLatestRef({ onResolved, removeToken });
+  const handlers = useLatestRef({ onResolved, drop });
 
   useEffect(() => {
     if (token === null) return;
@@ -65,7 +90,7 @@ export function useQrToken(onResolved: (mpId: number) => void): QrToken {
     const finish = (text: string | null, free: string | null = null) => {
       setWarning(text);
       setAssignToken(free);
-      handlers.current.removeToken();
+      handlers.current.drop();
     };
     resolveToken(token)
       .then((resolved) => {
@@ -86,5 +111,5 @@ export function useQrToken(onResolved: (mpId: number) => void): QrToken {
 
   const dismiss = useCallback(() => setWarning(null), []);
   const closeAssign = useCallback(() => setAssignToken(null), []);
-  return { warning, dismiss, assignToken, closeAssign };
+  return { pending: token !== null, cancel: drop, warning, dismiss, assignToken, closeAssign };
 }

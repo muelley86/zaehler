@@ -166,6 +166,8 @@ export function showMessages(key: FormKey, messages: Messages): void {
 export const isHalfSaved = (key: FormKey): boolean =>
   (forms.get(idOf(key))?.stored.length ?? 0) > 0;
 
+export const isSaving = (key: FormKey): boolean => forms.get(idOf(key))?.saving ?? false;
+
 export const saveCount = (key: FormKey): number => saveCounts.get(idOf(key)) ?? 0;
 
 /** Wie `SaveRun`: nach Abmelden oder Benutzerwechsel überholt. `end` gibt ihn frei. */

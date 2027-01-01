@@ -7,7 +7,7 @@ import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockInstance } from 'vitest';
 
-import { clearOverview } from '@/features/overview/overviewStore';
+import { clearOverview, refreshOverview } from '@/features/overview/overviewStore';
 import { todayIso } from '@/lib/format';
 import { resetOfflineDbForTests } from '@/lib/offline/db';
 import { refreshMasterDataSnapshot } from '@/lib/offline/masterData';
@@ -128,9 +128,11 @@ describe('Rundgang — Weitergehen', () => {
     await atPoint('Brunnen');
     expect(screen.getByText('1 von 2')).toBeInTheDocument();
     api.lastAt.set(3, RECENT);
+    await act(() => refreshOverview());
+    expect(address()).toBe('/erfassen?mp=2');
     await save(user);
-    // Die Übersicht lädt mit dem Speichern neu; spätestens beim nächsten Schritt fehlt sie.
-    await waitFor(() => expect(readRound(1)?.status[2]).toBe('saved'));
+    await atPoint('1 gespeichert');
+    expect(readRound(1)?.order).toEqual([2]);
     expect(screen.queryByTestId('record-param-warning')).not.toBeInTheDocument();
   });
 
@@ -165,6 +167,29 @@ describe('Rundgang — Weitergehen', () => {
     expect(screen.getByText('1 von 3')).toBeInTheDocument();
   });
 
+  it('scheitert ein späteres Laden der Übersicht, bleibt die Ansicht stehen', async () => {
+    mockServer(three());
+    const fail = () => HttpResponse.json({ title: 'x' }, { status: 500 });
+    server.use(http.get('/api/v1/dashboard', fail));
+    openPage();
+    const search = await screen.findByRole('searchbox');
+    let answer = () => {};
+    const gate = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const second = vi.fn(() => gate.then(fail));
+    server.use(http.get('/api/v1/dashboard', second));
+    let reload = Promise.resolve();
+    act(() => {
+      reload = refreshOverview();
+    });
+    await waitFor(() => expect(second).toHaveBeenCalled());
+    expect(search).toBeInTheDocument();
+    answer();
+    await act(() => reload);
+    expect(search).toBeInTheDocument();
+  });
+
   it('Lieferung: Meldung, aber nicht abgelesen und nicht weiter', async () => {
     const tank = point(1, 'Tank');
     const [meter] = tank.physical_meters;
@@ -183,7 +208,7 @@ describe('Rundgang — Weitergehen', () => {
     await atPoint('Tank');
     await user.click(button('Lieferung'));
     await user.type(screen.getByLabelText(/^Menge/), '500');
-    await user.click(button(SAVE_ON));
+    await user.click(button('Lieferung speichern'));
     expect(await screen.findByText(/^Lieferung gespeichert/)).toBeInTheDocument();
     expect(address()).toBe('/erfassen?mp=1');
     expect(readRound(1)?.status[1]).toBe('open');
@@ -304,6 +329,23 @@ describe('Rundgang — Rückgängig', () => {
     await waitFor(() => expect(api.dashboardLoads).toBeGreaterThan(loads));
     await user.click(button('Überspringen'));
     await atPoint('Allgemein');
+  });
+
+  it('nur das zweite Erfassen zurückgenommen: bleibt gespeichert', async () => {
+    mockServer(three());
+    begin();
+    const { user } = openPage();
+    await atPoint('Allgemein');
+    await save(user);
+    await atPoint('Brunnen');
+    await user.click(button('test-zurück'));
+    openPage('/erfassen?mp=1');
+    await atPoint('Allgemein');
+    await save(user, '6');
+    await atPoint('Brunnen');
+    await user.click(button('Rückgängig'));
+    await screen.findByText('Rückgängig gemacht.');
+    expect(readRound(1)?.status[1]).toBe('saved');
   });
 
   it('im Abschluss zurückgenommen: der Rundgang lässt sich fortsetzen', async () => {

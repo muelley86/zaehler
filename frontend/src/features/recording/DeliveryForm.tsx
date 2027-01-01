@@ -11,11 +11,9 @@ import { SaveBar } from './SaveBar';
 /** Lieferung: ein nachfüllbares Register, Menge und Zeitpunkt. */
 export function DeliveryForm({
   registers,
-  saveLabel,
   onSaved,
 }: {
   registers: RegisterRead[];
-  saveLabel: string;
   onSaved: () => void;
 }) {
   const [chosenRegisterId, setRegisterId] = useState<number | null>(null);
@@ -107,7 +105,7 @@ export function DeliveryForm({
       </Section>
 
       <SaveBar
-        label={saveLabel}
+        label="Lieferung speichern"
         busy={busy}
         disabled={registerId === null}
         error={error}

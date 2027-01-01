@@ -5,6 +5,7 @@ import {
   countRound,
   markRound,
   markSaved,
+  undoSaved,
   nextOpen,
   readRound,
   reconcileRound,
@@ -117,6 +118,17 @@ describe('Ablage', () => {
   ])('Kaputtes ergibt null: %s', (raw) => {
     sessionStorage.setItem('app.record.1', raw);
     expect(readRound(1)).toBeNull();
+  });
+
+  it('undoSaved öffnet erst, wenn jedes Erfassen zurückgenommen ist', () => {
+    writeRound(1, startRound([1, 2]));
+    markSaved(1, 1);
+    markSaved(1, 1);
+    undoSaved(1, 1);
+    expect(readRound(1)?.status[1]).toBe('saved');
+    undoSaved(1, 1);
+    undoSaved(1, 99);
+    expect(readRound(1)).toMatchObject({ status: { 1: 'open', 2: 'open' }, reopened: [1] });
   });
 
   it('markSaved macht auch aus einer übersprungenen eine gespeicherte', () => {

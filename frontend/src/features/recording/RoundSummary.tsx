@@ -33,7 +33,7 @@ export function RoundSummary(props: RoundSummaryProps) {
   return (
     <section aria-label="Abschluss des Rundgangs" className="space-y-5 pt-2">
       <div className="space-y-1">
-        <h2 tabIndex={-1} className="text-title-2 text-label outline-hidden">
+        <h2 tabIndex={-1} className="text-title-2 text-label">
           {title}
         </h2>
         <p className="text-body text-secondary">

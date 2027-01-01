@@ -15,7 +15,8 @@ import type { Round } from './round';
 const LIST = 'liste';
 const SUMMARY = 'abschluss';
 
-export const LIST_PATH = `${RECORD_PATH}?ansicht=${LIST}`;
+export const LIST_PARAMS = `ansicht=${LIST}`;
+export const LIST_PATH = `${RECORD_PATH}?${LIST_PARAMS}`;
 export const SUMMARY_PATH = `${RECORD_PATH}?ansicht=${SUMMARY}`;
 export const recordPath = (mpId: number): string => `${RECORD_PATH}?mp=${mpId}`;
 

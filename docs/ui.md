@@ -124,6 +124,8 @@
     Gestartet wird er mit `writeRound(userId, startRound(ids))` und dem Wechsel zu `/erfassen`.
   - Wechsel im Rundgang ersetzen den Verlaufseintrag, damit „Zurück“ zur Übersicht führt; nur die Auswahl
     aus der Liste ist ein eigener Schritt.
+  - Solange ein `token` ansteht, ist das Formular versteckt, aber eingehängt (Fotos). Automatisches
+    Weitergehen verdrängt den Code nie, es wird nachgeholt, wenn er scheitert oder abgebrochen wird.
   - Mit der Übersicht abgeglichen wird beim Betreten von `/erfassen` und beim Weitergehen, nie während
     ein Zähler offen ist.
 - Seitenüberschrift (`components/ui/LargeTitle.tsx`): einzige Quelle der `h1`. Am Handy steht sie per

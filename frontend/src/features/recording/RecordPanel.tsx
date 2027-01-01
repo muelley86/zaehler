@@ -90,7 +90,7 @@ function PanelContent({ mp, data, suggestedMonth, saveLabel, onSaved }: PanelCon
       <PanelHeader mp={mp} registers={registers} states={states} />
       {refillable.length > 0 ? <ModeSwitch mode={mode} onChange={setMode} /> : null}
       {refillable.length > 0 && mode === 'delivery' ? (
-        <DeliveryForm registers={refillable} saveLabel={saveLabel} onSaved={handleDelivered} />
+        <DeliveryForm registers={refillable} onSaved={handleDelivered} />
       ) : (
         <ReadingsForm
           {...{ userId, mp, registers, states, pendingRegisterIds, form, actions }}

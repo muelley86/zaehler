@@ -15,7 +15,10 @@ import { isMeasuringPointReadable } from '@/lib/readingDue';
 import type { MeasuringPointRead } from '@/lib/types';
 import { useLatestRef } from '@/lib/useLatestRef';
 
+import { isSaving } from './formStore';
 import {
+  FROM_LIST,
+  LIST_PARAMS,
   LIST_PATH,
   cameFromList,
   parseMonth,
@@ -35,6 +38,7 @@ import {
   OtherPoint,
   PageContainer,
   ParamWarning,
+  ReadingCode,
   ResumeRow,
   ScanTitle,
 } from './RecordPageParts';
@@ -60,10 +64,11 @@ function useRoundUpkeep(viewKey: string, flow: RoundFlow): void {
     const from = before.current;
     before.current = viewKey;
     if (viewKey === 'resume') latest.current.moveOn(null);
-    // Nach „resume“ ist der Abschluss schon unterwegs, er braucht den Rundgang noch.
-    else if (viewKey !== 'summary' && viewKey !== 'loading' && from !== 'resume') {
-      latest.current.dropFinished();
-    }
+    if (viewKey === 'resume' || viewKey === 'summary' || viewKey === 'loading') return;
+    // Der Abschluss steht noch aus: Nach „resume“ ist er schon unterwegs, nach einem
+    // Scan während des letzten Speicherns kommt er hinter dem gescannten Zähler.
+    const scanned = from.startsWith('form:') && viewKey.startsWith('form:');
+    if (from !== 'resume' && !scanned) latest.current.dropFinished();
   }, [viewKey, latest]);
 }
 
@@ -75,7 +80,9 @@ function useRecordView() {
   const { points } = data;
   const { items, refreshing } = useOverview(monthWindow(new Date()));
   const flow = useRoundFlow({ userId, points, items });
-  const overviewSettled = items !== null || !refreshing;
+  // Nur das erste Laden zählt: Ein späteres darf die Ansicht nicht wegnehmen.
+  const [overviewSettled, setOverviewSettled] = useState(items !== null || !refreshing);
+  if (!overviewSettled && (items !== null || !refreshing)) setOverviewSettled(true);
   const view: RecordView = points
     ? viewOf({ params, points, round: flow.round, overviewSettled })
     : { kind: 'loading' };
@@ -86,21 +93,24 @@ function useRecordView() {
 /** Wechsel der Messstelle durch Code, Zuordnung und die Knöpfe der Seite. */
 function useRecordNavigation(view: RecordView) {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const location = useLocation();
   const state: unknown = location.state;
   // Aus der Liste kommt ein Schritt dazu, sonst ersetzt der neue Zähler den alten.
-  const replace = view.kind !== 'list';
+  const inList = view.kind === 'list';
+  const step = inList ? { state: FROM_LIST } : { replace: true, state };
   return {
     /** Der Token ist schon ein eigener Schritt im Verlauf oder hat ihn ersetzt. */
     toResolved: (mpId: number) => void navigate(recordPath(mpId), { replace: true, state }),
     toScanned: (scanned: ScannedQr) => {
       if (scanned.kind === 'mp') {
-        void navigate(recordPath(scanned.mp), { replace, state });
+        void navigate(recordPath(scanned.mp), step);
         return;
       }
-      // Bis der Code aufgelöst ist, bleibt das Formular samt Fotos stehen.
-      const base = view.kind === 'form' ? `${recordPath(view.mp.id)}&` : `${RECORD_PATH}?`;
-      void navigate(`${base}token=${scanned.token}`, { replace, state });
+      // Der Rest der Adresse bleibt: Scheitert der Code, geht es dort weiter.
+      const next = new URLSearchParams(inList ? LIST_PARAMS : params);
+      next.set('token', scanned.token);
+      void navigate(`${RECORD_PATH}?${next.toString()}`, step);
     },
     toList: () => void navigate(LIST_PATH, { replace: true }),
     /** Zurück zur Liste, an die alte Stelle, wenn sie im Verlauf davor liegt. */
@@ -111,11 +121,49 @@ function useRecordNavigation(view: RecordView) {
   };
 }
 
+/**
+ * Speichern und Scannen überschneiden sich: Der Code wird noch gelesen, während
+ * die Antwort auf das Speichern kommt, oder umgekehrt.
+ */
+function useSaveDuringScan(view: RecordView, flow: RoundFlow) {
+  const userId = useAuth().me?.id ?? null;
+  /** Während des Lesens fertig gespeichert; weiter geht es erst ohne Code. */
+  const savedId = useRef<number | null>(null);
+  const saving = useRef(false);
+  const mpId = view.kind === 'form' ? view.mp.id : null;
+  const [params] = useSearchParams();
+  const scanning = params.has('token');
+  useEffect(() => {
+    if (!scanning) savedId.current = null;
+  }, [scanning]);
+  return {
+    onSaved: (id: number) => {
+      savedId.current = id;
+    },
+    /** Der Hinweis zum Code kam erst während dieses Speicherns und gilt noch. */
+    droppedWhileSaving: () => {
+      const result = saving.current;
+      saving.current = false;
+      return result;
+    },
+    onDropped: () => {
+      const id = savedId.current;
+      savedId.current = null;
+      saving.current = mpId !== null && isSaving({ userId, mpId });
+      // Inzwischen kann „Rückgängig“ die Messstelle wieder geöffnet haben.
+      if (id === null || id !== mpId || flow.round?.status[id] === 'open') return false;
+      flow.moveOn(id);
+      return true;
+    },
+  };
+}
+
 /** Zustand der Seite und was die Knöpfe auslösen. */
 function useRecordPage(box: RefObject<HTMLElement | null>) {
   const { data, items, flow, view, month } = useRecordView();
   const go = useRecordNavigation(view);
-  const qr = useQrToken(go.toResolved);
+  const race = useSaveDuringScan(view, flow);
+  const qr = useQrToken({ onResolved: go.toResolved, onDropped: race.onDropped });
   const undoNotices = useUndoNotices(({ mpId }) => flow.reopen(mpId));
   const { expectFocus } = useArrival(viewKeyOf(view), box);
 
@@ -129,15 +177,24 @@ function useRecordPage(box: RefObject<HTMLElement | null>) {
     undoNotices.onSaved(group, message);
     // Eine Lieferung ist keine Ablesung: Die Messstelle bleibt offen.
     const isReading = group.readingIds.length + group.itemIds.length > 0;
-    if (isReading && flow.round) walk(() => flow.moveOn(group.mpId));
+    if (!isReading || !flow.round) return;
+    // Der gescannte Zähler geht vor; gespeichert ist dieser schon.
+    if (qr.pending) race.onSaved(group.mpId);
+    else if (race.droppedWhileSaving()) flow.moveOn(group.mpId);
+    else walk(() => flow.moveOn(group.mpId));
+  }
+  function handleScanned(scanned: ScannedQr) {
+    qr.dismiss();
+    go.toScanned(scanned);
   }
   const urlWarning = view.kind === 'list' ? view.warning : null;
   function closeWarning() {
     qr.dismiss();
     if (urlWarning !== null) go.toList();
   }
-  const warning = { text: urlWarning ?? qr.warning, close: closeWarning };
-  return { data, items, flow, view, month, go, qr, undoNotices, walk, handleSaved, warning };
+  const warning = { text: qr.warning ?? urlWarning, close: closeWarning };
+  const handlers = { walk, handleSaved, handleScanned };
+  return { data, items, flow, view, month, go, qr, undoNotices, warning, ...handlers };
 }
 
 type Page = ReturnType<typeof useRecordPage>;
@@ -167,15 +224,21 @@ export function RecordPage() {
         {inList ? (
           <ListView {...{ page, recordable, query }} onQuery={setQuery} onScan={openScanner} />
         ) : (
-          <RoundView page={page} />
+          <>
+            {qr.pending ? <ReadingCode onCancel={qr.cancel} /> : null}
+            {/* Versteckt statt ausgehängt, sonst gingen die Fotos verloren. */}
+            <div hidden={qr.pending && view.kind === 'form'} className="space-y-5">
+              <RoundView page={page} />
+            </div>
+          </>
         )}
       </div>
-      <Arrival view={view} round={page.flow.round} />
+      <Arrival view={view} round={page.flow.round} readingCode={qr.pending} />
       {/* Immer an derselben Stelle: Die Meldung übersteht jeden Wechsel der Ansicht. */}
       <UndoNotices {...page.undoNotices} />
       <RecordSheets
         scannerOpen={scannerOpen}
-        onScanned={go.toScanned}
+        onScanned={page.handleScanned}
         onCloseScanner={closeScanner}
         assignToken={data.points ? qr.assignToken : null}
         recordable={recordable}

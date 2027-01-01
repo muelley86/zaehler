@@ -19,6 +19,7 @@ import {
   retrySkipped,
   settleRound,
   subscribeRound,
+  undoSaved,
   writeRound,
 } from './round';
 import type { Round } from './round';
@@ -83,8 +84,7 @@ export function useRoundFlow(source: RoundSource) {
     },
     /** „Rückgängig“: wieder offen, der Benutzer bleibt, wo er ist. */
     reopen: (mpId: number) => {
-      const stored = userId === null ? null : readRound(userId);
-      if (userId !== null && stored) writeRound(userId, markRound(stored, mpId, 'open'));
+      if (userId !== null) undoSaved(userId, mpId);
     },
     /** Ein abgeschlossener Rundgang endet, sobald etwas anderes als der Abschluss kommt. */
     dropFinished: () => {

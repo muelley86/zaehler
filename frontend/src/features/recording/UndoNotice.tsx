@@ -114,6 +114,8 @@ function Card({ notice, undo, dismiss }: CardProps) {
       {...hold.handlers}
       className={cx(
         'flex items-center gap-3 rounded-card border-hairline bg-surface-high p-3 shadow-float',
+        // Über der Tastatur ist wenig Platz, sonst läge sie auf dem Eingabefeld.
+        'keyboard:h-12 keyboard:py-0',
         phase === 'failed' ? 'border-danger' : 'border-border-strong',
       )}
     >
@@ -132,12 +134,12 @@ function NoticeText({ notice }: { notice: Notice }) {
   const { group, message, result, phase } = notice;
   return (
     <div className="min-w-0 flex-1 text-body-sm">
-      <p className="truncate text-caption text-tertiary" title={group.mpName}>
+      <p className="truncate text-caption text-tertiary keyboard:sr-only" title={group.mpName}>
         {group.mpName}
       </p>
       <p
         data-testid={result === null ? 'record-success' : 'undo-result'}
-        className={phase === 'failed' ? 'text-danger' : 'text-label'}
+        className={cx('keyboard:truncate', phase === 'failed' ? 'text-danger' : 'text-label')}
       >
         {result ?? message}
       </p>

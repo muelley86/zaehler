@@ -79,7 +79,7 @@ export function openPage(entry = '/erfassen') {
         <button type="button" onClick={() => void navigate(-1)}>
           test-zurück
         </button>
-        {['/erfassen', '/erfassen?token=K7MP3X9F', '/erfassen?mp=9'].map((to) => (
+        {['/erfassen', '/erfassen?token=K7MP3X9F', '/erfassen?mp=1&token=K7MP3X9F'].map((to) => (
           <button key={to} type="button" onClick={() => void navigate(to)}>
             {`test ${to}`}
           </button>

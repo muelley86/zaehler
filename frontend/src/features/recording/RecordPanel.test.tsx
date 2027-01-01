@@ -713,13 +713,39 @@ describe('RecordPanel — Warnungen und Abschluss', () => {
   });
 });
 
+describe('RecordPanel — Bildschirmtastatur', () => {
+  const root = document.documentElement;
+  afterEach(() => void delete root.dataset['keyboard']);
+
+  it('holt das Feld über Meldung und Speichern-Leiste, sobald die Tastatur offen ist', async () => {
+    const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = function (options) {
+      expect(options).toEqual({ block: 'nearest' });
+      scrolled.push(this);
+    };
+    mockPoints([HT, NT]);
+    await open();
+    act(() => field(HT).focus());
+    expect(scrolled).toEqual([]);
+    root.dataset['keyboard'] = 'open';
+    await waitFor(() => expect(scrolled).toEqual([field(HT)]));
+    act(() => field(NT).focus());
+    await waitFor(() => expect(scrolled).toEqual([field(HT), field(NT)]));
+    expect(field(HT)).toHaveClass(
+      'max-md:scroll-mb-[calc(var(--app-bottom)+var(--save-bar,5rem)+4.5rem)]',
+    );
+  });
+});
+
 describe('RecordPanel — Stand und Lieferung', () => {
   it('Umschalter „Stand | Lieferung“ nur bei nachfüllbarem Register', async () => {
     mockPoints([TANK]);
     const { user, rerender, onSaved } = await open({ saveLabel: 'Speichern und weiter' });
     await user.click(screen.getByRole('button', { name: 'Lieferung' }));
     expect(screen.getByLabelText('Menge (L)')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Speichern und weiter' })).toBeInTheDocument();
+    // Eine Lieferung führt nie zum nächsten Zähler.
+    expect(screen.getByRole('button', { name: 'Lieferung speichern' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /und weiter/ })).not.toBeInTheDocument();
 
     rerender(<RecordPanel mpId={2} suggestedMonth={null} onSaved={onSaved} />);
     await screen.findByRole('heading', { name: 'Scheune' });
@@ -745,7 +771,7 @@ describe('RecordPanel — Stand und Lieferung', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Lieferung' }));
     await user.type(screen.getByLabelText('Menge (L)'), '500');
-    await user.click(save());
+    await user.click(screen.getByRole('button', { name: 'Lieferung speichern' }));
     await waitFor(() =>
       expect(onSaved).toHaveBeenCalledWith(
         { mpId: 1, mpName: 'Haus', readingIds: [], itemIds: [] },

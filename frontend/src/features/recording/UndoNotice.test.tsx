@@ -276,6 +276,13 @@ describe('UndoNotice — Rückgängig', () => {
     expect(screen.getByRole('status')).toContainElement(name);
   });
 
+  it('bei offener Tastatur eine Zeile von 48 px, die Messstelle nur für Vorleseprogramme', () => {
+    show();
+    expect(screen.getByTestId('undo-notice')).toHaveClass('keyboard:h-12', 'keyboard:py-0');
+    expect(screen.getByText('Haus')).toHaveClass('keyboard:sr-only');
+    expect(screen.getByTestId('record-success')).toHaveClass('keyboard:truncate');
+  });
+
   it('der Statusbereich steht schon vor der ersten Meldung da, ohne Abstand', () => {
     render(<Page saved={group()} message="x" />);
     const region = screen.getByRole('status');

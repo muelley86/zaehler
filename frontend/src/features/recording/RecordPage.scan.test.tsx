@@ -1,0 +1,247 @@
+/** QR-Scan: Warten auf die Auflösung, Scheitern, Abbrechen, Verlauf. */
+
+import 'fake-indexeddb/auto';
+import { IDBFactory } from 'fake-indexeddb';
+import { screen, waitFor } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { clearOverview } from '@/features/overview/overviewStore';
+import type { ScannedQr } from '@/features/scanner/parseScannedUrl';
+import { resetOfflineDbForTests } from '@/lib/offline/db';
+import { server } from '@/tests/server';
+
+import { resetRecordFormsForTests } from './formStore';
+import { readRound, startRound, writeRound } from './round';
+import {
+  RECENT,
+  address,
+  atPoint,
+  button,
+  field,
+  mockServer,
+  openPage,
+  point,
+} from './roundTestSetup';
+
+vi.mock('@/features/auth/auth-context', () => ({
+  useAuth: () => ({ me: { id: 1, username: 'admin', role: 'admin', is_active: true } }),
+}));
+vi.mock('@/features/scanner/QrScanSheet', () => ({
+  QrScanSheet: (props: { onScanned: (qr: ScannedQr) => void; onClose: () => void }) => {
+    const scan = (qr: ScannedQr) => () => {
+      props.onScanned(qr);
+      props.onClose();
+    };
+    return (
+      <>
+        <button onClick={scan({ kind: 'token', token: 'K7MP3X9F' })}>scan-code</button>
+        <button onClick={scan({ kind: 'mp', mp: 3 })}>scan-messstelle</button>
+      </>
+    );
+  },
+}));
+
+const SAVE_ON = 'Speichern und weiter';
+const WAITING = 'QR-Code wird gelesen …';
+const SCAN = 'test /erfassen?mp=1&token=K7MP3X9F';
+const points = () => [
+  point(1, 'Allgemein'),
+  point(2, 'Brunnen'),
+  point(3, 'Carport'),
+  point(9, 'Werkstatt', { last_reading_at: RECENT }),
+];
+const warning = () => screen.queryByTestId('record-param-warning');
+
+function held() {
+  let answer = (_: Response) => {};
+  const response = new Promise<Response>((resolve) => {
+    answer = resolve;
+  });
+  return { handler: vi.fn(() => response), answer: (value: Response) => answer(value) };
+}
+const holdToken = () => {
+  const token = held();
+  server.use(http.get('/api/v1/qr-tokens/:token/resolve', token.handler));
+  return token;
+};
+const resolved = (mpId: number) =>
+  HttpResponse.json({ measuring_point_id: mpId, can_assign: false });
+const unknown = () => HttpResponse.json({ title: 'x', status: 404 }, { status: 404 });
+const created = () => HttpResponse.json({ id: 1 }, { status: 201 });
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(2027, 0, 1, 12) });
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  globalThis.indexedDB = new IDBFactory();
+  resetOfflineDbForTests();
+  sessionStorage.clear();
+  resetRecordFormsForTests();
+  clearOverview();
+  mockServer(points());
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+/** Speichert A, scannt sofort und lässt beide Antworten offen. */
+async function saveThenScan(ids = [1, 2, 3]) {
+  const post = held();
+  server.use(http.post('/api/v1/readings', post.handler));
+  const token = holdToken();
+  writeRound(1, startRound(ids));
+  const { user } = openPage();
+  await atPoint('Allgemein');
+  await user.type(field(), '5');
+  await user.click(button(SAVE_ON));
+  await waitFor(() => expect(post.handler).toHaveBeenCalled());
+  await user.click(button(SCAN));
+  await waitFor(() => expect(token.handler).toHaveBeenCalled());
+  return { user, post, token };
+}
+const savedA = () => waitFor(() => expect(readRound(1)?.status[1]).toBe('saved'));
+
+describe('Scan aus dem Formular', () => {
+  it('die Antwort auf das Speichern verdrängt den Scan nicht', async () => {
+    const { user, post, token } = await saveThenScan();
+    post.answer(created());
+    await screen.findByTestId('undo-notice');
+    await savedA();
+    expect(address()).toContain('token=');
+    token.answer(resolved(9));
+    await atPoint('Werkstatt');
+    expect(address()).toBe('/erfassen?mp=9');
+    server.use(http.post('/api/v1/readings', created));
+    await user.type(field(), '5');
+    await user.click(button(SAVE_ON));
+    await atPoint('Brunnen');
+  });
+
+  it('war A der letzte offene, folgt nach dem gescannten Zähler der Abschluss', async () => {
+    const { user, post, token } = await saveThenScan([1]);
+    post.answer(created());
+    await savedA();
+    token.answer(resolved(9));
+    await atPoint('Werkstatt');
+    server.use(http.post('/api/v1/readings', created));
+    await user.type(field(), '5');
+    await user.click(button(SAVE_ON));
+    await atPoint('1 gespeichert');
+  });
+
+  it('solange der Code gelesen wird, ist das Formular gesperrt, aber nicht verworfen', async () => {
+    const token = holdToken();
+    writeRound(1, startRound([1, 2, 3]));
+    const { user } = openPage();
+    await atPoint('Allgemein');
+    await user.type(field(), '77');
+    const input = field();
+    await user.click(button(SCAN));
+    expect(screen.getByText(WAITING, { selector: 'p' })).toBeVisible();
+    expect(screen.getByTestId('record-arrival')).toHaveTextContent(WAITING);
+    expect(input).toBeInTheDocument();
+    expect(input).not.toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Überspringen' })).not.toBeInTheDocument();
+
+    token.answer(unknown());
+    await waitFor(() => expect(input).toBeVisible());
+    expect(input).toHaveValue('77');
+    expect(warning()).toHaveTextContent(/keine Zuordnung gefunden/);
+    expect(address()).toBe('/erfassen?mp=1');
+  });
+
+  it('scheitert der Code nach gespeichertem A, geht es mit Hinweis beim nächsten weiter', async () => {
+    const { post, token } = await saveThenScan();
+    post.answer(created());
+    await savedA();
+    token.answer(unknown());
+    await atPoint('Brunnen');
+    expect(warning()).toHaveTextContent(/keine Zuordnung gefunden/);
+  });
+
+  it('scheitert der Code, während A noch speichert, übersteht der Hinweis das Weitergehen', async () => {
+    const { post, token } = await saveThenScan();
+    token.answer(unknown());
+    await waitFor(() => expect(warning()).toBeInTheDocument());
+    post.answer(created());
+    await atPoint('Brunnen');
+    expect(warning()).toHaveTextContent(/keine Zuordnung gefunden/);
+  });
+
+  it('ein gelesener Code ist erledigt: Ein späterer Fehlscan bleibt beim Zähler', async () => {
+    const { user, post, token } = await saveThenScan();
+    post.answer(created());
+    await savedA();
+    token.answer(resolved(1));
+    await waitFor(() => expect(address()).toBe('/erfassen?mp=1'));
+    server.use(http.get('/api/v1/qr-tokens/:token/resolve', unknown));
+    await user.click(button(SCAN));
+    await waitFor(() => expect(warning()).toBeInTheDocument());
+    await waitFor(() => expect(address()).not.toContain('token='));
+    expect(address()).toBe('/erfassen?mp=1');
+  });
+
+  it('Abbrechen gibt das Formular frei, eine späte Antwort ändert nichts', async () => {
+    const token = holdToken();
+    writeRound(1, startRound([1, 2, 3]));
+    const { user } = openPage('/erfassen?mp=1&token=K7MP3X9F');
+    await user.click(await screen.findByRole('button', { name: 'Abbrechen' }));
+    await atPoint('Allgemein');
+    expect(address()).toBe('/erfassen?mp=1');
+    token.answer(resolved(9));
+    await user.type(field(), '5');
+    expect(address()).toBe('/erfassen?mp=1');
+    expect(warning()).not.toBeInTheDocument();
+  });
+
+  it('Abbrechen nach gespeichertem A geht zum nächsten offenen', async () => {
+    const { user, post } = await saveThenScan();
+    post.answer(created());
+    await savedA();
+    await user.click(button('Abbrechen'));
+    await atPoint('Brunnen');
+  });
+});
+
+describe('Scan aus der Liste', () => {
+  it('gescheitert bei laufendem Rundgang: zurück zur Liste, kein fremdes Formular', async () => {
+    server.use(http.get('/api/v1/qr-tokens/:token/resolve', unknown));
+    writeRound(1, startRound([1, 2, 3]));
+    const { user } = openPage('/erfassen?ansicht=liste');
+    await user.click(await screen.findByRole('button', { name: 'QR-Code scannen' }));
+    await user.click(await screen.findByText('scan-code'));
+    await waitFor(() => expect(warning()).toHaveTextContent(/keine Zuordnung gefunden/));
+    expect(await screen.findByRole('searchbox')).toBeInTheDocument();
+    expect(address()).toBe('/erfassen?ansicht=liste');
+    await user.click(button('test-zurück'));
+    expect(address()).toBe('/'); // Die Liste steht nur einmal im Verlauf.
+  });
+
+  it('ein Scan mit direkter Messstelle räumt den alten Hinweis weg', async () => {
+    server.use(http.get('/api/v1/qr-tokens/:token/resolve', unknown));
+    const { user } = openPage();
+    await user.click(await screen.findByRole('button', { name: 'QR-Code scannen' }));
+    await user.click(await screen.findByText('scan-code'));
+    await waitFor(() => expect(warning()).toBeInTheDocument());
+    await user.click(await screen.findByRole('button', { name: 'QR-Code scannen' }));
+    await user.click(await screen.findByText('scan-messstelle'));
+    await atPoint('Carport');
+    expect(warning()).not.toBeInTheDocument();
+  });
+
+  it.each(['scan-code', 'scan-messstelle'])(
+    '„Andere Messstelle“ führt zur selben Liste zurück (%s)',
+    async (scan) => {
+      server.use(http.get('/api/v1/qr-tokens/:token/resolve', () => resolved(3)));
+      const { user } = openPage();
+      await user.click(await screen.findByRole('button', { name: 'QR-Code scannen' }));
+      await user.click(await screen.findByText(scan));
+      await atPoint('Carport');
+      await user.click(button('Andere Messstelle'));
+      await screen.findByRole('searchbox');
+      await user.click(button('test-zurück'));
+      expect(address()).toBe('/');
+    },
+  );
+});

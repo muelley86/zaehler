@@ -88,6 +88,15 @@ describe.each<Theme>(['light', 'dark'])('Farben %s', (theme) => {
   });
 });
 
+describe('Fokusrahmen', () => {
+  it('fehlt nur bei Überschriften, die allein ein Skript fokussiert', () => {
+    expect(css).toMatch(
+      /:is\(h1, h2, h3\)\[tabindex='-1'\]:focus-visible \{\s*outline: none;\s*\}/,
+    );
+    expect(css).toMatch(/\*:focus-visible \{\s*outline: 2px solid var\(--primary\);/);
+  });
+});
+
 describe('Altlasten des früheren Aussehens', () => {
   const sources = Object.entries(
     import.meta.glob<string>('../**/*.{tsx,css}', {
