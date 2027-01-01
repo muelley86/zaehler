@@ -8,6 +8,7 @@ import { cx } from '@/components/ui/cx';
 import { formatDateDe, formatDe } from '@/lib/format';
 
 import { formatCell, type MonthCell } from './monthTable';
+import { monthLabel } from './monthWindow';
 
 const PENDING_HINT = 'Offline erfasst, noch nicht übertragen';
 /** So viele Stellen behält die Summe in `monthTable.ts`. */
@@ -39,16 +40,19 @@ export function MonthValue({ cell, unit, lastReadingAt }: MonthValueProps) {
     );
   }
   const exact = [formatDe(value, EXACT), unit].filter(Boolean).join(' ');
+  const until = state === 'partial' ? `bis ${formatDateDe(lastReadingAt).slice(0, 6)}` : null;
+  const title = until ? `${exact}, ${until}` : exact;
   const style: CSSProperties & Record<'--share', string> = {
     '--share': `${Math.round((share ?? 0) * 100)}%`,
   };
   return (
-    <div className={cx(VALUE_BOX, share !== null && TINT)} style={style} title={exact}>
+    <div className={cx(VALUE_BOX, share !== null && TINT)} style={style} title={title}>
       <span aria-hidden>{formatCell(value)}</span>
       <span className="sr-only">{exact}</span>
-      {state === 'partial' ? (
-        <span className="text-[11px] leading-3 tracking-[-0.02em] text-tertiary">
-          bis {formatDateDe(lastReadingAt).slice(0, 6)}
+      {until ? (
+        // Schnitt und Laufweite so, dass der Zusatz ab 47 px Platz einzeilig bleibt.
+        <span className="text-[11px] leading-3 font-normal tracking-[-0.04em] whitespace-nowrap text-tertiary @min-[52rem]:tracking-normal">
+          {until}
         </span>
       ) : null}
     </div>
@@ -61,13 +65,18 @@ interface RecordLinkProps {
   to: string | null;
 }
 
+interface OpenMonthProps extends RecordLinkProps {
+  month: string;
+  tabbable: boolean;
+}
+
 /** Noch nicht fällig: leer, das Plus erscheint erst beim Zeigen oder Ansteuern. */
-export function OpenMonth({ name, to, tabbable }: RecordLinkProps & { tabbable: boolean }) {
+export function OpenMonth({ name, month, to, tabbable }: OpenMonthProps) {
   if (to === null) return <span className="sr-only">noch nicht abgelesen</span>;
   return (
     <Link
       to={to}
-      aria-label={recordLabel(name)}
+      aria-label={`${recordLabel(name)}, ${monthLabel(month)} offen`}
       tabIndex={tabbable ? 0 : -1}
       className="group flex min-h-10 items-center justify-center rounded-badge text-secondary transition-colors hover:bg-fill active:bg-fill"
     >

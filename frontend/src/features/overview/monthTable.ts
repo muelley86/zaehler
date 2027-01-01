@@ -232,10 +232,14 @@ const decimalFmt = new Intl.NumberFormat('de-DE', {
   maximumFractionDigits: 1,
 });
 
-/** Ab 100 ohne, darunter mit einer Nachkommastelle; es zählt der gerundete Wert. */
+/** Ab hier ergäbe eine Nachkommastelle gerundet „100,0“. */
+const WHOLE_FROM = 99.95;
+/** Darunter ergäbe sie null, bei negativen Werten „-0,0“. */
+const ZERO_BELOW = 0.05;
+
+/** Ab 100 ohne, darunter mit einer Nachkommastelle; es zählt der angezeigte Wert. */
 export function formatCell(value: number): string {
-  const rounded = Number(value.toFixed(1));
-  if (Math.abs(rounded) >= 100) return wholeFmt.format(value);
-  // `|| 0` macht aus -0 eine 0, sonst stünde „-0,0“ da.
-  return decimalFmt.format(rounded || 0);
+  const size = Math.abs(value);
+  if (size >= WHOLE_FROM) return wholeFmt.format(value);
+  return decimalFmt.format(size < ZERO_BELOW ? 0 : value);
 }

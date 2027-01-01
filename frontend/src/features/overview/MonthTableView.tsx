@@ -14,7 +14,7 @@ import { cx } from '@/components/ui/cx';
 
 import type { MonthGroup, MonthRow } from './monthTable';
 import { MonthTableRow } from './MonthTableRow';
-import { monthKey } from './monthWindow';
+import { monthKey, monthLabel } from './monthWindow';
 
 interface MonthTableProps {
   groups: MonthGroup[];
@@ -37,7 +37,6 @@ const DENSE = cx(
 );
 
 const shortMonth = new Intl.DateTimeFormat('de-DE', { month: 'short' });
-const longMonth = new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric' });
 
 const monthDate = (month: string): Date => new Date(`${month}-01T00:00`);
 
@@ -141,7 +140,7 @@ function MonthHead({ months }: { months: string[] }) {
                 </span>
               </span>
               <span className="sr-only">
-                {longMonth.format(monthDate(month))}
+                {monthLabel(month)}
                 {current ? ', laufender Monat' : null}
               </span>
             </th>

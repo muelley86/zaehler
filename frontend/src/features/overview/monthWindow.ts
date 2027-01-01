@@ -15,6 +15,11 @@ export const monthKey = (d: Date): string => `${d.getFullYear()}-${pad(d.getMont
 
 export const dayKey = (d: Date): string => `${monthKey(d)}-${pad(d.getDate())}`;
 
+const monthFmt = new Intl.DateTimeFormat('de-DE', { month: 'long', year: 'numeric' });
+
+/** '2026-12' → „Dezember 2026“. */
+export const monthLabel = (month: string): string => monthFmt.format(new Date(`${month}-01T00:00`));
+
 /** Zwölf Monate; `endOffset` 0 endet im laufenden Monat, -12 ein Jahr davor. */
 export function monthWindow(now: Date, endOffset = 0): MonthWindow {
   const year = now.getFullYear();

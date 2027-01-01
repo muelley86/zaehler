@@ -182,8 +182,11 @@ describe('Zellen', () => {
 
   it('offene Monate sind leer und führen ebenfalls zum Erfassen', () => {
     show([item(YEARLY)]);
-    const links = screen.getAllByRole('link', { name: 'Stand für Strom Werkstatt nachtragen' });
-    expect(links).toHaveLength(2);
+    const links = screen.getAllByRole('link', { name: /^Stand für Strom Werkstatt nachtragen/ });
+    expect(links.map((link) => link.getAttribute('aria-label'))).toEqual([
+      'Stand für Strom Werkstatt nachtragen, Dezember 2026 offen',
+      'Stand für Strom Werkstatt nachtragen, Januar 2027 offen',
+    ]);
     for (const link of links) {
       expect(link).toHaveAttribute('href', '/erfassen?mp=7&monat=2026-12');
       expect(link).toHaveTextContent(/^$/);
@@ -217,6 +220,7 @@ describe('Zellen', () => {
     const cell = screen.getByText('bis 12.12.').closest('td')!;
     expect(within(cell).getByText('45,7')).toBeInTheDocument();
     expect(within(cell).getByText('45,67 kWh')).toBeInTheDocument();
+    expect(within(cell).getByTitle('45,67 kWh, bis 12.12.')).toBeInTheDocument();
   });
 
   it('genauer Wert mit Einheit steht für Vorleseprogramme', () => {

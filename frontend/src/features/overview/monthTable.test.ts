@@ -309,6 +309,13 @@ describe('formatCell', () => {
     expect(formatCell(99.96)).toBe('100');
     expect(formatCell(-99.96)).toBe('-100');
     expect(formatCell(99.94)).toBe('99,9');
+    expect(formatCell(99.95)).toBe('100');
+  });
+
+  it('rundet nur einmal', () => {
+    expect(formatCell(12.35)).toBe('12,4');
+    expect(formatCell(0.15)).toBe('0,2');
+    expect(formatCell(1.45)).toBe('1,5');
   });
 
   it('zeigt keine negative Null', () => {

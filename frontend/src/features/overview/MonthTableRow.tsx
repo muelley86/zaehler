@@ -43,7 +43,12 @@ export const MonthTableRow = memo(function MonthTableRow(props: MonthTableRowPro
         return (
           <td key={cell.month} className={CELL}>
             {cell.state === 'open' ? (
-              <OpenMonth name={row.name} to={gapTo} tabbable={index === firstOpen} />
+              <OpenMonth
+                name={row.name}
+                month={cell.month}
+                to={gapTo}
+                tabbable={index === firstOpen}
+              />
             ) : (
               <MonthValue cell={cell} unit={row.unit} lastReadingAt={row.lastReadingAt} />
             )}
