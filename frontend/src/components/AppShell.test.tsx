@@ -153,7 +153,8 @@ describe('AppShell', () => {
     renderShell();
     const footer = within(screen.getByTestId('sidebar-footer'));
     const nav = within(screen.getByTestId('sidebar-nav'));
-    expect(footer.getByTestId('sidebar-profile')).toHaveAttribute('href', '/mehr');
+    const profile = footer.getByRole('link', { name: /^tester\s*– Profil & Einstellungen$/ });
+    expect(profile).toHaveAttribute('href', '/mehr');
     expect(footer.getByRole('button', { name: 'Abmelden' })).toBeInTheDocument();
     expect(nav.queryByTestId('sidebar-logout')).not.toBeInTheDocument();
   });
@@ -172,7 +173,7 @@ describe('AppShell', () => {
     authState.role = 'reader';
     renderShell();
     expect(hrefs()).not.toContain('/erfassen');
-    expect(screen.queryByRole('link', { name: 'Neue Erfassung' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Erfassen' })).not.toBeInTheDocument();
   });
 
   it('zeigt einem Leser Erfassungen und Auswertungen in Sidebar und Tab-Bar', () => {
@@ -196,7 +197,8 @@ describe('AppShell', () => {
     authState.role = 'recorder';
     renderShell();
     expect(hrefs()).toContain('/erfassen');
-    expect(screen.getByRole('link', { name: 'Neue Erfassung' })).toBeInTheDocument();
+    const tabbar = within(screen.getByTestId('app-tabbar'));
+    expect(tabbar.getByRole('link', { name: 'Erfassen' })).toBeInTheDocument();
   });
 
   it.each(['recorder', 'reader'])(

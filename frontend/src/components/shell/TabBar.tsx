@@ -34,7 +34,6 @@ export function TabBar({
             to={to}
             onClick={(e) => tapTab(to, e)}
             aria-current={active === to ? 'page' : undefined}
-            aria-label={isRecord ? 'Neue Erfassung' : undefined}
             className={cx(
               'flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] leading-4 font-semibold tracking-[-0.02em] transition-colors',
               active === to ? 'text-primary-deep' : 'text-tertiary',

@@ -468,7 +468,7 @@ describe('MeasuringPointDetailPage Register-Section', () => {
     renderWithRouter(<MeasuringPointDetailPage />, {
       initialEntries: ['/admin/messstellen/1'],
     });
-    const link = await screen.findByRole('link', { name: 'Messungen zu Register 1.8.0' });
+    const link = await screen.findByRole('link', { name: /^Messungen zu Register 1\.8\.0 Bezug/ });
     expect(link).toHaveAttribute('href', '/erfassungen?mp=1&obis=1.8.0');
   });
 });

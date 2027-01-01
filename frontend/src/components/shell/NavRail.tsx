@@ -105,7 +105,6 @@ export function NavRail({
       <div data-testid="sidebar-footer" className="flex shrink-0 flex-col gap-1 pt-2">
         <NavLink
           to={MORE_PATH}
-          aria-label="Profil & Einstellungen"
           title={me ? `${me.username} · ${ROLE_LABELS[me.role]}` : undefined}
           data-testid="sidebar-profile"
           className={itemClass}
@@ -117,6 +116,7 @@ export function NavRail({
             {(me?.username[0] ?? '?').toUpperCase()}
           </span>
           <span className="max-w-full truncate">{me?.username ?? '–'}</span>
+          <span className="sr-only">{' – Profil & Einstellungen'}</span>
         </NavLink>
         <button
           type="button"

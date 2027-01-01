@@ -87,7 +87,7 @@ describe('RelatedMeasuringPoints', () => {
     ]);
     renderWithRouter(<RelatedMeasuringPoints resource="owners" id={7} />);
 
-    const link = await screen.findByRole('link', { name: /Hauptzähler Strom öffnen/ });
+    const link = await screen.findByRole('link', { name: /Hauptzähler Strom .*123,5\s*kWh/ });
     expect(link).toHaveAttribute('href', '/admin/messstellen/42');
   });
 

@@ -1561,9 +1561,9 @@ function RegisterTable({
               <li key={register.id}>
                 <Link
                   to={`/erfassungen?mp=${mp.id}&obis=${encodeURIComponent(register.obis_code)}`}
-                  aria-label={`Messungen zu Register ${register.obis_code}`}
-                  className={cx(gridClass, 'transition-colors hover:bg-fill/40')}
+                  className={cx(gridClass, 'relative transition-colors hover:bg-fill/40')}
                 >
+                  <span className="sr-only">Messungen zu Register</span>
                   {cells}
                   <ChevronRight size={16} className="hidden text-tertiary xl:block" />
                 </Link>

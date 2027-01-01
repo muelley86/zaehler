@@ -198,9 +198,15 @@ describe('MeasuringPointsAdminPage Wizard', () => {
     );
     renderWithRouter(<MeasuringPointsAdminPage />);
     const link = await screen.findByRole('link', {
-      name: /Messstelle Hauptzähler Strom öffnen/i,
+      name: /Hauptzähler Strom/,
     });
     expect(link).toHaveAttribute('href', '/admin/messstellen/7');
+    // Der Name ist der sichtbare Text; der Löschen-Knopf steht neben dem Link.
+    expect(link).not.toHaveAttribute('aria-label');
+    expect(within(link).queryByRole('button')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Messstelle Hauptzähler Strom löschen' }),
+    ).toBeInTheDocument();
   });
 
   it('zeigt den Wandlerfaktor-Eingabefeld nur bei Strom', async () => {
