@@ -20,6 +20,17 @@
     Liste und Tabelle stehen nie zugleich im DOM.
   - Antippen führt Admins und Erfasser zu `/erfassen?mp=`, Leser zu `/erfassungen?mp=` (`rowLinks.ts`).
     Leser sehen Fällige und Lücken, aber weder Rundgang noch Erfassen.
+  - **Ab 1200 px** (`useIsWide`) steht rechts die Spalte `RecordColumn.tsx` mit demselben Formular wie „Erfassen“,
+    darunter letzte Ablesungen und Verbrauch je Monat; Leser sehen Notizen statt des Formulars. Rundgang-Knopf
+    und „Erfassen“ in der Leiste entfallen.
+    - `?mp=` nennt die gewählte Messstelle (`useColumnSelection.ts`). Ohne Angabe gilt die erste fällige, sonst die
+      erste Zeile; sie wechselt nie von selbst, solange die Seite offen ist. Blendet ein Filter die gewählte aus,
+      springt die Auswahl, außer dort steht noch eine Eingabe.
+    - Nach dem Speichern eines fälligen Zählers folgt der nächste fällige der gefilterten Auswahl (`useDueWalk.ts`).
+    - `/erfassen` führt ab 1200 px hierher (`RecordRoute.tsx`), darunter zieht eine angefangene Erfassung dorthin um
+      (`useMoveToRecordPage.ts`). `keepForm` erhält dabei Fotos und Zeitpunkt.
+    - Die Spalte ist nie ein eigener Rollbereich. Ist sie höher als das Fenster, scrollt sie mit, bis ihr Ende
+      erreicht ist.
 - Auswertungen (`features/analysis/AnalysisPage.tsx`, Route `/auswertungen`): drei Ansichten, in der
   Adresse als `?ansicht=`. Ohne Angabe „Monate“, sonst `verbrauch` oder `bericht`. Nur die gezeigte
   Ansicht ist eingehängt und lädt.
@@ -120,7 +131,7 @@
   Wegziehen: während des Speicherns (sonst geht die Fehlermeldung verloren) und bei Backup-Codes.
 - **Erfassen** (`features/recording/`): Die Adresse nennt immer, was zu sehen ist, und übersteht so das
   Neuladen nach einem App-Update. Nie still eine Messstelle vorwählen, der Stand landete sonst beim
-  falschen Zähler.
+  falschen Zähler. Ab 1200 px ersetzt die Spalte der Übersicht diese Seite.
   - `/erfassen` setzt den Rundgang fort, ohne Rundgang zeigt es die Auswahl. `?mp=7` ist das Formular,
     `&monat=2026-12` die angetippte Lücke, `?token=` wird durch `?mp=` ersetzt. `?ansicht=liste` zeigt
     die Auswahl neben einem laufenden Rundgang, `?ansicht=abschluss` dessen Ergebnis

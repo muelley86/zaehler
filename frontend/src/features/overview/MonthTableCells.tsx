@@ -2,7 +2,7 @@
 
 import type { CSSProperties } from 'react';
 import { Plus } from 'lucide-react';
-import { Link } from 'react-router';
+import { Link, type LinkProps } from 'react-router';
 
 import { cx } from '@/components/ui/cx';
 import { formatDateDe, formatDe } from '@/lib/format';
@@ -63,6 +63,7 @@ interface RecordLinkProps {
   name: string;
   /** null = nur lesen. */
   to: string | null;
+  link: Partial<LinkProps>;
 }
 
 interface OpenMonthProps extends RecordLinkProps {
@@ -71,10 +72,11 @@ interface OpenMonthProps extends RecordLinkProps {
 }
 
 /** Noch nicht fällig: leer, das Plus erscheint erst beim Zeigen oder Ansteuern. */
-export function OpenMonth({ name, month, to, tabbable }: OpenMonthProps) {
+export function OpenMonth({ name, month, to, link, tabbable }: OpenMonthProps) {
   if (to === null) return <span className="sr-only">noch nicht abgelesen</span>;
   return (
     <Link
+      {...link}
       to={to}
       aria-label={`${recordLabel(name)}, ${monthLabel(month)} offen`}
       tabIndex={tabbable ? 0 : -1}
@@ -90,7 +92,7 @@ export function OpenMonth({ name, month, to, tabbable }: OpenMonthProps) {
 }
 
 /** Ein Band über alle fehlenden Monate: Eine Ablesung füllt sie gemeinsam. */
-export function GapBand({ name, to }: RecordLinkProps) {
+export function GapBand({ name, to, link }: RecordLinkProps) {
   const band =
     'mx-0.5 flex min-h-10 items-center justify-center rounded-badge border border-dashed border-tertiary bg-bg-wash text-secondary';
   if (to === null) {
@@ -102,6 +104,7 @@ export function GapBand({ name, to }: RecordLinkProps) {
   }
   return (
     <Link
+      {...link}
       to={to}
       aria-label={recordLabel(name)}
       className={cx(band, 'transition-colors hover:bg-fill active:bg-fill')}

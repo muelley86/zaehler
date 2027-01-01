@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { Me, UserRole } from '@/lib/types';
 
-import { activeTab, parentPath, railItems, tabItems } from './navItems';
+import { activeTab, parentPath, railItems, replaceForm, tabItems } from './navItems';
 
 function user(role: UserRole, can_billing = false): Me {
   return {
@@ -40,7 +40,7 @@ describe('tabItems', () => {
 
 describe('railItems', () => {
   it('führt den Admin zur Verwaltung', () => {
-    expect(labels(railItems(user('admin', true)))).toEqual([
+    expect(labels(railItems(user('admin', true), false))).toEqual([
       'Übersicht',
       'Erfassen',
       'Erfassungen',
@@ -49,12 +49,31 @@ describe('railItems', () => {
     ]);
   });
 
+  it('ab 1200 px ohne „Erfassen“, das steht dann auf der Übersicht', () => {
+    expect(labels(railItems(user('recorder'), true))).toEqual([
+      'Übersicht',
+      'Erfassungen',
+      'Auswertungen',
+    ]);
+  });
+
   it('führt andere nur mit Merkmal zur Abrechnung', () => {
-    expect(railItems(user('reader', true)).at(-1)).toMatchObject({
+    expect(railItems(user('reader', true), false).at(-1)).toMatchObject({
       to: '/admin/abrechnungskreise',
       label: 'Abrechnung',
     });
-    expect(labels(railItems(user('reader')))).not.toContain('Abrechnung');
+    expect(labels(railItems(user('reader'), false))).not.toContain('Abrechnung');
+  });
+});
+
+describe('replaceForm', () => {
+  it.each([
+    ['/erfassen', '/erfassen', true],
+    ['/', '/', true],
+    ['/', '/erfassungen', false],
+    ['/erfassungen', '/erfassungen', false],
+  ])('%s von %s ersetzt den Eintrag: %s', (to, from, expected) => {
+    expect(replaceForm(to, from).replace ?? false).toBe(expected);
   });
 });
 

@@ -170,7 +170,13 @@ export function MeasuringPointNotes({ mpId, variant }: MeasuringPointNotesProps)
               Abbrechen
             </Button>
           ) : null}
-          <Button type="submit" variant="filled" size="sm" disabled={busy || !text.trim()}>
+          {/* Eingebettet ist „Speichern“ die Haupthandlung. */}
+          <Button
+            type="submit"
+            variant={variant === 'compact' ? 'tinted' : 'filled'}
+            size="sm"
+            disabled={busy || !text.trim()}
+          >
             {busy ? 'Speichere…' : 'Notiz hinzufügen'}
           </Button>
         </div>

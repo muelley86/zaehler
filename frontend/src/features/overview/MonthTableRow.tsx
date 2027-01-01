@@ -1,7 +1,7 @@
 /** Eine Zeile der Monatstabelle: Zeilenkopf, Monate und das Band der Lücken. */
 
-import { memo } from 'react';
-import { Link } from 'react-router';
+import { memo, type MouseEvent } from 'react';
+import { Link, type LinkProps } from 'react-router';
 
 import { cx } from '@/components/ui/cx';
 import { TypeBadge } from '@/components/ui';
@@ -9,12 +9,28 @@ import { TypeBadge } from '@/components/ui';
 import type { MonthRow } from './monthTable';
 import { GapBand, MonthValue, OpenMonth } from './MonthTableCells';
 
+export type SelectRow = (mpId: number, byKeyboard: boolean) => void;
+
 interface MonthTableRowProps {
   row: MonthRow;
   selected: boolean;
   showDue: boolean;
   rowHref: (row: MonthRow) => string;
   gapHref: ((row: MonthRow) => string) | null;
+  onSelect?: SelectRow | undefined;
+}
+
+/** Enter auf einem Link kommt als Klick ohne Zeiger (`detail` 0) an. */
+function selecting(row: MonthRow, onSelect: SelectRow | undefined): Partial<LinkProps> {
+  if (!onSelect || row.virtual) return {};
+  return {
+    replace: true,
+    onClick: ({ detail, metaKey, ctrlKey, shiftKey }: MouseEvent) => {
+      // Öffnet einen neuen Tab; hier ändert sich nichts.
+      if (metaKey || ctrlKey || shiftKey) return;
+      onSelect(row.mpId, detail === 0);
+    },
+  };
 }
 
 /** Schmal liegt der Zeilenkopf in diesem Streifen über den Werten. */
@@ -22,7 +38,8 @@ const CELL =
   'border-b-hairline border-separator p-0 pt-10 align-middle md:pt-8 @min-[52rem]:py-0.5';
 
 export const MonthTableRow = memo(function MonthTableRow(props: MonthTableRowProps) {
-  const { row, selected, showDue, rowHref, gapHref } = props;
+  const { row, selected, showDue, rowHref, gapHref, onSelect } = props;
+  const link = selecting(row, onSelect);
   const gapTo = gapHref?.(row) ?? null;
   const gaps = row.cells.filter((cell) => cell.state === 'gap').length;
   const firstGap = row.cells.findIndex((cell) => cell.state === 'gap');
@@ -30,13 +47,13 @@ export const MonthTableRow = memo(function MonthTableRow(props: MonthTableRowPro
 
   return (
     <tr className={cx(selected && 'outline-2 -outline-offset-2 outline-primary')}>
-      <RowHead row={row} href={rowHref(row)} selected={selected} showDue={showDue} />
+      <RowHead row={row} href={rowHref(row)} link={link} selected={selected} showDue={showDue} />
       {row.cells.map((cell, index) => {
         if (cell.state === 'gap') {
           // Lücken hängen immer zusammen: eine Zelle über alle fehlenden Monate.
           return index === firstGap ? (
             <td key={cell.month} colSpan={gaps} className={CELL}>
-              <GapBand name={row.name} to={gapTo} />
+              <GapBand name={row.name} to={gapTo} link={link} />
             </td>
           ) : null;
         }
@@ -47,6 +64,7 @@ export const MonthTableRow = memo(function MonthTableRow(props: MonthTableRowPro
                 name={row.name}
                 month={cell.month}
                 to={gapTo}
+                link={link}
                 tabbable={index === firstOpen}
               />
             ) : (
@@ -62,11 +80,12 @@ export const MonthTableRow = memo(function MonthTableRow(props: MonthTableRowPro
 interface RowHeadProps {
   row: MonthRow;
   href: string;
+  link: Partial<LinkProps>;
   selected: boolean;
   showDue: boolean;
 }
 
-function RowHead({ row, href, selected, showDue }: RowHeadProps) {
+function RowHead({ row, href, link, selected, showDue }: RowHeadProps) {
   return (
     <th
       scope="row"
@@ -76,6 +95,7 @@ function RowHead({ row, href, selected, showDue }: RowHeadProps) {
         <TypeBadge type={row.type} size="sm" />
         <div className="flex min-w-0 flex-1 items-center gap-x-2 @min-[52rem]:flex-wrap">
           <Link
+            {...link}
             to={href}
             title={row.name}
             aria-current={selected ? 'true' : undefined}

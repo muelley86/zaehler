@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
 
 import { Pill, Skeleton, TypeBadge } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
@@ -50,8 +51,31 @@ export function RecordPanelView(props: RecordPanelProps & { data: RecordData }) 
   const { mpId, data, saveLabel = 'Speichern', ...rest } = props;
   if (!data.points) return <PanelPlaceholder error={data.error} />;
   const mp = data.points.find(({ id }) => id === mpId);
-  if (!mp) return <PanelError text="Diese Messstelle ist nicht verfügbar." />;
+  if (!mp) return <PanelError text={NOT_AVAILABLE} />;
   return <PanelContent key={mpId} mp={mp} data={data} saveLabel={saveLabel} {...rest} />;
+}
+
+const NOT_AVAILABLE = 'Diese Messstelle ist nicht verfügbar.';
+
+interface ReadOnlyPanelProps {
+  mpId: number;
+  data: RecordData;
+  /** Warum hier nichts erfasst wird. */
+  hint: string | null;
+}
+
+/** Messstelle mit ihren Notizen ohne Formular: für Leser und ohne aktives Register. */
+export function ReadOnlyPanel({ mpId, data, hint }: ReadOnlyPanelProps) {
+  if (!data.points) return <PanelPlaceholder error={data.error} />;
+  const mp = data.points.find(({ id }) => id === mpId);
+  if (!mp) return <PanelError text={NOT_AVAILABLE} />;
+  return (
+    <div className="space-y-4">
+      <PanelHeader mp={mp} registers={activeRegisters(mp)} states={data.states} />
+      {hint ? <p className="text-body text-secondary">{hint}</p> : null}
+      <MeasuringPointNotes key={mpId} mpId={mpId} variant="card" />
+    </div>
+  );
 }
 
 interface PanelContentProps extends Omit<RecordPanelProps, 'mpId' | 'saveLabel'> {
@@ -87,7 +111,10 @@ function PanelContent({ mp, data, suggestedMonth, saveLabel, onSaved }: PanelCon
 
   return (
     <div className="space-y-4">
-      <PanelHeader mp={mp} registers={registers} states={states} />
+      <PanelHeader mp={mp} registers={registers} states={states}>
+        {mp.transformer_factor !== null ? <FactorHint factor={mp.transformer_factor} /> : null}
+        <MeasuringPointNotes mpId={mpId} variant="compact" />
+      </PanelHeader>
       {refillable.length > 0 ? <ModeSwitch mode={mode} onChange={setMode} /> : null}
       {refillable.length > 0 && mode === 'delivery' ? (
         <DeliveryForm registers={refillable} onSaved={handleDelivered} />
@@ -131,7 +158,16 @@ function lastReadingAt({ mp, registers, states }: PanelHeaderProps): string | nu
   return newest ?? mp.last_reading_at;
 }
 
-function PanelHeader(props: PanelHeaderProps) {
+function FactorHint({ factor }: { factor: number }) {
+  return (
+    <p className="mt-3 rounded-card border-hairline border-primary/40 bg-primary-soft p-3 text-caption text-primary-deep">
+      Wandlerfaktor ×{factor} — gib hier den Sekundärwert vom Zähler ein. Verbräuche werden mit
+      diesem Faktor multipliziert.
+    </p>
+  );
+}
+
+function PanelHeader({ children, ...props }: PanelHeaderProps & { children?: ReactNode }) {
   const { mp } = props;
   const last = lastReadingAt(props);
   const details = [
@@ -144,7 +180,13 @@ function PanelHeader(props: PanelHeaderProps) {
       <div className="flex items-start gap-3">
         <TypeBadge type={mp.type} />
         <div className="min-w-0 flex-1 text-caption text-tertiary">
-          <h2 className="text-title-3 break-words text-label">{mp.name}</h2>
+          {/* Ohne Formular nimmt die Überschrift den Fokus. */}
+          <h2
+            {...(children === undefined ? { tabIndex: -1 } : {})}
+            className="text-title-3 break-words text-label outline-none"
+          >
+            {mp.name}
+          </h2>
           <p>{details.filter(Boolean).join(' · ')}</p>
           {last === undefined ? null : (
             <p>
@@ -153,13 +195,7 @@ function PanelHeader(props: PanelHeaderProps) {
           )}
         </div>
       </div>
-      {mp.transformer_factor !== null ? (
-        <p className="mt-3 rounded-card border-hairline border-primary/40 bg-primary-soft p-3 text-caption text-primary-deep">
-          Wandlerfaktor ×{mp.transformer_factor} — gib hier den Sekundärwert vom Zähler ein.
-          Verbräuche werden mit diesem Faktor multipliziert.
-        </p>
-      ) : null}
-      <MeasuringPointNotes mpId={mp.id} variant="compact" />
+      {children}
     </div>
   );
 }

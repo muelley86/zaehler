@@ -6,7 +6,7 @@ import { cx } from '@/components/ui/cx';
 import { useAuth } from '@/features/auth/auth-context';
 import { useDueCount } from '@/features/overview/useOverview';
 import { ROLE_LABELS } from '@/lib/roleLabels';
-import { useIsDesktop } from '@/lib/useMediaQuery';
+import { useIsDesktop, useIsWide } from '@/lib/useMediaQuery';
 
 import { useTabTap } from './useScrollRestoration';
 import { HOME_PATH, MORE_PATH, RECORD_PATH, railItems, replaceForm } from './navItems';
@@ -42,6 +42,7 @@ export function NavRail({
   const tapTab = useTabTap();
   // Unter 768 px ist die Leiste nur versteckt und soll nichts laden.
   const dueCount = useDueCount(useIsDesktop());
+  const isWide = useIsWide();
 
   return (
     <aside
@@ -59,7 +60,7 @@ export function NavRail({
         aria-label="Hauptnavigation"
         className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto"
       >
-        {railItems(me).map(({ to, label, icon: Icon, end }) => {
+        {railItems(me, isWide).map(({ to, label, icon: Icon, end }) => {
           const due = to === HOME_PATH ? dueCount : 0;
           return (
             <NavLink

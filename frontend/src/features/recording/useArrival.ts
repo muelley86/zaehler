@@ -3,11 +3,11 @@ import type { RefObject } from 'react';
 import { NavigationType, useNavigationType } from 'react-router';
 
 /** Im Formular das erste Zählerfeld, sonst die Überschrift der Ansicht. */
-function focusStart(box: HTMLElement | null): void {
+export function focusStart(box: HTMLElement | null, options?: FocusOptions): void {
   const target =
     box?.querySelector<HTMLElement>('[data-register-fields] input') ??
     box?.querySelector<HTMLElement>('h2[tabindex]');
-  target?.focus({ preventScroll: true });
+  target?.focus(options);
 }
 
 /**
@@ -26,7 +26,7 @@ export function useArrival(viewKey: string, box: RefObject<HTMLElement | null>) 
     if (navigationType === NavigationType.Replace) window.scrollTo(0, 0);
     if (!focusNext.current) return;
     focusNext.current = false;
-    focusStart(box.current);
+    focusStart(box.current, { preventScroll: true });
   }, [viewKey, navigationType, box]);
   return {
     expectFocus: () => {

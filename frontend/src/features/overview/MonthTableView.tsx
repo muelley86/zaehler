@@ -13,7 +13,7 @@ import { memo } from 'react';
 import { cx } from '@/components/ui/cx';
 
 import type { MonthGroup, MonthRow } from './monthTable';
-import { MonthTableRow } from './MonthTableRow';
+import { MonthTableRow, type SelectRow } from './MonthTableRow';
 import { monthKey, monthLabel } from './monthWindow';
 
 interface MonthTableProps {
@@ -24,6 +24,11 @@ interface MonthTableProps {
   rowHref: (row: MonthRow) => string;
   /** null = Lücken nicht antippbar (Leser). */
   gapHref: ((row: MonthRow) => string) | null;
+  /**
+   * Die Ziele wählen nur die Messstelle daneben: Sie ersetzen den Verlaufseintrag und
+   * melden, ob per Tastatur gewählt wurde. Muss stabil sein.
+   */
+  onSelect?: SelectRow | undefined;
 }
 
 /** Bis hierhin (Handy) ist Platz für die größere Schrift. */
@@ -45,7 +50,7 @@ const showsDue = (rows: MonthRow[], index: number): boolean =>
   rows.findIndex((row) => row.due && row.mpId === rows[index]?.mpId) === index;
 
 export const MonthTable = memo(function MonthTable(props: MonthTableProps) {
-  const { groups, months, selectedMpId = null, rowHref, gapHref } = props;
+  const { groups, months, selectedMpId = null, rowHref, gapHref, onSelect } = props;
   return (
     <div className="@container">
       <table
@@ -68,6 +73,7 @@ export const MonthTable = memo(function MonthTable(props: MonthTableProps) {
             selectedMpId={selectedMpId}
             rowHref={rowHref}
             gapHref={gapHref}
+            onSelect={onSelect}
           />
         ))}
       </table>
@@ -79,12 +85,13 @@ export const MonthTable = memo(function MonthTable(props: MonthTableProps) {
   );
 });
 
-type GroupRowsProps = Required<Omit<MonthTableProps, 'groups' | 'months'>> & {
+type GroupRowsProps = Omit<MonthTableProps, 'groups' | 'months'> & {
   group: MonthGroup;
   columns: number;
 };
 
-function GroupRows({ group, columns, selectedMpId, rowHref, gapHref }: GroupRowsProps) {
+function GroupRows(props: GroupRowsProps) {
+  const { group, columns, selectedMpId, rowHref, gapHref, onSelect } = props;
   return (
     <tbody>
       <tr>
@@ -104,6 +111,7 @@ function GroupRows({ group, columns, selectedMpId, rowHref, gapHref }: GroupRows
           showDue={showsDue(group.rows, index)}
           rowHref={rowHref}
           gapHref={gapHref}
+          onSelect={onSelect}
         />
       ))}
     </tbody>

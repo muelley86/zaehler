@@ -14,6 +14,9 @@ import { useCallback, useSyncExternalStore } from 'react';
 /** Tailwind-Breakpoint ``md`` — ab hier gilt die Desktop-Ansicht. */
 export const DESKTOP_QUERY = '(min-width: 768px)';
 
+/** Ab hier steht das Erfassen als Spalte auf der Übersicht. */
+export const WIDE_QUERY = '(min-width: 1200px)';
+
 function hasMatchMedia(): boolean {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function';
 }
@@ -41,4 +44,9 @@ export function useMediaQuery(query: string): boolean {
 /** ``true`` ab dem Tailwind-Breakpoint ``md`` (Desktop-Layout). */
 export function useIsDesktop(): boolean {
   return useMediaQuery(DESKTOP_QUERY);
+}
+
+/** ``true`` ab 1200 px: Erfassen in der Spalte statt auf eigener Seite. */
+export function useIsWide(): boolean {
+  return useMediaQuery(WIDE_QUERY);
 }

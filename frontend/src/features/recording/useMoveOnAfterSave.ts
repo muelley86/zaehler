@@ -7,7 +7,6 @@ import { useLatestRef } from '@/lib/useLatestRef';
 
 import { saveCount } from './formStore';
 import type { RecordView } from './recordAddress';
-import type { Round } from './round';
 
 /** Gespeichert, aber noch nicht weitergegangen. */
 interface Saved {
@@ -18,7 +17,8 @@ interface Saved {
 
 interface Source {
   view: RecordView;
-  round: Round | null;
+  /** „Rückgängig“ hat die Messstelle inzwischen wieder geöffnet. */
+  isReopened: (mpId: number) => boolean;
   /** Ein Code wird gelesen, oder die Adresse wechselt gerade deswegen. */
   pending: boolean;
   moveOn: (saved: Saved) => void;
@@ -30,7 +30,7 @@ interface Source {
  * welcher Reihenfolge Antwort, Code und neue Adresse eintreffen. Führt ein Code zu
  * einer Messstelle, verfällt das Weitergehen: Der gescannte Zähler bleibt offen.
  */
-export function useMoveOnAfterSave({ view, round, pending, moveOn }: Source) {
+export function useMoveOnAfterSave({ view, isReopened, pending, moveOn }: Source) {
   const userId = useAuth().me?.id ?? null;
   const [saved, setSaved] = useState<Saved | null>(null);
   const mpId = view.kind === 'form' ? view.mp.id : null;
@@ -40,8 +40,7 @@ export function useMoveOnAfterSave({ view, round, pending, moveOn }: Source) {
 
   const go = useLatestRef(() => {
     if (saved === null || saved.mpId !== mpId) return;
-    // Inzwischen kann „Rückgängig“ die Messstelle wieder geöffnet haben.
-    if (round?.status[mpId] !== 'open') moveOn(saved);
+    if (!isReopened(mpId)) moveOn(saved);
   });
   useEffect(() => {
     if (saved !== null && !pending) go.current();

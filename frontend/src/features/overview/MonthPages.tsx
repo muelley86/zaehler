@@ -10,10 +10,11 @@ import type { DashboardVirtualMeasuringPoint } from '@/lib/types';
 import { canRecord } from '@/lib/permissions';
 
 import { buildMonthGroups, type MonthRow, type OverviewItem } from './monthTable';
+import type { SelectRow } from './MonthTableRow';
 import { MonthTable } from './MonthTableView';
 import { monthLabel } from './monthWindow';
 import { LoadError } from './OverviewParts';
-import { gapHref } from './rowLinks';
+import { columnGapHref, gapHref } from './rowLinks';
 import type { MonthPages } from './useMonthPages';
 import type { MonthView, ShownMonths } from './useMonthView';
 import { useNow } from './useOverview';
@@ -62,10 +63,13 @@ interface MonthPanelProps {
   virtualItems: DashboardVirtualMeasuringPoint[];
   /** Muss stabil sein, siehe `MonthTable`. */
   rowHref: (row: MonthRow) => string;
+  /** Ab 1200 px auf der Übersicht: Zeilen und Lücken wählen für die Spalte daneben. */
+  column?: { selectedMpId: number | null; onSelect: SelectRow } | null;
 }
 
 /** Blättern und Monatstabelle. `items` und `virtualItems` müssen stabil sein. */
-export function MonthPanel({ view, shown, items, virtualItems, rowHref }: MonthPanelProps) {
+export function MonthPanel(props: MonthPanelProps) {
+  const { view, shown, items, virtualItems, rowHref, column = null } = props;
   const { me } = useAuth();
   const { months, overview } = shown;
   const now = useNow();
@@ -86,7 +90,9 @@ export function MonthPanel({ view, shown, items, virtualItems, rowHref }: MonthP
           groups={groups}
           months={months}
           rowHref={rowHref}
-          gapHref={canRecord(me) ? gapHref : null}
+          gapHref={canRecord(me) ? (column ? columnGapHref : gapHref) : null}
+          selectedMpId={column?.selectedMpId ?? null}
+          onSelect={column?.onSelect}
         />
       </div>
     </>

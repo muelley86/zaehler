@@ -3,7 +3,7 @@
  * Tabelle nicht bei jeder Eingabe neu zeichnen.
  */
 
-import { recordPath } from '@/features/recording/recordAddress';
+import { columnPath, recordPath } from '@/features/recording/recordAddress';
 
 import type { MonthRow } from './monthTable';
 
@@ -16,6 +16,12 @@ export const adminHref = pathOr((mpId) => `/admin/messstellen/${mpId}`);
 export const readingsHref = pathOr((mpId) => `/erfassungen?mp=${mpId}`);
 export const recordHref = pathOr(recordPath);
 
+/** Ab 1200 px: wählt die Messstelle für die Spalte daneben. */
+export const columnHref = pathOr(columnPath);
+
 /** Lücke: öffnet das Erfassen mit dem Monat als Vorschlag. */
-export const gapHref = (row: MonthRow): string =>
-  recordPath(row.mpId) + (row.gapMonth === null ? '' : `&monat=${row.gapMonth}`);
+const gapOr = (path: (mpId: number) => string) => (row: MonthRow) =>
+  path(row.mpId) + (row.gapMonth === null ? '' : `&monat=${row.gapMonth}`);
+
+export const gapHref = gapOr(recordPath);
+export const columnGapHref = gapOr(columnPath);

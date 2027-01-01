@@ -22,6 +22,7 @@ import { canRecord } from '@/lib/permissions';
 import { useAuth } from '@/features/auth/auth-context';
 import { ReaderQrRedirect } from '@/features/scanner/ReaderQrRedirect';
 import { ChangePasswordPage } from '@/features/auth/ChangePasswordPage';
+import { RecordRoute } from '@/features/recording/RecordRoute';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { TwoFactorSetupPage } from '@/features/auth/TwoFactorSetupPage';
 import { AdminLayout } from '@/features/admin/AdminLayout';
@@ -264,7 +265,9 @@ export function App() {
             path="/erfassen"
             element={
               <RecorderOnly>
-                <RecordPage />
+                <RecordRoute>
+                  <RecordPage />
+                </RecordRoute>
               </RecorderOnly>
             }
           />

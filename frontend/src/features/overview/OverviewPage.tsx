@@ -1,10 +1,10 @@
 /**
  * Startseite: was fällig ist, und der Weg in den Rundgang. Am Handy darunter die
  * Messstellen als Liste, ab 768 px die Monatstabelle. Nur eine von beiden ist
- * eingehängt.
+ * eingehängt. Ab 1200 px steht rechts daneben das Erfassen (`RecordColumn`).
  */
 
-import { useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import { LargeTitle, Pill } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
@@ -15,7 +15,8 @@ import {
 import { useFilterPrefs } from '@/features/prefs/filter-prefs-context';
 import { canRecord } from '@/lib/permissions';
 import type { DashboardVirtualMeasuringPoint } from '@/lib/types';
-import { useIsDesktop } from '@/lib/useMediaQuery';
+import { useLatestRef } from '@/lib/useLatestRef';
+import { useIsDesktop, useIsWide } from '@/lib/useMediaQuery';
 import { boolCodec, useStickyState } from '@/lib/useStickyState';
 
 import { DueHeader, RoundButtons } from './DueHeader';
@@ -23,11 +24,16 @@ import { DueList } from './DueList';
 import { dueInRoundOrder } from './dueOrder';
 import { MonthPanel, MonthViewFrame } from './MonthPages';
 import type { OverviewItem } from './monthTable';
+import type { SelectRow } from './MonthTableRow';
 import { PartialHint, SelectionFilters, SelectionNotice } from './OverviewParts';
-import { readingsHref, recordHref } from './rowLinks';
+import { RecordColumn } from './RecordColumn';
+import { columnHref, readingsHref, recordHref } from './rowLinks';
+import { useColumnFocus } from './useColumnFocus';
+import { useColumnSelection } from './useColumnSelection';
+import { useMoveToRecordPage } from './useMoveToRecordPage';
 import { useMonthView, type MonthView, type ShownMonths } from './useMonthView';
 import { useNow } from './useOverview';
-import { useSelection, type Selection } from './useSelection';
+import { useSelection } from './useSelection';
 
 const NO_ITEMS: OverviewItem[] = [];
 const NO_VIRTUAL: DashboardVirtualMeasuringPoint[] = [];
@@ -55,16 +61,79 @@ interface OverviewContentProps {
   filter: DashboardFiltersState;
 }
 
-function OverviewContent({ view, shown, filter }: OverviewContentProps) {
+function useOverviewContent({ view, shown, filter }: OverviewContentProps) {
   const isDesktop = useIsDesktop();
+  const isWide = useIsWide();
+  const now = useNow();
   const { rememberFilters } = useFilterPrefs();
-  const [dueOnly, setDueOnly] = useStickyState(DUE_ONLY_KEY, false, rememberFilters, boolCodec);
+  const [dueSwitch, setDueOnly] = useStickyState(DUE_ONLY_KEY, false, rememberFilters, boolCodec);
+  const dueOnly = isDesktop && dueSwitch;
   const all = shown.overview.items ?? NO_ITEMS;
   const selection = useSelection(all, shown.overview.virtualItems, filter.filters);
-  const now = useNow();
   const due = useMemo(() => dueInRoundOrder(selection.items, now), [selection.items, now]);
-  const filtered = filter.activeCount > 0;
 
+  const { box, focus } = useColumnFocus();
+  const visible = dueOnly ? due : selection.items;
+  const { filters } = filter;
+  const chosen = useColumnSelection({ enabled: isWide, all, visible, due, filters, dueOnly, box });
+  useMoveToRecordPage(chosen.item?.id ?? null);
+
+  const { refreshing, error, fromCache } = view.overview;
+  const isUpToDate = !refreshing && error === null && !fromCache;
+  return {
+    ...{ isDesktop, isWide, now, dueOnly, setDueOnly, all, selection, due, visible },
+    ...{ box, focus, chosen, isUpToDate },
+  };
+}
+
+type Content = ReturnType<typeof useOverviewContent>;
+
+const WITH_COLUMN = 'grid grid-cols-[minmax(0,1fr)_22.5rem] items-start gap-6';
+
+/** Kopf, Filter und Messstellen; ab 1200 px daneben die Spalte zum Erfassen. */
+function OverviewContent(props: OverviewContentProps) {
+  const content = useOverviewContent(props);
+  const { isWide, chosen, focus } = content;
+  const { item, ...column } = chosen;
+  const [picks, setPicks] = useState(0);
+  const shownMpId = item?.id ?? null;
+  const handleSelect = useLatestRef((mpId: number, byKeyboard: boolean) => {
+    setPicks((count) => count + 1);
+    if (!byKeyboard) return;
+    focus.expect();
+    if (mpId === shownMpId) focus.arrive();
+  });
+  const onSelect = useCallback<SelectRow>(
+    (...args) => handleSelect.current(...args),
+    [handleSelect],
+  );
+
+  return (
+    <div className={isWide && item ? WITH_COLUMN : undefined}>
+      <div className="min-w-0 space-y-5">
+        <Main {...props} content={content} onSelect={onSelect} />
+      </div>
+      {isWide && item ? (
+        <RecordColumn
+          {...content}
+          {...column}
+          item={item}
+          months={props.shown.months}
+          picks={picks}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+interface MainProps extends OverviewContentProps {
+  content: Content;
+  onSelect: SelectRow;
+}
+
+function Main({ view, shown, filter, content, onSelect }: MainProps) {
+  const { isDesktop, isWide, dueOnly, setDueOnly, all, selection, due } = content;
+  const filtered = filter.activeCount > 0;
   const dueSwitch = (
     <Pill active={dueOnly} onClick={() => setDueOnly((on) => !on)}>
       Nur fällige
@@ -73,8 +142,14 @@ function OverviewContent({ view, shown, filter }: OverviewContentProps) {
   return (
     <>
       {selection.state === 'ready' ? (
-        <DueHeader items={all} selected={selection.items} due={due} filtered={filtered} />
-      ) : (
+        <DueHeader
+          items={all}
+          selected={selection.items}
+          due={due}
+          filtered={filtered}
+          withRound={!isWide}
+        />
+      ) : isWide ? null : (
         <RoundButtons items={all} due={NO_ITEMS} />
       )}
       {selection.state !== 'none' ? (
@@ -87,10 +162,7 @@ function OverviewContent({ view, shown, filter }: OverviewContentProps) {
       {selection.state === 'ready' ? (
         <>
           {shown.overview.partial ? <PartialHint list={!isDesktop} /> : null}
-          <Points
-            {...{ view, shown, selection, filtered }}
-            due={isDesktop && dueOnly ? due : null}
-          />
+          <Points {...{ view, shown, content, filtered, onSelect }} />
         </>
       ) : (
         <SelectionNotice state={selection.state} />
@@ -108,23 +180,20 @@ function Refreshing({ active }: { active: boolean }) {
   );
 }
 
-interface PointsProps {
-  view: MonthView;
-  shown: ShownMonths;
-  selection: Selection<OverviewItem>;
+interface PointsProps extends Pick<MainProps, 'view' | 'shown' | 'content' | 'onSelect'> {
   filtered: boolean;
-  /** Nur diese zeigen, bei „Nur fällige“. */
-  due: OverviewItem[] | null;
 }
 
-function Points({ view, shown, selection, filtered, due }: PointsProps) {
-  const isDesktop = useIsDesktop();
-  const rowHref = canRecord(useAuth().me) ? recordHref : readingsHref;
-  const { items, virtualItems } = selection;
-  if (!isDesktop) return <DueList items={items} virtualItems={virtualItems} rowHref={rowHref} />;
-  if (due?.length === 0) {
+function Points({ view, shown, content, filtered, onSelect }: PointsProps) {
+  const pageHref = canRecord(useAuth().me) ? recordHref : readingsHref;
+  const { isDesktop, isWide, dueOnly, selection, visible, chosen } = content;
+  const virtualItems = dueOnly ? NO_VIRTUAL : selection.virtualItems;
+  if (!isDesktop) {
+    return <DueList items={visible} virtualItems={virtualItems} rowHref={pageHref} />;
+  }
+  if (dueOnly && visible.length === 0) {
     return (
-      <p className="px-1 text-body text-secondary">
+      <p className="text-body text-secondary">
         {filtered
           ? 'In der gefilterten Auswahl ist keine Messstelle fällig.'
           : 'Keine Messstelle ist fällig.'}
@@ -135,9 +204,10 @@ function Points({ view, shown, selection, filtered, due }: PointsProps) {
     <MonthPanel
       view={view}
       shown={shown}
-      items={due ?? items}
-      virtualItems={due ? NO_VIRTUAL : virtualItems}
-      rowHref={rowHref}
+      items={visible}
+      virtualItems={virtualItems}
+      rowHref={isWide ? columnHref : pageHref}
+      column={isWide ? { selectedMpId: chosen.item?.id ?? null, onSelect } : null}
     />
   );
 }

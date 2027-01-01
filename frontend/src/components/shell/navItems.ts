@@ -45,18 +45,22 @@ export function tabItems(me: Me | null): ShellNavItem[] {
   return [HOME, READINGS, ...(canRecord(me) ? [RECORD] : []), REPORTS, MORE];
 }
 
-/** Einträge der Leiste links. Admins erreichen die Abrechnung über die Verwaltung. */
-export function railItems(me: Me | null): ShellNavItem[] {
+/**
+ * Einträge der Leiste links. Admins erreichen die Abrechnung über die Verwaltung.
+ * `wide`: Erfassen ist dann die Spalte der Übersicht.
+ */
+export function railItems(me: Me | null, wide: boolean): ShellNavItem[] {
   const extra = me?.role === 'admin' ? [ADMIN] : me?.can_billing ? [BILLING] : [];
-  return [HOME, ...(canRecord(me) ? [RECORD] : []), READINGS, REPORTS, ...extra];
+  return [HOME, ...(canRecord(me) && !wide ? [RECORD] : []), READINGS, REPORTS, ...extra];
 }
 
 /**
- * Vom offenen Formular (`/erfassen?mp=…`) führt „Erfassen“ zu Rundgang oder Auswahl.
- * Das ersetzt den Eintrag im Verlauf, damit „Zurück“ nicht durch alle Zähler geht.
+ * Vom offenen Formular (`/erfassen?mp=…`) führt „Erfassen“ zu Rundgang oder Auswahl,
+ * von der gewählten Messstelle (`/?mp=…`) „Übersicht“ zum Anfang. Das ersetzt den
+ * Eintrag im Verlauf, damit „Zurück“ nicht durch alle Zähler geht.
  */
 export const replaceForm = (to: string, pathname: string): { replace?: true } =>
-  to === RECORD_PATH && pathname === RECORD_PATH ? { replace: true } : {};
+  to === pathname && (to === RECORD_PATH || to === HOME_PATH) ? { replace: true } : {};
 
 /** Der Router behandelt `/admin/` wie `/admin`, hier muss es auch so sein. */
 function withoutTrailingSlash(pathname: string): string {

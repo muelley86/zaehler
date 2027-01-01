@@ -6,21 +6,20 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { dashboardItem, dashboardResponse } from '@/features/dashboard/testFixtures';
 import { clearOverview } from '@/features/overview/overviewStore';
-import { DESKTOP_QUERY } from '@/lib/useMediaQuery';
+import { DESKTOP_QUERY, WIDE_QUERY } from '@/lib/useMediaQuery';
 import type { DashboardMeasuringPoint } from '@/lib/types';
 import { renderWithRouter } from '@/tests/render';
 import { server } from '@/tests/server';
 
 import { NavRail } from './NavRail';
 
-vi.mock('@/features/auth/auth-context', () => ({
-  useAuth: () => ({ me: { id: 1, username: 'tester', role: 'reader' } }),
-}));
+const { me } = vi.hoisted(() => ({ me: { id: 1, username: 'tester', role: 'reader' } }));
+vi.mock('@/features/auth/auth-context', () => ({ useAuth: () => ({ me }) }));
 
-function mockDesktop(): void {
+function mockDesktop(queries = [DESKTOP_QUERY]): void {
   vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => {
     const mql = {
-      matches: query === DESKTOP_QUERY,
+      matches: queries.includes(query),
       media: query,
       addEventListener: () => {},
       removeEventListener: () => {},
@@ -86,5 +85,23 @@ describe('NavRail — Anzahl Fälliger', () => {
     renderRail();
     await settle();
     expect(seen.calls).toBe(0);
+  });
+});
+
+describe('NavRail — „Erfassen“', () => {
+  afterEach(() => {
+    me.role = 'reader';
+  });
+
+  it.each([
+    ['darunter mit', [DESKTOP_QUERY], 1],
+    ['ab 1200 px ohne', [DESKTOP_QUERY, WIDE_QUERY], 0],
+  ])('%s „Erfassen“', (_, queries, count) => {
+    me.role = 'recorder';
+    mockDesktop(queries);
+    mockDashboard([]);
+    renderRail();
+    expect(screen.queryAllByRole('link', { name: 'Erfassen' })).toHaveLength(count);
+    expect(screen.getByRole('link', { name: 'Übersicht' })).toHaveAttribute('aria-current', 'page');
   });
 });

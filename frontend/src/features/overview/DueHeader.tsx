@@ -44,9 +44,11 @@ interface DueHeaderProps {
   /** Davon die fälligen, in der Reihenfolge des Rundgangs. */
   due: OverviewItem[];
   filtered: boolean;
+  /** Ab 1200 px führt die Spalte von einem Zähler zum nächsten. */
+  withRound: boolean;
 }
 
-export function DueHeader({ items, selected, due, filtered }: DueHeaderProps) {
+export function DueHeader({ items, selected, due, filtered, withRound }: DueHeaderProps) {
   const id = useId();
   const details = [filtered ? FILTERED : '', placesText(due)].filter(Boolean).join(': ');
   return (
@@ -60,7 +62,7 @@ export function DueHeader({ items, selected, due, filtered }: DueHeaderProps) {
         </h2>
         {details ? <p className="text-body break-words text-secondary">{details}</p> : null}
       </div>
-      <RoundButtons items={items} due={due} />
+      {withRound ? <RoundButtons items={items} due={due} /> : null}
     </section>
   );
 }

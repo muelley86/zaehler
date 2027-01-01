@@ -62,6 +62,10 @@ export interface SaveRun {
 const forms = new Map<string, FormState>();
 /** Anzahl der Ansichten je Formular. */
 const watchers = new Map<string, number>();
+/** Formulare, die gerade zwischen Seite und Spalte umziehen. */
+const moving = new Set<string>();
+/** Formulare, die der Benutzer seit dem Laden der App schon verlassen hat. */
+const left = new Set<string>();
 /** Laufende Speichervorgänge. */
 const runs = new Map<string, SaveRun & { userId: number }>();
 const listeners = new Set<() => void>();
@@ -165,6 +169,24 @@ export function showMessages(key: FormKey, messages: Messages): void {
 /** Ein Teil der Register ist gesichert, am Rest wartet noch ein Wert. */
 export const isHalfSaved = (key: FormKey): boolean =>
   (forms.get(idOf(key))?.stored.length ?? 0) > 0;
+
+/** Ein Erfassen läuft: etwas ist gesichert oder unterwegs und noch nicht abgeholt. */
+export function isInProgress(key: FormKey): boolean {
+  const form = forms.get(idOf(key));
+  return form !== undefined && (form.saving || form.stored.length + form.finished.length > 0);
+}
+
+/** Eingaben, Fotos, offene Warnungen oder ein laufendes Speichern, auch ohne Ansicht. */
+export function hasUnsaved(key: FormKey): boolean {
+  const { userId, mpId } = key;
+  const form = forms.get(idOf(key));
+  if (!form || isOutdated(form)) {
+    return userId !== null && readDraft(userId, mpId, todayIso()) !== null;
+  }
+  const { values, note, photos, warnings } = form;
+  const filled = !isBlank(values) || note.trim() !== '' || photos.length + warnings.length > 0;
+  return filled || isInProgress(key);
+}
 
 export const isSaving = (key: FormKey): boolean => forms.get(idOf(key))?.saving ?? false;
 
@@ -299,17 +321,31 @@ function releaseForm(key: FormKey): void {
   forms.delete(id);
 }
 
+/**
+ * Das angezeigte Formular zieht auf die andere Seite von 1200 px um: Die alte Ansicht
+ * verwirft es beim Gehen nicht, sonst wären Fotos und Zeitpunkt weg.
+ */
+export function keepForm(key: FormKey): void {
+  const id = idOf(key);
+  if (watchers.has(id)) moving.add(id);
+}
+
+/** `true` nach „Zurück“ aus dem Formular, `false` nach einem Neuladen. */
+export const wasLeft = (key: FormKey): boolean => left.has(idOf(key));
+
 /** Meldet eine Ansicht an. */
 export function watchForm(key: FormKey): () => void {
   const id = idOf(key);
   watchers.set(id, (watchers.get(id) ?? 0) + 1);
   return () => {
-    const left = (watchers.get(id) ?? 1) - 1;
-    if (left > 0) {
-      watchers.set(id, left);
+    const others = (watchers.get(id) ?? 1) - 1;
+    if (others > 0) {
+      watchers.set(id, others);
       return;
     }
     watchers.delete(id);
+    if (moving.delete(id)) return;
+    left.add(id);
     releaseForm(key);
   };
 }
@@ -328,5 +364,5 @@ export function clearRecordForms(userId: number): void {
 }
 
 export function resetRecordFormsForTests(): void {
-  for (const entries of [forms, watchers, runs, saveCounts, guards]) entries.clear();
+  for (const entries of [forms, watchers, moving, left, runs, saveCounts, guards]) entries.clear();
 }

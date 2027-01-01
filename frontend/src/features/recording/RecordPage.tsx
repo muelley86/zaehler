@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
-import type { NavigateOptions } from 'react-router';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 
 import { RECORD_PATH } from '@/components/shell/navItems';
@@ -23,7 +22,6 @@ import {
   cameFromList,
   parseMonth,
   parseMpId,
-  recordPath,
   viewOf,
 } from './recordAddress';
 import type { RecordView } from './recordAddress';
@@ -46,6 +44,7 @@ import { RoundBar } from './RoundBar';
 import { RoundSummary } from './RoundSummary';
 import { UndoNotices } from './UndoNotice';
 import { useArrival } from './useArrival';
+import { useCodeNavigation } from './useCodeNavigation';
 import { useMoveOnAfterSave } from './useMoveOnAfterSave';
 import { useQrToken } from './useQrToken';
 import { useRecordData } from './useRecordData';
@@ -91,42 +90,21 @@ function useRecordView() {
   return { data, items, flow, view, month: parseMonth(params.get('monat')) };
 }
 
-/**
- * Wechsel der Messstelle durch Code, Zuordnung und die Knöpfe der Seite.
- * `onLanded`: Ein Code führt zu einer Messstelle, gelesen, direkt oder eben zugeordnet.
- */
+/** Wechsel der Messstelle durch Code, Zuordnung und die Knöpfe der Seite. */
 function useRecordNavigation(view: RecordView, onLanded: (mpId: number) => void) {
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const location = useLocation();
-  const state: unknown = location.state;
-  // Die Adresse mit dem Code wird erst später gerendert; bis dahin gilt er schon als anstehend.
-  const [leftKey, setLeftKey] = useState<string | null>(null);
-  if (leftKey !== null && leftKey !== location.key) setLeftKey(null);
+  const state: unknown = useLocation().state;
   // Aus der Liste kommt ein Schritt dazu, sonst ersetzt der neue Zähler den alten.
   const inList = view.kind === 'list';
-  const step = inList ? { state: FROM_LIST } : { replace: true, state };
-  const land = (mpId: number, options: NavigateOptions) => {
-    onLanded(mpId);
-    void navigate(recordPath(mpId), options);
-  };
+  const code = useCodeNavigation({
+    path: RECORD_PATH,
+    params: inList ? new URLSearchParams(LIST_PARAMS) : params,
+    step: inList ? { state: FROM_LIST } : { replace: true, state },
+    onLanded,
+  });
   return {
-    leaving: leftKey === location.key,
-    /** Der Token ist schon ein eigener Schritt im Verlauf oder hat ihn ersetzt. */
-    toResolved: (mpId: number) => land(mpId, { replace: true, state }),
-    toScanned: (scanned: ScannedQr) => {
-      if (scanned.kind === 'mp') {
-        land(scanned.mp, step);
-        return;
-      }
-      setLeftKey(location.key);
-      // Der Rest der Adresse bleibt: Scheitert der Code, geht es dort weiter.
-      const next = new URLSearchParams(inList ? LIST_PARAMS : params);
-      next.set('token', scanned.token);
-      void navigate(`${RECORD_PATH}?${next.toString()}`, step);
-    },
-    /** Der freie Code ist jetzt zugeordnet. */
-    toAssigned: (mpId: number) => land(mpId, { replace: true, state }),
+    ...code,
     toList: () => void navigate(LIST_PATH, { replace: true }),
     /** Zurück zur Liste, an die alte Stelle, wenn sie im Verlauf davor liegt. */
     toOther: () => {
@@ -165,7 +143,7 @@ function useRecordPage(box: RefObject<HTMLElement | null>) {
   // Nach `useArrival`: Der Fokus gilt der nächsten Ansicht, nicht dem freien Formular.
   const afterSave = useMoveOnAfterSave({
     view,
-    round: flow.round,
+    isReopened: (mpId) => flow.round?.status[mpId] === 'open',
     pending,
     moveOn: ({ mpId, keepNotice }) => {
       if (keepNotice) flow.moveOn(mpId);

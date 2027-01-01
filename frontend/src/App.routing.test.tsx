@@ -8,7 +8,7 @@
 import { http, HttpResponse } from 'msw';
 import { MemoryRouter, useLocation } from 'react-router';
 import { render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { server } from '@/tests/server';
 
@@ -56,6 +56,7 @@ vi.mock('@/features/offline/PendingSyncPage', () => ({
 }));
 
 import { App } from '@/App';
+import { WIDE_QUERY } from '@/lib/useMediaQuery';
 import { FilterPrefsProvider } from '@/features/prefs/FilterPrefsProvider';
 
 function LocationProbe() {
@@ -165,5 +166,37 @@ describe('App — Routing fuer reader', () => {
     mockMe.role = 'recorder';
     renderAt('/erfassen');
     expect(await screen.findByText('erfassen-seite')).toBeInTheDocument();
+  });
+});
+
+describe('App — /erfassen ab 1200 px', () => {
+  beforeEach(() => {
+    mockMe.role = 'recorder';
+    vi.spyOn(window, 'matchMedia').mockImplementation((query) =>
+      Object.assign(new EventTarget(), {
+        matches: query === WIDE_QUERY,
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+      }),
+    );
+  });
+  afterEach(() => {
+    mockMe.role = 'reader';
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['/erfassen', ''],
+    ['/erfassen?ansicht=liste', ''],
+    ['/erfassen?mp=7&monat=2026-12', '?mp=7&monat=2026-12'],
+    ['/erfassen?token=K7MP3X9F', '?token=K7MP3X9F'],
+    ['/q/k7mp3x9f', '?token=K7MP3X9F'],
+  ])('%s landet auf der Übersicht mit „%s“', async (path, query) => {
+    renderAt(path);
+    expect(await screen.findByText('uebersicht-seite')).toBeInTheDocument();
+    expect(screen.getByTestId('pfad').textContent).toBe('/');
+    expect(screen.getByTestId('query').textContent).toBe(query);
   });
 });

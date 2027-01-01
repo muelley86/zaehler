@@ -4,7 +4,7 @@
  * nennt die Liste neben einem laufenden Rundgang und dessen Abschluss.
  */
 
-import { RECORD_PATH } from '@/components/shell/navItems';
+import { HOME_PATH, RECORD_PATH } from '@/components/shell/navItems';
 import { isMeasuringPointReadable } from '@/lib/readingDue';
 import type { MeasuringPointRead } from '@/lib/types';
 
@@ -19,6 +19,16 @@ export const LIST_PARAMS = `ansicht=${LIST}`;
 export const LIST_PATH = `${RECORD_PATH}?${LIST_PARAMS}`;
 export const SUMMARY_PATH = `${RECORD_PATH}?ansicht=${SUMMARY}`;
 export const recordPath = (mpId: number): string => `${RECORD_PATH}?mp=${mpId}`;
+/** Ab 1200 px: dieselbe Messstelle in der Spalte der Übersicht. */
+export const columnPath = (mpId: number): string => `${HOME_PATH}?mp=${mpId}`;
+
+const SHARED_PARAMS = ['mp', 'monat', 'token'];
+
+/** Messstelle, Lücke und Code gelten auf der Seite „Erfassen“ und in der Spalte gleich. */
+export function samePointOn(path: string, params: URLSearchParams): string {
+  const kept = [...params].filter(([name]) => SHARED_PARAMS.includes(name));
+  return kept.length > 0 ? `${path}?${new URLSearchParams(kept).toString()}` : path;
+}
 
 /** Verlaufseintrag eines Formulars, das aus der Liste geöffnet wurde. */
 export const FROM_LIST = { fromList: true };
@@ -52,7 +62,7 @@ interface ViewSource {
   overviewSettled: boolean;
 }
 
-function warningFor(raw: string, target: MeasuringPointRead | undefined): string {
+export function warningFor(raw: string, target?: MeasuringPointRead): string {
   if (target) return `Messstelle „${target.name}“ hat keine aktiven Register.`;
   // Nur eine geprüfte Nummer aus der Adresse in den Text übernehmen.
   const id = parseMpId(raw);

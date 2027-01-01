@@ -25,7 +25,10 @@ export function startRound(mpIds: number[]): Round {
 }
 
 /** Ab der Stelle danach, dann von vorn. */
-export function nextOpen({ order, status }: Round, after: number | null): number | null {
+export function nextOpen(
+  { order, status }: Pick<Round, 'order' | 'status'>,
+  after: number | null,
+): number | null {
   const start = after === null ? 0 : order.indexOf(after) + 1;
   const fromThere = [...order.slice(start), ...order.slice(0, start)];
   return fromThere.find((id) => status[id] === 'open') ?? null;

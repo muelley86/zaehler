@@ -157,7 +157,7 @@ function gapMonthOf(cells: MonthCell[], currentMonth: string): string | null {
   return closed.at(-1)?.month ?? null;
 }
 
-function itemRows(item: OverviewItem, months: string[], now: Date): MonthRow[] {
+export function itemRows(item: OverviewItem, months: string[], now: Date): MonthRow[] {
   const ctx = contextOf(item, now);
   return channelsOf(item.registers, item.consumption).map(({ unit, direction, active, values }) => {
     const cells = cellsOf(months, values, (month, hasValue) =>

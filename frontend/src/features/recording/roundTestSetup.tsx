@@ -82,7 +82,7 @@ export const address = () => screen.getByTestId('adresse').textContent;
  * Seite sieht die neue Adresse aber erst mit `release()`: So steht das Fenster
  * offen, das React sonst nur unter Last zwischen Navigation und Rendern lässt.
  */
-function heldHistory(entry: string) {
+export function heldHistory(entry: string) {
   const history = createMemoryHistory({
     initialEntries: ['/', entry],
     initialIndex: 1,
