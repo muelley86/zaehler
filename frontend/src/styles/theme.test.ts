@@ -75,6 +75,11 @@ describe.each<Theme>(['light', 'dark'])('Farben %s', (theme) => {
     },
   );
 
+  it.each([0, 0.5, 1])('Monatswert ist auf %s Tönung der Monatstabelle lesbar', (share) => {
+    const ground = tint(color('primary-soft'), color('bg'), share);
+    expect(contrast(color('label'), ground)).toBeGreaterThanOrEqual(MIN_CONTRAST);
+  });
+
   it.each(WHITE_ON)('weiße Schrift ist auf %s lesbar', (bg) => {
     expect(contrast([1, 1, 1], color(bg))).toBeGreaterThanOrEqual(MIN_CONTRAST);
   });
