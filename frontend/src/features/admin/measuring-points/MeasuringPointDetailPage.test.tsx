@@ -832,6 +832,44 @@ describe('MeasuringPointDetailPage Verbrauchskurve — Datumsfilter', () => {
   });
 });
 
+describe('MeasuringPointDetailPage Verbrauchskurve — Summen', () => {
+  function point(obis_code: string, unit: string, period_end: string, consumption: string) {
+    return {
+      period_start: '2026-11-01',
+      period_end,
+      register_id: unit === 'L' ? 201 : 200,
+      obis_code,
+      consumption,
+      unit,
+    };
+  }
+
+  it('summiert Betriebsstunden und Liter getrennt', async () => {
+    _mockMp(_heizung);
+    server.use(
+      http.get('/api/v1/measuring-points/1/consumption', () =>
+        HttpResponse.json([
+          point('heat.0', 'h', '2026-12-01', '38.5'),
+          point('heat.1', 'L', '2026-12-01', '180'),
+          point('heat.0', 'h', '2026-12-31', '5'),
+          point('heat.1', 'L', '2026-12-31', '240'),
+        ]),
+      ),
+    );
+    renderWithRouter(<MeasuringPointDetailPage />, {
+      initialEntries: ['/admin/messstellen/1'],
+    });
+
+    const totals = await screen.findAllByText(/gesamt$/);
+    expect(totals.map((el) => el.parentElement?.textContent)).toEqual([
+      '43,5 h gesamt',
+      '420 L gesamt',
+    ]);
+    expect(screen.getByText('⌀ 21,75 h pro Periode')).toBeInTheDocument();
+    expect(screen.getByText('⌀ 210 L pro Periode')).toBeInTheDocument();
+  });
+});
+
 describe('MeasuringPointDetailPage Ableseintervall', () => {
   it('zeigt Intervall und Fälligkeit in den Stammdaten', async () => {
     _mockMp({

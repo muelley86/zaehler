@@ -1194,6 +1194,26 @@ function FieldRow({ k, v }: { k: string; v: React.ReactNode }) {
   );
 }
 
+interface UnitTotal {
+  unit: string;
+  total: number;
+  count: number;
+}
+
+/** Summe und Anzahl Perioden je Einheit: Betriebsstunden und Liter nie addieren. */
+function totalsByUnit(consumption: ConsumptionPoint[]): UnitTotal[] {
+  const totals = new Map<string, UnitTotal>();
+  for (const { unit, consumption: value } of consumption) {
+    const prev = totals.get(unit);
+    totals.set(unit, {
+      unit,
+      total: (prev?.total ?? 0) + Number(value),
+      count: (prev?.count ?? 0) + 1,
+    });
+  }
+  return [...totals.values()];
+}
+
 function ConsumptionChart({
   consumption,
   mp,
@@ -1218,7 +1238,10 @@ function ConsumptionChart({
     const codes = Array.from(new Set(consumption.map((p) => p.obis_code)));
     return { series: sorted, obisCodes: codes };
   }, [consumption]);
-  const unit = consumption[0]?.unit ?? '';
+  const unitByObis = useMemo(
+    () => new Map(consumption.map((p) => [p.obis_code, p.unit])),
+    [consumption],
+  );
 
   const labelByObis = useMemo(() => {
     const m = new Map<string, string>();
@@ -1243,11 +1266,14 @@ function ConsumptionChart({
   const tooltipLabelStyle = useMemo(() => ({ color: theme.label }), [theme.label]);
   const legendWrapperStyle = useMemo(() => ({ fontSize: 12, color: theme.label }), [theme.label]);
   const tooltipFormatter = useCallback(
-    (value: TooltipValueType | undefined, name: number | string | undefined): [string, string] => [
-      `${typeof value === 'number' || typeof value === 'string' ? formatDe(value) : ''}${unit ? ' ' + unit : ''}`,
-      labelByObis.get(String(name)) ?? String(name),
-    ],
-    [unit, labelByObis],
+    (value: TooltipValueType | undefined, name: number | string | undefined): [string, string] => {
+      const unit = unitByObis.get(String(name));
+      return [
+        `${typeof value === 'number' || typeof value === 'string' ? formatDe(value) : ''}${unit ? ' ' + unit : ''}`,
+        labelByObis.get(String(name)) ?? String(name),
+      ];
+    },
+    [unitByObis, labelByObis],
   );
   const tooltipLabelFormatter = useCallback(
     (label: ReactNode) =>
@@ -1269,21 +1295,20 @@ function ConsumptionChart({
     );
   }
 
-  const total = consumption.reduce((acc, p) => acc + Number(p.consumption), 0);
-  const avg = consumption.length > 0 ? total / consumption.length : 0;
-
   return (
     <Section header={`Verbrauchskurve · ${consumption.length} Punkte`}>
       <div className="p-5">
-        <div className="mb-3 flex items-baseline justify-between gap-3">
-          <div>
-            <div className="num text-headline text-label">
-              {formatDe(total)} <span className="text-tertiary">{unit} gesamt</span>
+        <div className="mb-3 flex flex-wrap items-baseline gap-x-8 gap-y-3">
+          {totalsByUnit(consumption).map(({ unit, total, count }) => (
+            <div key={unit}>
+              <div className="num text-headline text-label">
+                {formatDe(total)} <span className="text-tertiary">{unit} gesamt</span>
+              </div>
+              <div className="num text-caption text-tertiary">
+                ⌀ {formatDe(total / count)} {unit} pro Periode
+              </div>
             </div>
-            <div className="num text-caption text-tertiary">
-              ⌀ {formatDe(avg)} {unit} pro Periode
-            </div>
-          </div>
+          ))}
         </div>
         <div className="h-64 w-full">
           <ResponsiveContainer width="100%" height="100%">
