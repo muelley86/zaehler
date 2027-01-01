@@ -54,34 +54,40 @@ const ROUNDING_FACTOR = 1e6;
 interface Channel {
   unit: string;
   direction: FlowDirection;
+  active: boolean; // false = nur noch Verbrauch eines ausgebauten Zählers
   values: Map<string, number>;
 }
 
 const directionOf = (obis: string): FlowDirection =>
   obis.startsWith(FEED_IN_PREFIX) ? 'einspeisung' : 'bezug';
 
-/** Eine Zeile je Einheit und Richtung — aus Registern UND Verbrauch. */
+/** Eine Zeile je Einheit und Richtung — aus aktiven Registern UND Verbrauch. */
 function channelsOf(
   registers: { obis_code: string; unit: string }[],
   consumption: ConsumptionPoint[],
 ): Channel[] {
   const channels = new Map<string, Channel>();
-  const channel = (obis: string, unit: string): Channel => {
+  const channel = (obis: string, unit: string, active: boolean): Channel => {
     const direction = directionOf(obis);
     const key = `${direction}|${unit}`;
-    const found = channels.get(key) ?? { unit, direction, values: new Map<string, number>() };
+    const found = channels.get(key) ?? {
+      unit,
+      direction,
+      active,
+      values: new Map<string, number>(),
+    };
     channels.set(key, found);
     return found;
   };
-  for (const r of registers) channel(r.obis_code, r.unit);
+  for (const r of registers) channel(r.obis_code, r.unit, true);
   for (const p of consumption) {
-    const { values } = channel(p.obis_code, p.unit);
+    const { values } = channel(p.obis_code, p.unit, false);
     const month = p.period_start.slice(0, 7);
     const sum = (values.get(month) ?? 0) + Number(p.consumption);
     values.set(month, Math.round(sum * ROUNDING_FACTOR) / ROUNDING_FACTOR);
   }
   // Auch ohne Register und Werte bleibt die Messstelle sichtbar.
-  if (channels.size === 0) channel('', '');
+  if (channels.size === 0) channel('', '', false);
   return [...channels.values()].sort(
     (a, b) => compareNames(a.direction, b.direction) || compareNames(a.unit, b.unit),
   );
@@ -97,7 +103,6 @@ interface ItemContext {
   pendingMonth: string | null;
   lastValueMonth: string | null;
   currentMonth: string;
-  readable: boolean;
   due: boolean;
 }
 
@@ -109,7 +114,6 @@ function contextOf(item: OverviewItem, now: Date): ItemContext {
     pendingMonth: pending === null ? null : monthKey(new Date(pending)),
     lastValueMonth: months.at(-1) ?? null,
     currentMonth: monthKey(now),
-    readable: item.registers.length > 0,
     due: isItemDue(item, now),
   };
 }
@@ -126,7 +130,7 @@ function stateOf(month: string, hasValue: boolean, ctx: ItemContext): CellState 
   if (hasValue) {
     return ctx.lastDay === null || ctx.lastDay >= monthEnd(month) ? 'full' : 'partial';
   }
-  if (!ctx.readable || month > ctx.currentMonth || !isAfterData(month, ctx)) return 'none';
+  if (month > ctx.currentMonth || !isAfterData(month, ctx)) return 'none';
   if (ctx.pendingMonth !== null && month <= ctx.pendingMonth) return 'pending';
   return ctx.due ? 'gap' : 'open';
 }
@@ -155,8 +159,11 @@ function gapMonthOf(cells: MonthCell[], currentMonth: string): string | null {
 
 function itemRows(item: OverviewItem, months: string[], now: Date): MonthRow[] {
   const ctx = contextOf(item, now);
-  return channelsOf(item.registers, item.consumption).map(({ unit, direction, values }) => {
-    const cells = cellsOf(months, values, (month, hasValue) => stateOf(month, hasValue, ctx));
+  return channelsOf(item.registers, item.consumption).map(({ unit, direction, active, values }) => {
+    const cells = cellsOf(months, values, (month, hasValue) =>
+      // Ohne aktives Register lässt sich nichts nachtragen.
+      hasValue || active ? stateOf(month, hasValue, ctx) : 'none',
+    );
     return {
       key: `mp-${item.id}-${direction}-${unit}`,
       mpId: item.id,
@@ -165,7 +172,7 @@ function itemRows(item: OverviewItem, months: string[], now: Date): MonthRow[] {
       type: item.type,
       unit,
       direction,
-      due: ctx.due,
+      due: active && ctx.due,
       lastReadingAt: item.last_reading_at,
       gapMonth: gapMonthOf(cells, ctx.currentMonth),
       cells,
@@ -225,7 +232,10 @@ const decimalFmt = new Intl.NumberFormat('de-DE', {
   maximumFractionDigits: 1,
 });
 
-/** Ab 100 ohne, darunter mit einer Nachkommastelle. */
+/** Ab 100 ohne, darunter mit einer Nachkommastelle; es zählt der gerundete Wert. */
 export function formatCell(value: number): string {
-  return (Math.abs(value) >= 100 ? wholeFmt : decimalFmt).format(value);
+  const rounded = Number(value.toFixed(1));
+  if (Math.abs(rounded) >= 100) return wholeFmt.format(value);
+  // `|| 0` macht aus -0 eine 0, sonst stünde „-0,0“ da.
+  return decimalFmt.format(rounded || 0);
 }

@@ -44,6 +44,15 @@ describe('Zellzustände', () => {
     expect(cell(row, '2026-12')).toMatchObject({ state: 'partial', value: 10, share: null });
   });
 
+  it('L zählt als lokaler Tag: kurz vor Mitternacht UTC ist in Berlin schon Januar', () => {
+    const row = onlyRow({
+      last_reading_at: '2026-12-31T23:30:00Z',
+      consumption: [kwh('2026-12', '10'), kwh('2027-01', '1')],
+    });
+    expect(cell(row, '2026-12').state).toBe('full');
+    expect(cell(row, '2027-01').state).toBe('partial');
+  });
+
   it('Lücke bis zum laufenden Monat, wenn fällig', () => {
     const row = onlyRow({
       last_reading_at: '2026-11-30T12:00:00',
@@ -87,10 +96,11 @@ describe('Zellzustände', () => {
   });
 
   it('geblättertes Fenster ganz nach L ist komplett Lücke', () => {
-    const months = monthWindow(NOW).months;
-    const row = onlyRow({ last_reading_at: '2025-06-30T12:00:00' }, months);
+    const { months } = monthWindow(NOW, -12);
+    const row = onlyRow({ last_reading_at: '2025-01-31T12:00:00' }, months);
+    expect(months).not.toContain('2026-12');
     expect(states(row)).toEqual(Array<string>(12).fill('gap'));
-    expect(row.gapMonth).toBe('2026-12');
+    expect(row.gapMonth).toBe('2026-01');
   });
 
   it('nie abgelesen: Band nur im laufenden Monat', () => {
@@ -134,6 +144,16 @@ describe('Zellzustände', () => {
     expect(row.lastReadingAt).toBe('2026-11-30T12:00:00');
   });
 
+  it('neuer Zähler mit ausstehendem Stand: ausstehend nach dem letzten Wert', () => {
+    const row = onlyRow({
+      last_reading_at: null,
+      pending_reading_at: '2026-12-20T12:00:00',
+      consumption: [kwh('2026-10', '10')],
+    });
+    expect(states(row).slice(-5)).toEqual(['none', 'full', 'pending', 'pending', 'open']);
+    expect(row.gapMonth).toBeNull();
+  });
+
   it('nach dem Monat des ausstehenden Stands wieder offen oder Lücke', () => {
     const row = onlyRow({
       last_reading_at: '2026-09-30T12:00:00',
@@ -141,6 +161,34 @@ describe('Zellzustände', () => {
     });
     expect(states(row).slice(-4)).toEqual(['pending', 'gap', 'gap', 'gap']);
     expect(row.gapMonth).toBe('2026-12');
+  });
+});
+
+describe('Zeile nur aus dem Verbrauch', () => {
+  const removedFeedIn = {
+    consumption: [kwh('2026-09', '7', '2.8.0'), kwh('2026-10', '10')],
+  };
+
+  it.each([
+    ['fällig', { last_reading_at: '2026-10-31T12:00:00' }, 'gap'],
+    [
+      'nicht fällig',
+      { last_reading_at: '2026-10-31T12:00:00', reading_interval_days: 365 },
+      'open',
+    ],
+    [
+      'ausstehend',
+      {
+        last_reading_at: '2026-10-31T12:00:00',
+        pending_reading_at: '2027-01-10T12:00:00',
+      },
+      'pending',
+    ],
+  ])('%s: keine Lücken, die aktive Zeile bleibt wie bisher', (_, overrides, expected) => {
+    const [active, removed] = rowsOf([item({ ...removedFeedIn, ...overrides })]);
+    expect(states(active!).slice(-4)).toEqual(['full', expected, expected, expected]);
+    expect(removed).toMatchObject({ direction: 'einspeisung', due: false, gapMonth: null });
+    expect(states(removed!).slice(-5)).toEqual(['full', 'none', 'none', 'none', 'none']);
   });
 });
 
@@ -255,5 +303,16 @@ describe('formatCell', () => {
     expect(formatCell(12.34)).toBe('12,3');
     expect(formatCell(-5)).toBe('-5,0');
     expect(formatCell(100)).toBe('100');
+  });
+
+  it('entscheidet nach dem Runden über die Nachkommastelle', () => {
+    expect(formatCell(99.96)).toBe('100');
+    expect(formatCell(-99.96)).toBe('-100');
+    expect(formatCell(99.94)).toBe('99,9');
+  });
+
+  it('zeigt keine negative Null', () => {
+    expect(formatCell(-0.01)).toBe('0,0');
+    expect(formatCell(-0.06)).toBe('-0,1');
   });
 });
