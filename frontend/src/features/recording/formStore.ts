@@ -163,11 +163,11 @@ export function showMessages(key: FormKey, messages: Messages): void {
 
 export const saveCount = (key: FormKey): number => saveCounts.get(idOf(key)) ?? 0;
 
-/** Wie `SaveRun.isCurrent`: `false` nach Abmelden oder Benutzerwechsel. */
-export function userGuard(userId: number | null): () => boolean {
+/** Wie `SaveRun`: nach Abmelden oder Benutzerwechsel überholt. `end` gibt ihn frei. */
+export function userGuard(userId: number | null) {
   const guard = { userId };
   guards.add(guard);
-  return () => guards.has(guard);
+  return { isCurrent: () => guards.has(guard), end: () => void guards.delete(guard) };
 }
 
 /** Sperrt das Formular; der feste Zeitpunkt steht danach im Entwurf. */

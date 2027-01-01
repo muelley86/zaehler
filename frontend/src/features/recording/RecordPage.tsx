@@ -130,7 +130,6 @@ export function RecordPage() {
         {selected ? (
           <RecordPanel mpId={selected.id} suggestedMonth={null} onSaved={undoNotices.onSaved} />
         ) : null}
-        <UndoNotices {...undoNotices} />
         <RecordSheets
           scannerOpen={scannerOpen}
           onCloseScanner={closeScanner}
@@ -140,6 +139,8 @@ export function RecordPage() {
           onCloseAssign={closeAssign}
         />
       </div>
+      {/* Außerhalb: Leer erzeugte er sonst einen Abstand am Seitenende. */}
+      <UndoNotices {...undoNotices} />
     </PageContainer>
   );
 }

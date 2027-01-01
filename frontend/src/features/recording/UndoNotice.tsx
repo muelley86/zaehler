@@ -77,7 +77,11 @@ export function UndoNotices({ notices, undo, dismiss }: UndoNoticesProps) {
     <div
       role="status"
       aria-atomic="false"
-      className="fixed inset-x-4 bottom-[calc(var(--app-bottom)+var(--save-bar,5rem)+0.5rem)] z-20 space-y-2 md:sticky md:inset-x-auto md:bottom-4 md:mt-3"
+      className={cx(
+        'fixed inset-x-4 bottom-[calc(var(--app-bottom)+var(--save-bar,5rem)+0.5rem)] z-20',
+        'space-y-2 md:sticky md:inset-x-auto md:bottom-4',
+        notices.length > 0 && 'md:mt-3',
+      )}
     >
       {notices.map((notice) => (
         <Card key={notice.nr} notice={notice} undo={undo} dismiss={dismiss} />

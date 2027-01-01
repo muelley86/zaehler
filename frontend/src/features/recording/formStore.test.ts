@@ -113,7 +113,7 @@ it('eine neue Eingabe löscht die alte Erfolgsmeldung', () => {
 });
 
 it('ein Löschlauf ist nach Abmelden oder Benutzerwechsel überholt', () => {
-  const other = userGuard(1);
+  const { isCurrent: other } = userGuard(1);
   endSavesOfOthers(1);
   expect(other()).toBe(true);
   endSavesOfOthers(2);
@@ -121,5 +121,9 @@ it('ein Löschlauf ist nach Abmelden oder Benutzerwechsel überholt', () => {
 
   const loggedOut = userGuard(1);
   clearRecordForms(1);
-  expect(loggedOut()).toBe(false);
+  expect(loggedOut.isCurrent()).toBe(false);
+
+  const finished = userGuard(2);
+  finished.end();
+  expect(finished.isCurrent()).toBe(false);
 });

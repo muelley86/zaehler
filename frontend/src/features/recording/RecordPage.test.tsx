@@ -1366,7 +1366,7 @@ describe('RecordPage — Rückgängig', () => {
     expect(screen.queryByText(/gespeichert/)).not.toBeInTheDocument();
   });
 
-  it('zweites Speichern ersetzt die Meldung', async () => {
+  it('zweites Speichern ersetzt die Meldung, ein Fehlschlag bleibt', async () => {
     mockServer();
     const user = userEvent.setup();
     renderWithRouter(<RecordPage />);
@@ -1378,8 +1378,44 @@ describe('RecordPage — Rückgängig', () => {
 
     await saveValue(user, '160');
     expect(await screen.findByRole('button', { name: 'Rückgängig' })).toBeEnabled();
-    expect(screen.queryByText(/ließ sich nicht löschen/)).not.toBeInTheDocument();
-    expect(screen.getAllByTestId('undo-notice')).toHaveLength(1);
+    expect(screen.getByText(/ließ sich nicht löschen/)).toBeInTheDocument();
+    expect(screen.getAllByTestId('undo-notice')).toHaveLength(2);
+  });
+
+  it('DELETE scheitert, während das neue Speichern noch läuft: beide Meldungen', async () => {
+    const answer = holdDelete();
+    let finish = () => {};
+    const posting = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const user = userEvent.setup();
+    renderWithRouter(<RecordPage />);
+    await screen.findByText('Bezug');
+    await saveValue(user, '510');
+    await user.click(await screen.findByRole('button', { name: 'Rückgängig' }));
+    server.use(
+      http.post('/api/v1/readings', async () => {
+        await posting;
+        return HttpResponse.json({ id: 8 }, { status: 201 });
+      }),
+    );
+    await saveValue(user, '150');
+    answer(HttpResponse.json({ title: 'x', status: 403 }, { status: 403 }));
+    await screen.findByText(/ließ sich nicht löschen/);
+    finish();
+
+    expect(await screen.findByRole('button', { name: 'Rückgängig' })).toBeEnabled();
+    expect(screen.getByText(/ließ sich nicht löschen/)).toBeInTheDocument();
+    expect(screen.getAllByTestId('undo-notice')).toHaveLength(2);
+  });
+
+  it('der leere Meldungsbereich liegt außerhalb der Abstände der Seite', async () => {
+    mockServer();
+    const { container } = renderWithRouter(<RecordPage />);
+    await screen.findByText('Bezug');
+    const region = container.querySelector('[aria-atomic="false"]');
+    expect(region).toBeEmptyDOMElement();
+    expect(region?.parentElement).not.toHaveClass('space-y-5');
   });
 
   it('nach einem Benutzerwechsel ist die Meldung weg', async () => {

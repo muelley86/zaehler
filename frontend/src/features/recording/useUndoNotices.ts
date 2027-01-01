@@ -29,7 +29,7 @@ export interface Notice {
 interface State {
   nr: number;
   current: Notice | null;
-  /** Fehlschläge, deren Meldung schon ersetzt war; sie bleiben bis zum Schließen. */
+  /** Ersetzte Fehlschläge; sie bleiben bis zum Schließen. */
   late: Notice[];
 }
 
@@ -50,6 +50,13 @@ function resultText({ removed, failed, sending }: UndoResult): string {
 function settle(state: State, notice: Notice): State {
   if (state.current?.nr === notice.nr) return { ...state, current: notice };
   return notice.phase === 'failed' ? { ...state, late: [...state.late, notice] } : state;
+}
+
+/** Ein neues Speichern ersetzt die Meldung, einen Fehlschlag aber nicht. */
+function replace(state: State, fresh: Notice | null): State {
+  const { current, late } = state;
+  const kept = current?.phase === 'failed' ? [...late, current] : late;
+  return { nr: state.nr + 1, current: fresh, late: kept };
 }
 
 /** Ein Rest am Server behält seinen Hinweis, ein späteres Speichern seine eigenen. */
@@ -73,17 +80,19 @@ export function useUndoNotices() {
       setState((last) => {
         const nr = last.nr + 1;
         const fresh = { nr, userId, group, message, saves, phase: 'offer', result: null } as const;
-        return { ...last, nr, current: empty ? null : fresh };
+        return replace(last, empty ? null : fresh);
       });
     },
     [userId],
   );
 
   const undo = useCallback(async (notice: Notice) => {
-    const isCurrent = userGuard(notice.userId);
+    const guard = userGuard(notice.userId);
     setState((last) => settle(last, { ...notice, phase: 'busy' }));
-    const outcome = await undoSave(notice.group, isCurrent);
-    if (!isCurrent()) return;
+    const outcome = await undoSave(notice.group, guard.isCurrent);
+    const outdated = !guard.isCurrent();
+    guard.end();
+    if (outdated) return;
     const phase = outcome.failed === 0 ? 'done' : 'failed';
     setState((last) => settle(last, { ...notice, phase, result: resultText(outcome) }));
     reload(notice, outcome);

@@ -60,6 +60,25 @@ function show(saved = group(), message = '2 Stände gespeichert.') {
   return view;
 }
 
+/** Speichert erst Stände, dann eine Lieferung. */
+function Delivery() {
+  const notices = useUndoNotices();
+  return (
+    <main>
+      <button type="button" onClick={() => notices.onSaved(group(), '2 Stände gespeichert.')}>
+        merken
+      </button>
+      <button
+        type="button"
+        onClick={() => notices.onSaved(group({ readingIds: [], itemIds: [] }), '')}
+      >
+        liefern
+      </button>
+      <UndoNotices {...notices} />
+    </main>
+  );
+}
+
 const gone = () => expect(screen.queryByTestId('undo-notice')).not.toBeInTheDocument();
 const there = () => expect(screen.getByTestId('undo-notice')).toBeInTheDocument();
 
@@ -231,6 +250,18 @@ describe('UndoNotice — Rückgängig', () => {
     await settled(text);
   });
 
+  it('ein Fehlschlag übersteht auch eine Lieferung', async () => {
+    mockDelete(() => 403);
+    render(<Delivery />);
+    fireEvent.click(screen.getByRole('button', { name: 'merken' }));
+    fireEvent.click(undoButton());
+    await settled(/ließen sich nicht löschen/);
+    fireEvent.click(screen.getByRole('button', { name: 'liefern' }));
+    expect(screen.getByText(/ließen sich nicht löschen/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Hinweis schließen' }));
+    gone();
+  });
+
   it('Lieferung bekommt kein Rückgängig', () => {
     show(group({ readingIds: [], itemIds: [] }), '');
     expect(screen.queryByTestId('undo-notice')).not.toBeInTheDocument();
@@ -245,9 +276,13 @@ describe('UndoNotice — Rückgängig', () => {
     expect(screen.getByRole('status')).toContainElement(name);
   });
 
-  it('der Statusbereich steht schon vor der ersten Meldung da', () => {
+  it('der Statusbereich steht schon vor der ersten Meldung da, ohne Abstand', () => {
     render(<Page saved={group()} message="x" />);
-    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    const region = screen.getByRole('status');
+    expect(region).toBeEmptyDOMElement();
+    expect(region).not.toHaveClass('md:mt-3');
+    fireEvent.click(screen.getByRole('button', { name: 'merken' }));
+    expect(region).toHaveClass('md:mt-3');
   });
 
   it('der Fokus geht beim Löschen und Verschwinden nicht verloren', async () => {
