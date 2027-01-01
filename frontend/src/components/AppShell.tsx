@@ -4,7 +4,7 @@
  * selbst ein Scroll-Container, sonst kleben Titel und Leisten nicht.
  */
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { GlobalSearchSheet } from '@/features/_shell/GlobalSearchSheet';
 import { useLogoutFlow } from '@/features/auth/useLogoutFlow';
@@ -16,6 +16,8 @@ import { MobileHeader } from './shell/MobileHeader';
 import { NavRail } from './shell/NavRail';
 import { PageHeaderContext } from './shell/page-header-context';
 import { TabBar } from './shell/TabBar';
+import { usePageTransition } from './shell/usePageTransition';
+import { useScrollRestoration } from './shell/useScrollRestoration';
 
 /** ⌘K / Strg+K öffnet die Suche, außer es liegt schon ein Dialog offen. */
 function useSearchShortcut(openSearch: () => void) {
@@ -41,6 +43,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const openSearch = useCallback(() => setSearchOpen(true), []);
   useSearchShortcut(openSearch);
 
+  const mainRef = useRef<HTMLElement>(null);
+  usePageTransition(mainRef);
+  useScrollRestoration(mainRef);
+
   const [title, setTitle] = useState<HTMLElement | null>(null);
   const [action, setAction] = useState<HTMLElement | null>(null);
   const slots = useMemo(() => ({ title, action }), [title, action]);
@@ -58,7 +64,10 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <MobileHeader onSearch={openSearch} titleRef={setTitle} actionRef={setAction} />
         <OfflineBanner />
-        <main className="min-w-0 flex-1 overflow-x-clip pb-[calc(var(--app-bottom)+1rem)]">
+        <main
+          ref={mainRef}
+          className="min-w-0 flex-1 overflow-x-clip pb-[calc(var(--app-bottom)+1rem)]"
+        >
           <PageHeaderContext value={slots}>{children}</PageHeaderContext>
         </main>
         <TabBar pendingCount={pendingCount} pendingBadge={pendingBadge} />

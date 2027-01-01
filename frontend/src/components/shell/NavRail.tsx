@@ -6,6 +6,7 @@ import { cx } from '@/components/ui/cx';
 import { useAuth } from '@/features/auth/auth-context';
 import { ROLE_LABELS } from '@/lib/roleLabels';
 
+import { useTabTap } from './useScrollRestoration';
 import { MORE_PATH, RECORD_PATH, railItems } from './navItems';
 
 const ITEM =
@@ -35,6 +36,7 @@ export function NavRail({
   pendingBadge: string;
 }) {
   const { me } = useAuth();
+  const tapTab = useTabTap();
 
   return (
     <aside
@@ -57,6 +59,7 @@ export function NavRail({
             key={to}
             to={to}
             end={end ?? false}
+            onClick={(e) => tapTab(to, e)}
             className={itemClass}
             {...(label === 'Abrechnung' ? { 'data-testid': 'sidebar-billing' } : {})}
           >

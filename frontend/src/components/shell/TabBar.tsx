@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router';
 import { cx } from '@/components/ui/cx';
 import { useAuth } from '@/features/auth/auth-context';
 
+import { useTabTap } from './useScrollRestoration';
 import { activeTab, MORE_PATH, RECORD_PATH, tabItems } from './navItems';
 
 /** Reiter am unteren Rand (Handy). „Erfassen“ trägt als einziger die gelbe Fläche. */
@@ -16,6 +17,7 @@ export function TabBar({
 }) {
   const { me } = useAuth();
   const { pathname } = useLocation();
+  const tapTab = useTabTap();
   const active = activeTab(pathname, me);
 
   return (
@@ -30,6 +32,7 @@ export function TabBar({
           <Link
             key={to}
             to={to}
+            onClick={(e) => tapTab(to, e)}
             aria-current={active === to ? 'page' : undefined}
             aria-label={isRecord ? 'Neue Erfassung' : undefined}
             className={cx(
