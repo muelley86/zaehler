@@ -87,7 +87,7 @@ export function QrCodeCard({ mp }: QrCodeCardProps) {
           </div>
           <Link
             to="/admin/qr-codes"
-            className="inline-flex h-8 items-center gap-2 rounded-pill bg-primary-fill px-3 text-caption font-semibold text-white transition-[filter] hover:brightness-105"
+            className="inline-flex h-10 items-center gap-2 rounded-pill bg-primary-fill px-3 text-caption font-semibold text-white transition-[filter] hover:brightness-105 md:h-8"
           >
             <QrCode size={14} />
             Zur QR-Code-Verwaltung

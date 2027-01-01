@@ -464,7 +464,7 @@ export function BillingRunDetailPage() {
                         type="button"
                         onClick={() => setZeile(z)}
                         aria-label={`Zeile ${z.label} manuell ändern`}
-                        className="flex h-7 w-7 items-center justify-center rounded-full text-secondary hover:bg-fill-strong"
+                        className="flex h-10 w-10 items-center justify-center rounded-full text-secondary hover:bg-fill-strong md:h-7 md:w-7"
                       >
                         <Pencil size={13} />
                       </button>

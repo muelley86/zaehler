@@ -39,7 +39,7 @@ import {
 import type { PositionGroup } from './positionGroups';
 
 const GRIP =
-  'flex h-8 w-8 shrink-0 cursor-grab touch-none items-center justify-center rounded-full text-tertiary hover:bg-fill-strong hover:text-label active:cursor-grabbing';
+  'flex h-10 w-10 shrink-0 cursor-grab touch-none items-center justify-center rounded-full md:h-8 md:w-8 text-tertiary hover:bg-fill-strong hover:text-label active:cursor-grabbing';
 
 const DRAGGING = 'relative z-20 opacity-90 shadow-float';
 
@@ -334,7 +334,7 @@ function SortablePosition({
         type="button"
         onClick={() => onEdit(p)}
         aria-label={`Position ${p.label} bearbeiten`}
-        className="flex h-8 w-8 items-center justify-center rounded-full text-secondary hover:bg-fill-strong"
+        className="flex h-10 w-10 items-center justify-center rounded-full text-secondary hover:bg-fill-strong md:h-8 md:w-8"
       >
         <Pencil size={14} />
       </button>
@@ -342,7 +342,7 @@ function SortablePosition({
         type="button"
         onClick={() => onRemove(p)}
         aria-label={`Position ${p.label} löschen`}
-        className="flex h-8 w-8 items-center justify-center rounded-full text-danger hover:bg-danger/10"
+        className="flex h-10 w-10 items-center justify-center rounded-full text-danger hover:bg-danger/10 md:h-8 md:w-8"
       >
         <Trash2 size={14} />
       </button>

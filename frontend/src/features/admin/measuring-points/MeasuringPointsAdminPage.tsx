@@ -499,7 +499,7 @@ function MPCard({
           disabled={busy}
           aria-label={`Messstelle ${mp.name} löschen`}
           title="Löschen"
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-tertiary transition-colors hover:bg-danger/10 hover:text-danger disabled:opacity-50"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-tertiary transition-colors hover:bg-danger/10 hover:text-danger disabled:opacity-50 md:h-8 md:w-8"
         >
           <Trash2 size={14} />
         </button>
@@ -975,7 +975,7 @@ function RegisterDraftList({
               type="button"
               onClick={() => remove(idx)}
               aria-label="Register entfernen"
-              className="mt-1 flex h-7 w-7 items-center justify-center rounded-full text-danger transition-colors hover:bg-danger/10"
+              className="mt-1 flex h-10 w-10 items-center justify-center rounded-full text-danger transition-colors hover:bg-danger/10 md:h-7 md:w-7"
             >
               <Trash2 size={13} />
             </button>

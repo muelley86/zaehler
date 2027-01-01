@@ -147,7 +147,7 @@ export function Dropdown({
                 'flex items-center gap-1.5 rounded-pill border-hairline tracking-tight transition-[background,color,border-color]',
                 large
                   ? 'px-4 py-2 text-body font-semibold'
-                  : 'px-3 py-1.5 text-body-sm font-medium',
+                  : 'min-h-10 px-3 py-1.5 text-body-sm font-medium md:min-h-0',
                 active
                   ? 'border-primary bg-primary-soft text-primary-deep'
                   : 'border-border bg-fill text-secondary hover:bg-fill-strong',

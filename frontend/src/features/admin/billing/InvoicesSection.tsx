@@ -93,7 +93,7 @@ export function InvoicesSection({ circleId }: { circleId: number }) {
                     target="_blank"
                     rel="noopener noreferrer"
                     aria-label={`PDF der Rechnung ${inv.nummer} öffnen`}
-                    className="flex h-8 w-8 items-center justify-center rounded-full text-secondary hover:bg-fill-strong"
+                    className="flex h-10 w-10 items-center justify-center rounded-full text-secondary hover:bg-fill-strong md:h-8 md:w-8"
                   >
                     <FileText size={14} />
                   </a>
@@ -101,7 +101,7 @@ export function InvoicesSection({ circleId }: { circleId: number }) {
                     type="button"
                     onClick={() => void remove(inv)}
                     aria-label={`Rechnung ${inv.nummer} löschen`}
-                    className="flex h-8 w-8 items-center justify-center rounded-full text-danger hover:bg-danger/10"
+                    className="flex h-10 w-10 items-center justify-center rounded-full text-danger hover:bg-danger/10 md:h-8 md:w-8"
                   >
                     <Trash2 size={14} />
                   </button>

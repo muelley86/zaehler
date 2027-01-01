@@ -194,7 +194,7 @@ function SetupSheet({
               type="button"
               onClick={copySecret}
               aria-label="Kopieren"
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-fill-strong text-secondary transition-colors hover:text-label"
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-fill-strong text-secondary transition-colors hover:text-label md:h-8 md:w-8"
             >
               <Copy size={14} />
             </button>

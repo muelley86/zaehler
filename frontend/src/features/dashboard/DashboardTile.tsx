@@ -15,7 +15,7 @@ import { cx } from '@/components/ui/cx';
 import type { DashboardTileId } from '@/lib/types';
 
 const ICON_BUTTON =
-  'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-tertiary transition-colors hover:bg-fill hover:text-label disabled:pointer-events-none disabled:opacity-30';
+  'flex h-10 w-10 shrink-0 items-center justify-center rounded-full md:h-8 md:w-8 text-tertiary transition-colors hover:bg-fill hover:text-label disabled:pointer-events-none disabled:opacity-30';
 
 export interface DashboardTileProps {
   id: DashboardTileId;

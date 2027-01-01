@@ -1734,7 +1734,7 @@ function HeatingRegisterEditor({
                 type="button"
                 onClick={() => void remove(r.id, r.label)}
                 aria-label="Register löschen"
-                className="flex h-7 w-7 items-center justify-center rounded-full text-danger transition-colors hover:bg-danger/10"
+                className="flex h-10 w-10 items-center justify-center rounded-full text-danger transition-colors hover:bg-danger/10 md:h-7 md:w-7"
               >
                 <Trash2 size={13} />
               </button>

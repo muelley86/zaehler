@@ -14,7 +14,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { GlobalDateRange } from '@/components/GlobalDateRange';
-import { Download, Loader2, Play, RotateCcw, Save } from 'lucide-react';
+import { ChevronDown, Download, Loader2, Play, RotateCcw, Save } from 'lucide-react';
 
 import { useAuth } from '@/features/auth/auth-context';
 import {
@@ -26,6 +26,7 @@ import {
   Select,
   Switch,
 } from '@/components/ui';
+import { cx } from '@/components/ui/cx';
 import { api, errorMessage } from '@/lib/api';
 import { csvLine } from '@/lib/csv';
 import type { CsvCell } from '@/lib/csv';
@@ -726,7 +727,11 @@ export function ReportsPage() {
                 </span>
               ) : null}
             </span>
-            <span className="text-tertiary">{filtersOpen ? '▲' : '▼'}</span>
+            <ChevronDown
+              size={16}
+              aria-hidden
+              className={cx('text-tertiary transition-transform', filtersOpen && 'rotate-180')}
+            />
           </button>
           {filtersOpen ? (
             <div id="reports-filter-panel" className="space-y-3 border-t border-border p-3">
