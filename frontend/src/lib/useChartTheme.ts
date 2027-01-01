@@ -1,11 +1,10 @@
 /**
- * Liest die Liquid-Glass-CSS-Variablen aus und gibt sie als Recharts-Farben
+ * Liest die Farb-Variablen aus index.css aus und gibt sie als Recharts-Farben
  * zurück. Reagiert auf Theme-Wechsel (sowohl System-Setting als auch
  * manueller .light/.dark-Toggle), damit Charts in beiden Modi passende
  * Achsen-, Grid- und Tooltip-Farben nutzen.
  *
- * Typ-Palette folgt der Mockup-Reihenfolge: primary, electricity, water,
- * gas, oil, green — eine harmonische OKLCH-Reihe.
+ * Reihenfolge der Palette: primary, electricity, water, gas, oil, green.
  */
 
 import { useEffect, useState } from 'react';
@@ -25,18 +24,18 @@ function v(name: string): string {
 
 function readTheme(): ChartTheme {
   return {
-    axis: v('--tertiary') || 'oklch(0.5 0.012 60)',
-    grid: v('--separator') || 'oklch(0.85 0.008 60 / 0.4)',
-    tooltipBg: v('--surface-solid') || 'oklch(0.99 0.004 70)',
-    tooltipBorder: v('--border') || 'oklch(0.88 0.008 60 / 0.5)',
-    label: v('--label') || 'oklch(0.18 0.01 60)',
+    axis: v('--tertiary') || '#52605a',
+    grid: v('--separator') || '#d3ddd6',
+    tooltipBg: v('--surface-solid') || '#ffffff',
+    tooltipBorder: v('--border') || '#d3ddd6',
+    label: v('--label') || '#13211a',
     palette: [
-      v('--primary') || 'oklch(0.72 0.17 55)',
-      v('--electricity') || 'oklch(0.78 0.16 80)',
-      v('--water') || 'oklch(0.70 0.13 220)',
-      v('--gas') || 'oklch(0.72 0.14 35)',
-      v('--oil') || 'oklch(0.55 0.10 40)',
-      v('--green') || 'oklch(0.72 0.15 150)',
+      v('--primary') || '#14532f',
+      v('--electricity') || '#855e00',
+      v('--water') || '#0a5bb8',
+      v('--gas') || '#6b4aa0',
+      v('--oil') || '#b0331c',
+      v('--green') || '#0e7c86',
     ],
   };
 }

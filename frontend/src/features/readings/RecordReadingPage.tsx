@@ -1,6 +1,6 @@
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { useSearchParams } from 'react-router';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { Camera, Check, Gauge, ImageIcon, ImageOff, QrCode, X } from 'lucide-react';
 
 import {
@@ -14,7 +14,6 @@ import {
   TextField,
   TypeBadge,
 } from '@/components/ui';
-import { PageGlows } from '@/components/PageGlows';
 import { isValidToken } from '@/features/scanner/parseScannedUrl';
 import { ApiError, NetworkError, api, errorMessage, isPlausibilityWarning } from '@/lib/api';
 import { StaleDataHint } from '@/components/StaleDataHint';
@@ -106,6 +105,11 @@ function submitErrorText(err: unknown): string {
  * Promise-Kette des Token-Effekts, ohne dass ein Request abgeht. */
 class InvalidQrTokenError extends Error {}
 
+function rememberedMp(state: unknown): number | null {
+  if (typeof state !== 'object' || state === null || !('mpId' in state)) return null;
+  return typeof state.mpId === 'number' ? state.mpId : null;
+}
+
 export function RecordReadingPage() {
   const { me } = useAuth();
   const [points, setPoints] = useState<MeasuringPointRead[] | null>(null);
@@ -118,7 +122,12 @@ export function RecordReadingPage() {
   const [servedAt, setServedAt] = useState<Date | null>(null);
   const [fromCache, setFromCache] = useState(false);
 
-  const [mpId, setMpId] = useState<number | null>(null);
+  const location = useLocation();
+  const navigate = useNavigate();
+  // Auswahl aus dem Verlaufseintrag: Nach einem App-Update lädt der Service Worker
+  // die Seite neu, sonst stünde dann still die erste Messstelle da.
+  const rememberedMpId = rememberedMp(location.state);
+  const [mpId, setMpId] = useState<number | null>(rememberedMpId);
   const [mode, setMode] = useState<Mode>('reading');
   // QR-/URL-Param-Hinweis ("?mp=42 nicht gefunden" oder Token-Probleme).
   // Einmaliger Toast, der nach Anzeige automatisch verworfen wird.
@@ -351,6 +360,14 @@ export function RecordReadingPage() {
     setSearchParams(next, { replace: true });
   }, [points, mpParam, searchParams, setSearchParams]);
 
+  // Erst merken, wenn die Parameter verarbeitet und aus der Adresse entfernt sind.
+  const paramsPending = mpParam !== null || searchParams.has('token');
+  const { search } = location;
+  useEffect(() => {
+    if (!points || paramsPending || mpId === null || mpId === rememberedMpId) return;
+    void navigate({ search }, { replace: true, state: { mpId } });
+  }, [points, paramsPending, mpId, rememberedMpId, search, navigate]);
+
   // Stabiler Close-Callback — verhindert, dass der QrScanSheet-Effect bei
   // jedem Parent-Re-Render neu startet (sonst neuer getUserMedia-Aufruf
   // und damit neuer Permission-Prompt).
@@ -391,7 +408,11 @@ export function RecordReadingPage() {
         <EmptyState
           icon={<Gauge size={32} />}
           title="Keine aktiven Register"
-          description="Lege zuerst eine Messstelle an."
+          description={
+            me?.role === 'admin'
+              ? 'Lege zuerst eine Messstelle an.'
+              : 'Für dich ist noch keine Messstelle freigegeben. Bitte wende dich an einen Admin.'
+          }
         />
       </PageContainer>
     );
@@ -400,7 +421,19 @@ export function RecordReadingPage() {
   return (
     <PageContainer>
       <div className="space-y-5">
-        <LargeTitle title="Erfassen" />
+        <LargeTitle
+          title="Erfassen"
+          headerAction={
+            <button
+              type="button"
+              onClick={() => setScannerOpen(true)}
+              aria-label="QR-Code scannen"
+              className="flex h-11 w-11 items-center justify-center rounded-full"
+            >
+              <QrCode size={22} />
+            </button>
+          }
+        />
 
         <StaleDataHint servedAt={servedAt} fromCache={fromCache} />
 
@@ -408,7 +441,6 @@ export function RecordReadingPage() {
           <div
             data-testid="record-param-warning"
             className="flex items-start justify-between gap-3 rounded-card border-hairline border-warning/40 bg-warning/10 p-3 text-caption text-secondary"
-            style={{ borderColor: 'var(--gas)' }}
           >
             <span>{paramWarning}</span>
             <button
@@ -438,7 +470,7 @@ export function RecordReadingPage() {
                 onClick={() => setScannerOpen(true)}
                 aria-label="QR-Code scannen"
                 title="QR-Code scannen"
-                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-pill border-hairline border-border bg-fill text-secondary transition-colors hover:bg-fill-strong hover:text-label"
+                className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-pill border-hairline border-border bg-fill text-secondary transition-colors hover:bg-fill-strong hover:text-label md:inline-flex"
               >
                 <QrCode size={20} />
               </button>
@@ -843,7 +875,7 @@ function ReadingsForm({
       <Section header="Zeitpunkt & Notiz">
         <div className="space-y-3 p-5">
           <div>
-            <span className="mb-1.5 block text-caption-bold text-tertiary uppercase">Ablesung</span>
+            <span className="mb-1.5 block text-caption-bold text-tertiary">Ablesung</span>
             <div className="flex gap-1.5">
               <button
                 type="button"
@@ -1250,7 +1282,7 @@ function StickySave({
   return (
     <div
       data-testid="save-bar"
-      className="fixed right-0 bottom-[calc(env(safe-area-inset-bottom)+72px)] left-0 z-30 space-y-2 border-t-hairline border-border bg-surface-high px-4 py-3 glass md:static md:bottom-auto md:border-0 md:bg-transparent md:p-0 md:pt-2"
+      className="fixed right-0 bottom-(--app-bottom) left-0 z-20 space-y-2 border-t-hairline border-border bg-surface-high px-4 py-3 md:static md:bottom-auto md:border-0 md:bg-transparent md:p-0 md:pt-2"
     >
       {error ? (
         <div
@@ -1266,7 +1298,6 @@ function StickySave({
           role="status"
           data-testid="record-photo-warning"
           className="rounded-card border-hairline border-warning/40 bg-warning/10 p-3 text-caption text-secondary"
-          style={{ borderColor: 'var(--gas)' }}
         >
           {warning}
         </div>
@@ -1296,9 +1327,8 @@ function StickySave({
 
 function PageContainer({ children }: { children: React.ReactNode }) {
   return (
-    <div className="relative min-h-full overflow-hidden bg-bg md:overflow-clip">
-      <PageGlows accent="electricity" />
-      <div className="relative z-10 p-4 md:p-7">{children}</div>
+    <div className="min-h-full bg-bg">
+      <div className="p-4 md:p-7">{children}</div>
     </div>
   );
 }

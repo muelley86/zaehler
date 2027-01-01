@@ -46,7 +46,7 @@ function StaleRow({ insight }: { insight: StaleInsight }) {
         {readOnly ? null : (
           <Link
             to={`/erfassen?mp=${insight.mpId}`}
-            className="text-caption font-semibold text-primary-deep hover:underline"
+            className="-my-1 inline-flex min-h-10 items-center text-caption font-semibold text-primary-deep hover:underline md:my-0 md:min-h-0"
           >
             Jetzt erfassen
           </Link>

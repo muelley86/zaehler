@@ -13,10 +13,11 @@ import { server } from '@/tests/server';
 
 import { BillingCircleDetailPage } from './BillingCircleDetailPage';
 
+const navigate = vi.hoisted(() => vi.fn());
+
 vi.mock('react-router', async () => {
   const actual = await vi.importActual<typeof import('react-router')>('react-router');
   const params = { id: '1' };
-  const navigate = vi.fn();
   return { ...actual, useParams: () => params, useNavigate: () => navigate };
 });
 
@@ -108,6 +109,21 @@ function mockApi() {
 }
 
 describe('BillingCircleDetailPage', () => {
+  it('lässt nach dem Löschen kein Zurück auf den gelöschten Kreis', async () => {
+    mockApi();
+    server.use(
+      http.delete('/api/v1/billing-circles/1', () => new HttpResponse(null, { status: 204 })),
+    );
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    renderWithRouter(<BillingCircleDetailPage />);
+    const [button] = await screen.findAllByRole('button', { name: 'Löschen' });
+    if (button) fireEvent.click(button);
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith('/admin/abrechnungskreise', { replace: true }),
+    );
+    confirm.mockRestore();
+  });
+
   it('ordnet Läufe, Rechnungen, Verlauf, Zählerstände, Prüfbericht und Positionen', async () => {
     mockApi();
     const { container } = renderWithRouter(<BillingCircleDetailPage />);

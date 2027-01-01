@@ -10,22 +10,20 @@
 
 import { ShieldAlert } from 'lucide-react';
 
-import { PageGlows } from '@/components/PageGlows';
+import { LargeTitle } from '@/components/ui';
+
 import { TwoFactorSection } from '@/features/auth/TwoFactorSection';
 
 export function TwoFactorSetupPage() {
   return (
-    <div className="relative min-h-full overflow-hidden bg-bg md:overflow-clip">
-      <PageGlows accent="electricity" />
-      <div className="relative z-10 mx-auto max-w-md space-y-5 p-4 pt-safe-top md:p-7">
+    <div className="min-h-full bg-bg">
+      <div className="mx-auto max-w-md space-y-5 p-4 pt-safe-top md:p-7">
         <div className="flex flex-col items-center gap-3 pt-6 text-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-card text-white shadow-glow-primary bg-gradient-brand">
+          <div className="flex h-14 w-14 items-center justify-center rounded-card bg-brand text-white">
             <ShieldAlert size={26} strokeWidth={2.5} />
           </div>
           <div>
-            <div className="text-title-2 tracking-tight text-label">
-              Zwei-Faktor-Authentisierung erforderlich
-            </div>
+            <LargeTitle title="Zwei-Faktor-Authentisierung erforderlich" sticky={false} />
             <div className="mt-1 text-body text-secondary">
               Für Admin-Konten ist 2FA auf dieser Instanz verpflichtend. Richte sie jetzt ein, um
               fortzufahren.

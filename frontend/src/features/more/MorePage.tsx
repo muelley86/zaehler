@@ -1,13 +1,4 @@
-import {
-  BarChart3,
-  CloudUpload,
-  Filter,
-  KeyRound,
-  LayoutGrid,
-  LogOut,
-  Moon,
-  Sun,
-} from 'lucide-react';
+import { CloudUpload, Filter, KeyRound, LayoutGrid, LogOut, Moon, Sun } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { sectionsFor } from '@/features/admin/adminNav';
@@ -20,7 +11,6 @@ import { useFilterPrefs } from '@/features/prefs/filter-prefs-context';
 import { pendingAgeLevel, pendingBadgeClass } from '@/lib/offline/pendingAge';
 import { ROLE_LABELS } from '@/lib/roleLabels';
 import { Card, LargeTitle, Row, RowGroup, Section, Switch } from '@/components/ui';
-import { PageGlows } from '@/components/PageGlows';
 import { cx } from '@/components/ui/cx';
 
 type ThemeChoice = 'system' | 'light' | 'dark';
@@ -67,15 +57,14 @@ export function MorePage() {
   const initial = (me?.username[0] ?? '?').toUpperCase();
 
   return (
-    <div className="relative min-h-full overflow-hidden bg-bg md:overflow-clip">
-      <PageGlows accent="electricity" />
-      <div className="relative z-10 space-y-5 p-4 pb-12 md:p-7">
+    <div className="min-h-full bg-bg">
+      <div className="space-y-5 p-4 pb-12 md:p-7">
         <LargeTitle title="Mehr" />
 
         {/* Profil-Card oben */}
         <Card>
           <div className="flex items-center gap-4">
-            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full text-title-3 font-bold text-white shadow-glow-primary bg-gradient-primary">
+            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-primary-fill text-title-3 font-bold text-white">
               {initial}
             </div>
             <div className="min-w-0 flex-1">
@@ -89,19 +78,6 @@ export function MorePage() {
             </div>
           </div>
         </Card>
-
-        {/* Auswertungen — Hauptnavigation; auf Mobile hier erreichbar
-            (Desktop hat einen eigenen Sidebar-Eintrag). */}
-        <Section header="Auswertungen">
-          <RowGroup>
-            <Row
-              to="/auswertungen"
-              icon={<BarChart3 size={20} />}
-              label="Auswertungen"
-              sublabel="Verbrauchs- und Bestandsanalysen"
-            />
-          </RowGroup>
-        </Section>
 
         {/* App */}
         <Section header="App">
@@ -267,7 +243,7 @@ function ToggleButton({
       aria-pressed={active}
       className={cx(
         'flex h-10 min-w-10 items-center justify-center rounded-pill px-2 text-caption font-semibold transition-colors',
-        active ? 'bg-surface-solid text-label shadow-glass' : 'text-tertiary hover:text-secondary',
+        active ? 'bg-surface-solid text-label' : 'text-tertiary hover:text-secondary',
       )}
     >
       {label}

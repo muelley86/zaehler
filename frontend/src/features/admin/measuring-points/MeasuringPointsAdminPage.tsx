@@ -443,8 +443,8 @@ export function MeasuringPointsAdminPage() {
  * absichtlich auf der Übersicht und nicht auf der Detail-Page lebt
  * (Sicherheits-Aktion mit Confirmation).
  *
- * Damit der Löschen-Klick nicht in den Card-Link bubbelt, halten wir den
- * Klick mit ``e.stopPropagation()`` an der Knopf-Ebene zurück.
+ * Der Löschen-Knopf steht neben dem Link, nicht darin: Der Link heißt so, wie
+ * er sichtbar beschriftet ist.
  */
 function MPCard({
   mp,
@@ -458,9 +458,7 @@ function MPCard({
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  async function deleteMp(e: React.MouseEvent) {
-    e.preventDefault();
-    e.stopPropagation();
+  async function deleteMp() {
     if (!window.confirm(`Messstelle "${mp.name}" wirklich löschen?`)) return;
     setBusy(true);
     setDeleteError(null);
@@ -477,33 +475,34 @@ function MPCard({
 
   return (
     <Card padded={false}>
-      <Link
-        to={`/admin/messstellen/${mp.id}`}
-        className="flex items-center gap-2 px-5 py-4 transition-colors hover:bg-fill/40"
-        aria-label={`Messstelle ${mp.name} öffnen`}
-      >
-        <TypeBadge type={mp.type} size="sm" />
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-headline tracking-tight text-label">{mp.name}</div>
-          <div className="text-caption text-tertiary">
-            {describeMeterType(mp.type, mp.heating_source)}
-            {mp.location_name ? ` · ${mp.location_name}` : ''}
+      <div className="flex items-center pr-5 transition-colors hover:bg-fill/40">
+        <Link
+          to={`/admin/messstellen/${mp.id}`}
+          className="flex min-w-0 flex-1 items-center gap-2 py-4 pr-2 pl-5"
+        >
+          <TypeBadge type={mp.type} size="sm" />
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-headline tracking-tight text-label">{mp.name}</div>
+            <div className="text-caption text-tertiary">
+              {describeMeterType(mp.type, mp.heating_source)}
+              {mp.location_name ? ` · ${mp.location_name}` : ''}
+            </div>
           </div>
-        </div>
-        {isMeasuringPointDue(mp, now) ? (
-          <DueBadge lastReadingAt={mp.last_reading_at} now={now} />
-        ) : null}
+          {isMeasuringPointDue(mp, now) ? (
+            <DueBadge lastReadingAt={mp.last_reading_at} now={now} />
+          ) : null}
+        </Link>
         <button
           type="button"
-          onClick={(e) => void deleteMp(e)}
+          onClick={() => void deleteMp()}
           disabled={busy}
           aria-label={`Messstelle ${mp.name} löschen`}
           title="Löschen"
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-tertiary transition-colors hover:bg-danger/10 hover:text-danger disabled:opacity-50"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-tertiary transition-colors hover:bg-danger/10 hover:text-danger disabled:opacity-50 md:h-8 md:w-8"
         >
           <Trash2 size={14} />
         </button>
-      </Link>
+      </div>
       {deleteError ? (
         <div className="mx-5 mb-4 rounded-card border-hairline border-danger/40 bg-danger/10 p-3 text-caption text-danger">
           {deleteError}
@@ -557,7 +556,7 @@ function CreateForm({
         </button>
       ) : type === null ? (
         <div className="space-y-2 p-5">
-          <div className="text-caption-bold text-tertiary uppercase">Welcher Messstellen-Typ?</div>
+          <div className="text-caption-bold text-tertiary">Welcher Messstellen-Typ?</div>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             {(['electricity', 'water', 'heating'] as MeterType[]).map((t) => (
               <button
@@ -934,7 +933,7 @@ function RegisterDraftList({
   }
   return (
     <div className="space-y-2">
-      <div className="text-caption-bold text-tertiary uppercase">Register</div>
+      <div className="text-caption-bold text-tertiary">Register</div>
       {registers.map((r, idx) => (
         <div key={idx} className="space-y-2 rounded-card border-hairline border-border bg-fill p-3">
           <div className="flex items-start gap-2">
@@ -975,7 +974,7 @@ function RegisterDraftList({
               type="button"
               onClick={() => remove(idx)}
               aria-label="Register entfernen"
-              className="mt-1 flex h-7 w-7 items-center justify-center rounded-full text-danger transition-colors hover:bg-danger/10"
+              className="mt-1 flex h-10 w-10 items-center justify-center rounded-full text-danger transition-colors hover:bg-danger/10 md:h-7 md:w-7"
             >
               <Trash2 size={13} />
             </button>

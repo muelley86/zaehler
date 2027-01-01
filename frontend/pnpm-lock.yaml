@@ -194,12 +194,9 @@ importers:
       '@dnd-kit/utilities':
         specifier: ^3.2.2
         version: 3.2.2(react@19.3.1)
-      '@fontsource/inter-tight':
-        specifier: ~5.2.7
-        version: 5.2.7
-      '@fontsource/jetbrains-mono':
-        specifier: ~5.2.8
-        version: 5.2.8
+      '@fontsource/atkinson-hyperlegible-next':
+        specifier: ~6.0.1
+        version: 6.0.1
       html5-qrcode:
         specifier: ^2.3.8
         version: 2.3.8
@@ -943,11 +940,8 @@ packages:
       '@noble/hashes':
         optional: true
 
-  '@fontsource/inter-tight@5.2.7':
-    resolution: {integrity: sha512-44TmSfHdNQus/3MWOMIonUEnbxwQhiaFo2sfBJEGIE4c7TN+GO6kfLzsTH4Nu52BC9HDZFl9fPQ6Cwzp9vYTtQ==}
-
-  '@fontsource/jetbrains-mono@5.2.8':
-    resolution: {integrity: sha512-6w8/SG4kqvIMu7xd7wt6x3idn1Qux3p9N62s6G3rfldOUYHpWcc2FKrqf+Vo44jRvqWj2oAtTHrZXEP23oSKwQ==}
+  '@fontsource/atkinson-hyperlegible-next@6.0.1':
+    resolution: {integrity: sha512-d0mRgKE/qoKvXeOx0dDcIh6Le/oOizkNDFQWuqcz3UvhQyTJLJ78YaB6ZmgnvUKAkCGA7iF/2faf0gJrJFowNg==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -4357,9 +4351,7 @@ snapshots:
 
   '@exodus/bytes@1.16.0': {}
 
-  '@fontsource/inter-tight@5.2.7': {}
-
-  '@fontsource/jetbrains-mono@5.2.8': {}
+  '@fontsource/atkinson-hyperlegible-next@6.0.1': {}
 
   '@humanfs/core@0.19.2':
     dependencies:

@@ -75,7 +75,7 @@ export function ResultTable({
   return (
     <Section>
       <table className="w-full text-body-sm">
-        <thead className="text-caption-bold text-tertiary uppercase">
+        <thead className="text-caption-bold text-tertiary">
           <tr className="border-b border-border">
             <th className="p-2 text-left">{groupHeader}</th>
             <th className="p-2 text-left">Zählerart</th>
@@ -140,7 +140,7 @@ export function ComparisonTable({
           Tabelle horizontal, statt die Daten mitten im Datum umzubrechen. */}
       <div className="overflow-x-auto">
         <table className="w-full text-body-sm">
-          <thead className="text-caption-bold text-tertiary uppercase">
+          <thead className="text-caption-bold text-tertiary">
             <tr className="border-b border-border">
               <th scope="col" className="p-2 text-left">
                 {groupHeader}

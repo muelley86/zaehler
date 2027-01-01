@@ -40,7 +40,7 @@ export default defineConfig({
     {
       name: 'inject-font-preload',
       // Nach build: in der erzeugten index.html die emittierten WOFF2-Hashes
-      // für inter-tight 400 + 600 als <link rel="preload"> in den <head>
+      // für die Schriftschnitte 400 + 600 als <link rel="preload"> in den <head>
       // einsetzen. So bleibt der Hash auch nach Re-Builds korrekt.
       transformIndexHtml: {
         order: 'post' as const,
@@ -52,8 +52,8 @@ export default defineConfig({
           const fonts = Object.keys(ctx.bundle).filter(
             (f) =>
               f.endsWith('.woff2') &&
-              (f.includes('inter-tight-latin-400-normal') ||
-                f.includes('inter-tight-latin-600-normal')),
+              (f.includes('atkinson-hyperlegible-next-latin-400-normal') ||
+                f.includes('atkinson-hyperlegible-next-latin-600-normal')),
           );
           const tags = fonts
             .map(

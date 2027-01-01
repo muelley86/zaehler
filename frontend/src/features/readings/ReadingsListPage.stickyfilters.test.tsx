@@ -15,7 +15,11 @@ import { renderWithRouter } from '@/tests/render';
 import { server } from '@/tests/server';
 import { api } from '@/lib/api';
 
+import { clearReadingsListCache } from './readingsListCache';
 import { ReadingsListPage } from './ReadingsListPage';
+
+// Der gemerkte Stand gilt über Seitenwechsel, nicht über Tests hinweg.
+beforeEach(clearReadingsListCache);
 
 vi.mock('@/features/auth/auth-context', () => ({
   useAuth: () => ({

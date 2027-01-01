@@ -62,7 +62,7 @@ export function QrCodeCard({ mp }: QrCodeCardProps) {
   return (
     <Card>
       <div className="flex items-center justify-between">
-        <div className="text-caption-bold text-tertiary uppercase">QR-Codes</div>
+        <div className="text-caption-bold text-tertiary">QR-Codes</div>
         <Link
           to="/admin/qr-codes"
           className="inline-flex items-center gap-1 text-caption font-semibold text-primary-deep hover:underline"
@@ -87,7 +87,7 @@ export function QrCodeCard({ mp }: QrCodeCardProps) {
           </div>
           <Link
             to="/admin/qr-codes"
-            className="inline-flex h-8 items-center gap-2 rounded-pill px-3 text-caption font-semibold text-white shadow-glow-primary transition-[filter] bg-gradient-primary hover:brightness-105"
+            className="inline-flex h-10 items-center gap-2 rounded-pill bg-primary-fill px-3 text-caption font-semibold text-white transition-[filter] hover:brightness-105 md:h-8"
           >
             <QrCode size={14} />
             Zur QR-Code-Verwaltung
@@ -100,7 +100,7 @@ export function QrCodeCard({ mp }: QrCodeCardProps) {
               key={t.id}
               className="flex items-center gap-3 rounded-card border-hairline border-border bg-fill p-2.5"
             >
-              <div className="rounded-card border-hairline border-border bg-white p-1.5 shadow-glass">
+              <div className="rounded-card border-hairline border-border bg-white p-1.5">
                 <img
                   src={`/api/v1/qr-tokens/${t.token}/qr?format=png&size=small`}
                   alt={`QR ${t.token}`}

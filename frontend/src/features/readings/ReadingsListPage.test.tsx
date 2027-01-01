@@ -26,7 +26,11 @@ import { server } from '@/tests/server';
 import { api } from '@/lib/api';
 import { formatDateTimeDe } from '@/lib/format';
 
+import { clearReadingsListCache } from './readingsListCache';
 import { ReadingsListPage } from './ReadingsListPage';
+
+// Der gemerkte Stand gilt über Seitenwechsel, nicht über Tests hinweg.
+beforeEach(clearReadingsListCache);
 
 const { authState } = vi.hoisted(() => ({
   authState: { role: 'admin' },
@@ -146,6 +150,12 @@ describe('ReadingsListPage — Mehrfach-Löschen', () => {
     await waitFor(() => expect(selectBtn).toBeEnabled());
     await user.click(selectBtn);
   }
+
+  it('bietet den Zeitraum bei den Filtern an', async () => {
+    _mockEndpoints([_reading(501, '120', '2025-05-01T12:00:00')]);
+    renderWithRouter(<ReadingsListPage />);
+    expect(await screen.findByTestId('global-date-range')).toBeInTheDocument();
+  });
 
   it('löscht einen einzeln markierten Datensatz per Bulk-Endpoint', async () => {
     _mockEndpoints([
@@ -406,6 +416,30 @@ describe('ReadingsListPage — Nachladen, Filter und Bearbeiten', () => {
 
     await waitFor(() => expect(body).not.toBeNull());
     expect(body).toEqual({ note: 'x', acknowledge_warnings: false });
+  });
+
+  it('bleibt beim Speichern offen, damit ein Fehler sichtbar wird', async () => {
+    _recordEntries([_reading(501, '120', '2025-05-31T12:00:00Z')]);
+    let answer: () => void = () => {};
+    const waiting = new Promise<void>((resolve) => (answer = resolve));
+    server.use(
+      http.patch('/api/v1/readings/501', async () => {
+        await waiting;
+        return HttpResponse.json({ title: 'Datenbank gesperrt', status: 503 }, { status: 503 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderWithRouter(<ReadingsListPage />);
+    await user.click(await screen.findByRole('button', { name: 'Bearbeiten' }));
+    await user.click(await screen.findByRole('button', { name: 'Speichern' }));
+
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Schließen' }));
+    answer();
+    expect(await screen.findByText('Datenbank gesperrt')).toBeInTheDocument();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('zweiter Speicherversuch lädt bereits übertragene Fotos nicht noch einmal hoch', async () => {

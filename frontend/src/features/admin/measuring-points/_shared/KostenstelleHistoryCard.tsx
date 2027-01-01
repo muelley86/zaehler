@@ -277,7 +277,7 @@ export function KostenstelleHistoryCard({
                   type="button"
                   onClick={() => setPeriodSheet({ period: a })}
                   aria-label="Kostenstellen-Periode bearbeiten"
-                  className="flex h-7 w-7 items-center justify-center rounded-full text-secondary transition-colors hover:bg-fill"
+                  className="flex h-10 w-10 items-center justify-center rounded-full text-secondary transition-colors hover:bg-fill md:h-7 md:w-7"
                 >
                   <Pencil size={13} />
                 </button>
@@ -285,7 +285,7 @@ export function KostenstelleHistoryCard({
                   type="button"
                   onClick={() => void removePeriod(a)}
                   aria-label="Kostenstellen-Periode löschen"
-                  className="flex h-7 w-7 items-center justify-center rounded-full text-danger transition-colors hover:bg-danger/10"
+                  className="flex h-10 w-10 items-center justify-center rounded-full text-danger transition-colors hover:bg-danger/10 md:h-7 md:w-7"
                 >
                   <Trash2 size={13} />
                 </button>

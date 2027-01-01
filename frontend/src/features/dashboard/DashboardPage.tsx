@@ -15,7 +15,7 @@
  * oder `/locations`-Request); dazu kommt nur das Kachel-Layout.
  */
 
-import { useCallback, useMemo } from 'react';
+import { useCallback, useContext, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import {
   DndContext,
@@ -35,9 +35,10 @@ import { Filter, Loader2, Plus } from 'lucide-react';
 import { Link } from 'react-router';
 
 import { Button, Card, EmptyState, LargeTitle, Section } from '@/components/ui';
-import { PageGlows } from '@/components/PageGlows';
+import { GlobalDateRange } from '@/components/GlobalDateRange';
 import { StaleDataHint } from '@/components/StaleDataHint';
 import { formatDateDe } from '@/lib/format';
+import { AuthContext } from '@/features/auth/auth-context';
 import { useFilterPrefs } from '@/features/prefs/filter-prefs-context';
 import { DashboardFilters } from './DashboardFilters';
 import { DashboardSkeleton } from './DashboardSkeletons';
@@ -118,6 +119,7 @@ function EmptyTileText({ children }: { children: ReactNode }) {
 }
 
 export function DashboardPage() {
+  const isAdmin = useContext(AuthContext)?.me?.role === 'admin';
   const { dateRange } = useFilterPrefs();
   const { from, to } = dateRange;
 
@@ -201,7 +203,8 @@ export function DashboardPage() {
 
   return (
     <PageContainer>
-      <LargeTitle title="Dashboard" />
+      <LargeTitle title="Übersicht" />
+      <GlobalDateRange />
       <StaleDataHint servedAt={servedAt} fromCache={fromCache} />
 
       {/* Cache-Hit mit Hintergrund-Refetch (z. B. Monatswechsel per ◀/▶): die
@@ -248,13 +251,19 @@ export function DashboardPage() {
         <EmptyState
           icon={<Plus size={32} />}
           title="Noch keine Messstellen"
-          description="Lege deine erste Strom-, Gas- oder Wasser-Messstelle an."
+          description={
+            isAdmin
+              ? 'Lege deine erste Strom-, Gas- oder Wasser-Messstelle an.'
+              : 'Für dich ist noch keine Messstelle freigegeben. Bitte wende dich an einen Admin.'
+          }
           action={
-            <Link to="/admin/messstellen">
-              <Button variant="filled" leftIcon={<Plus size={16} />}>
-                Messstelle anlegen
-              </Button>
-            </Link>
+            isAdmin ? (
+              <Link to="/admin/messstellen">
+                <Button variant="filled" leftIcon={<Plus size={16} />}>
+                  Messstelle anlegen
+                </Button>
+              </Link>
+            ) : undefined
           }
         />
       ) : null}
@@ -313,9 +322,8 @@ export function DashboardPage() {
 
 function PageContainer({ children }: { children: ReactNode }) {
   return (
-    <div className="relative min-h-full overflow-hidden bg-bg md:overflow-clip">
-      <PageGlows accent="electricity" />
-      <div className="relative z-10 space-y-5 p-4 pb-12 md:p-7">{children}</div>
+    <div className="min-h-full bg-bg">
+      <div className="space-y-5 p-4 pb-12 md:p-7">{children}</div>
     </div>
   );
 }

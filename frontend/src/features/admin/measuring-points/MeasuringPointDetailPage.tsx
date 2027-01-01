@@ -23,6 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router';
+import { GlobalDateRange } from '@/components/GlobalDateRange';
 import {
   Area,
   AreaChart,
@@ -107,7 +108,7 @@ export function MeasuringPointDetailPage() {
   const [mapOpen, setMapOpen] = useState(false);
   const [tick, setTick] = useState(0);
 
-  // Globaler Datumsbereich aus der Navigation — treibt die Verbrauchskurve
+  // Seitenübergreifender Zeitraum — treibt die Verbrauchskurve
   // (wie das Dashboard). `from`/`to` als lokale Aliase für die Query.
   const { dateRange } = useFilterPrefs();
   const from = dateRange.from;
@@ -217,6 +218,7 @@ export function MeasuringPointDetailPage() {
     return (
       <>
         <BackLink />
+        <LargeTitle title="Messstelle" />
         <div className="text-tertiary">Lade…</div>
       </>
     );
@@ -325,7 +327,36 @@ function MeasuringPointTitle({
     <div className="flex items-start gap-3">
       <TypeBadge type={mp.type} size="lg" />
       <div className="min-w-0 flex-1">
-        <div className="text-caption-bold text-tertiary uppercase">Messstelle</div>
+        <div className="text-caption-bold text-tertiary">Messstelle</div>
+        <div className="flex items-center gap-2">
+          <LargeTitle
+            title={mp.name}
+            sticky={false}
+            headerAction={
+              isAdmin && !editing ? (
+                <button
+                  type="button"
+                  onClick={startEdit}
+                  aria-label="Namen bearbeiten"
+                  className="flex h-11 w-11 items-center justify-center rounded-full"
+                >
+                  <Pencil size={20} />
+                </button>
+              ) : undefined
+            }
+          />
+          {isAdmin && !editing ? (
+            <button
+              type="button"
+              onClick={startEdit}
+              className="hidden rounded-full bg-fill p-2 text-tertiary transition-colors hover:bg-fill-strong hover:text-label md:block"
+              aria-label="Namen bearbeiten"
+              title="Namen bearbeiten"
+            >
+              <Pencil size={14} />
+            </button>
+          ) : null}
+        </div>
         {editing ? (
           <form onSubmit={(e) => void save(e)} className="mt-1 space-y-2">
             <TextField
@@ -346,22 +377,7 @@ function MeasuringPointTitle({
               </Button>
             </div>
           </form>
-        ) : (
-          <div className="flex items-center gap-2">
-            <LargeTitle title={mp.name} sticky={false} />
-            {isAdmin ? (
-              <button
-                type="button"
-                onClick={startEdit}
-                className="rounded-full bg-fill p-2 text-tertiary transition-colors hover:bg-fill-strong hover:text-label"
-                aria-label="Namen bearbeiten"
-                title="Namen bearbeiten"
-              >
-                <Pencil size={14} />
-              </button>
-            ) : null}
-          </div>
-        )}
+        ) : null}
       </div>
     </div>
   );
@@ -398,7 +414,7 @@ function StammdatenCard({
   return (
     <Card>
       <div className="flex items-start justify-between gap-2">
-        <div className="text-caption-bold text-tertiary uppercase">Stammdaten</div>
+        <div className="text-caption-bold text-tertiary">Stammdaten</div>
         {!editing ? (
           <Button
             type="button"
@@ -1122,7 +1138,7 @@ function ReplaceMeterForm({
         />
       ) : null}
       <div>
-        <div className="mb-2 text-caption-bold text-tertiary uppercase">Endstände (alt)</div>
+        <div className="mb-2 text-caption-bold text-tertiary">Endstände (alt)</div>
         <div className="space-y-2">
           {obis.map((code) => (
             <TextField
@@ -1138,7 +1154,7 @@ function ReplaceMeterForm({
         </div>
       </div>
       <div>
-        <div className="mb-2 text-caption-bold text-tertiary uppercase">Anfangsstände (neu)</div>
+        <div className="mb-2 text-caption-bold text-tertiary">Anfangsstände (neu)</div>
         <div className="space-y-2">
           {obis.map((code) => (
             <TextField
@@ -1177,7 +1193,7 @@ function BackLink() {
   return (
     <Link
       to="/admin/messstellen"
-      className="inline-flex items-center gap-1 text-caption font-semibold text-primary-deep transition-colors hover:text-primary-deep"
+      className="hidden items-center gap-1 text-caption font-semibold text-primary-deep transition-colors hover:text-primary-deep md:inline-flex"
     >
       <ArrowLeft size={14} />
       Messstellen
@@ -1303,8 +1319,12 @@ function ConsumptionChart({
   if (consumption.length === 0) {
     return (
       <Section header="Verbrauchskurve">
-        <div className="p-5 text-caption text-tertiary">
-          Noch keine Verbrauchsdaten — mindestens zwei Erfassungen pro Register werden benötigt.
+        <div className="space-y-3 p-5 text-caption text-tertiary">
+          <GlobalDateRange />
+          <p>
+            Im gewählten Zeitraum gibt es keine Verbrauchsdaten. Jedes Register braucht dafür
+            mindestens zwei Erfassungen.
+          </p>
         </div>
       </Section>
     );
@@ -1315,8 +1335,9 @@ function ConsumptionChart({
 
   return (
     <Section header={`Verbrauchskurve · ${consumption.length} Punkte`}>
-      <div className="p-5">
-        <div className="mb-3 flex flex-wrap items-baseline gap-x-8 gap-y-3">
+      <div className="space-y-3 p-5">
+        <GlobalDateRange />
+        <div className="flex flex-wrap items-baseline gap-x-8 gap-y-3">
           {totals.map((t) => (
             <div key={t.key}>
               <div className="num text-headline text-label">
@@ -1539,9 +1560,9 @@ function RegisterTable({
               <li key={register.id}>
                 <Link
                   to={`/erfassungen?mp=${mp.id}&obis=${encodeURIComponent(register.obis_code)}`}
-                  aria-label={`Messungen zu Register ${register.obis_code}`}
-                  className={cx(gridClass, 'transition-colors hover:bg-fill/40')}
+                  className={cx(gridClass, 'relative transition-colors hover:bg-fill/40')}
                 >
+                  <span className="sr-only">Messungen zu Register</span>
                   {cells}
                   <ChevronRight size={16} className="hidden text-tertiary xl:block" />
                 </Link>
@@ -1688,9 +1709,7 @@ function HeatingRegisterEditor({
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <div className="text-caption-bold text-tertiary uppercase">
-          Register am aktiven Zähler verwalten
-        </div>
+        <div className="text-caption-bold text-tertiary">Register am aktiven Zähler verwalten</div>
         <Button
           type="button"
           variant="plain"
@@ -1715,7 +1734,7 @@ function HeatingRegisterEditor({
                 type="button"
                 onClick={() => void remove(r.id, r.label)}
                 aria-label="Register löschen"
-                className="flex h-7 w-7 items-center justify-center rounded-full text-danger transition-colors hover:bg-danger/10"
+                className="flex h-10 w-10 items-center justify-center rounded-full text-danger transition-colors hover:bg-danger/10 md:h-7 md:w-7"
               >
                 <Trash2 size={13} />
               </button>

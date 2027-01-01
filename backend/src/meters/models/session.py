@@ -1,9 +1,8 @@
 """Session — server-seitige Login-Session, referenziert per Cookie-Token.
 
 Wir speichern den HMAC-Hash des Tokens, damit ein DB-Leak die Session-Cookies
-nicht direkt preisgibt. ``expires_at`` wird bei jedem Aufruf "rolling"
-verlängert (siehe ``services.auth.resolve_session``), bis ``Logout`` oder
-manueller Widerruf das Eintrag löscht.
+nicht direkt preisgibt. ``expires_at`` steht ab der Anmeldung fest; vorher
+beenden nur ``Logout`` oder ein Widerruf die Session.
 """
 
 from __future__ import annotations

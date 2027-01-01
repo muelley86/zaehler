@@ -13,7 +13,8 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Download, Loader2, Play, RotateCcw, Save } from 'lucide-react';
+import { GlobalDateRange } from '@/components/GlobalDateRange';
+import { ChevronDown, Download, Loader2, Play, RotateCcw, Save } from 'lucide-react';
 
 import { useAuth } from '@/features/auth/auth-context';
 import {
@@ -25,7 +26,7 @@ import {
   Select,
   Switch,
 } from '@/components/ui';
-import { PageGlows } from '@/components/PageGlows';
+import { cx } from '@/components/ui/cx';
 import { api, errorMessage } from '@/lib/api';
 import { csvLine } from '@/lib/csv';
 import type { CsvCell } from '@/lib/csv';
@@ -612,9 +613,8 @@ export function ReportsPage() {
   const shownError = error ?? runError;
 
   return (
-    <div className="relative min-h-full overflow-hidden bg-bg md:overflow-clip">
-      <PageGlows accent="electricity" />
-      <div className="relative z-10 space-y-5 p-4 pb-12 md:p-7">
+    <div className="min-h-full bg-bg">
+      <div className="space-y-5 p-4 pb-12 md:p-7">
         <LargeTitle title="Auswertungen" />
 
         <SavedReportsSection
@@ -653,6 +653,7 @@ export function ReportsPage() {
                 </option>
               ))}
             </Select>
+            {periodKind === 'shared_range' ? <GlobalDateRange /> : null}
             {periodKind === 'fixed' ? (
               <div className="flex flex-wrap gap-3">
                 <label className="text-caption text-tertiary">
@@ -726,7 +727,11 @@ export function ReportsPage() {
                 </span>
               ) : null}
             </span>
-            <span className="text-tertiary">{filtersOpen ? '▲' : '▼'}</span>
+            <ChevronDown
+              size={16}
+              aria-hidden
+              className={cx('text-tertiary transition-transform', filtersOpen && 'rotate-180')}
+            />
           </button>
           {filtersOpen ? (
             <div id="reports-filter-panel" className="space-y-3 border-t border-border p-3">

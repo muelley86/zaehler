@@ -13,9 +13,9 @@ import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { render, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useNavigate } from 'react-router';
+import { MemoryRouter, useLocation, useNavigate, type Location } from 'react-router';
 
 import { resetOfflineDbForTests } from '@/lib/offline/db';
 import { enqueueGroup, listItems } from '@/lib/offline/outbox';
@@ -24,9 +24,11 @@ import { server } from '@/tests/server';
 
 import { RecordReadingPage } from './RecordReadingPage';
 
+const authState = vi.hoisted(() => ({ role: 'admin' }));
+
 vi.mock('@/features/auth/auth-context', () => ({
   useAuth: () => ({
-    me: { id: 1, username: 'admin', role: 'admin', is_active: true },
+    me: { id: 1, username: 'admin', role: authState.role, is_active: true },
     loading: false,
     login: vi.fn(),
     logout: vi.fn(),
@@ -479,6 +481,75 @@ describe('RecordReadingPage', () => {
     // MP 2 muss aktiv werden — Bezug-Register verschwindet, Trigger zeigt Wasser.
     await waitFor(() => expect(screen.queryByText('Bezug')).not.toBeInTheDocument());
     expect(screen.getByRole('button', { name: 'Wasser' })).toBeInTheDocument();
+  });
+
+  // Nach einem App-Update lädt der Service Worker die Seite neu. Ohne gemerkte
+  // Auswahl stünde dann still die erste Messstelle da, der Stand landete falsch.
+  describe('Auswahl nach dem Neuladen', () => {
+    const points = [
+      _mp({ id: 1, name: 'Strom' }),
+      _mp({ id: 2, name: 'Strom Werkstatt' }),
+      _mp({ id: 3, name: 'Strom Scheune' }),
+    ];
+
+    /** Lädt `/erfassen` neu: neuer Baum, derselbe Verlaufseintrag. */
+    async function openAndReload(start: string, mpId: number, act?: () => Promise<void>) {
+      _mockListEndpoints(points);
+      let entry: Location | null = null;
+      function Probe() {
+        entry = useLocation();
+        return null;
+      }
+      const ui = (
+        <>
+          <Probe />
+          <RecordReadingPage />
+        </>
+      );
+      const first = render(<MemoryRouter initialEntries={[start]}>{ui}</MemoryRouter>);
+      await screen.findByText('Bezug');
+      await act?.();
+      await waitFor(() => expect(entry).toMatchObject({ search: '', state: { mpId } }));
+      first.unmount();
+      render(<MemoryRouter initialEntries={[entry!]}>{ui}</MemoryRouter>);
+      await screen.findByText('Bezug');
+    }
+
+    it('behält die Messstelle aus dem Link', async () => {
+      await openAndReload('/erfassen?mp=2', 2);
+      expect(screen.getByRole('button', { name: 'Strom Werkstatt' })).toBeInTheDocument();
+    });
+
+    it('behält die von Hand gewählte Messstelle', async () => {
+      const user = userEvent.setup();
+      await openAndReload('/erfassen?mp=2', 3, async () => {
+        await user.click(screen.getByRole('button', { name: 'Strom Werkstatt' }));
+        await user.click(await screen.findByRole('button', { name: 'Strom Scheune' }));
+      });
+      expect(screen.getByRole('button', { name: 'Strom Scheune' })).toBeInTheDocument();
+    });
+
+    it('nimmt die erste, wenn die gemerkte nicht mehr da ist', async () => {
+      _mockListEndpoints(points);
+      render(
+        <MemoryRouter initialEntries={[{ pathname: '/erfassen', state: { mpId: 99 } }]}>
+          <RecordReadingPage />
+        </MemoryRouter>,
+      );
+      expect(await screen.findByRole('button', { name: 'Strom' })).toBeInTheDocument();
+    });
+  });
+
+  it('fordert einen Erfasser ohne Messstellen nicht auf, selbst eine anzulegen', async () => {
+    authState.role = 'recorder';
+    try {
+      _mockListEndpoints([]);
+      renderWithRouter(<RecordReadingPage />);
+      expect(await screen.findByText(/Admin/)).toBeInTheDocument();
+      expect(screen.queryByText(/Lege zuerst/)).not.toBeInTheDocument();
+    } finally {
+      authState.role = 'admin';
+    }
   });
 
   it('historischer Monatswert: reading_at wird ans Monatsende gelegt', async () => {

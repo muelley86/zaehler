@@ -4,7 +4,7 @@
  */
 
 import { http, HttpResponse } from 'msw';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { server } from '@/tests/server';
@@ -61,6 +61,12 @@ describe('TwoFactorSection — Backup-Codes neu generieren', () => {
 
     expect(await screen.findByText('aaaa-bbbb-cccc-dddd')).toBeInTheDocument();
     expect(body).toEqual({ current_password: 'geheim-12345', code: '123456' });
+
+    // Die Codes gibt es nur einmal: ein Escape aus Versehen darf sie nicht verwerfen.
+    // Erst das Passwort-Formular davor ganz abbauen, sonst hört es noch mit.
+    await act(async () => {});
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.getByText('aaaa-bbbb-cccc-dddd')).toBeInTheDocument();
   });
 
   it('zeigt den Fehler des Servers bei falschem Code', async () => {

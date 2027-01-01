@@ -18,7 +18,6 @@ export function MeasuringPointSummaryCard({ item }: { item: MeasuringPointWithSt
       <Link
         to={`/admin/messstellen/${mp.id}`}
         className="flex items-start gap-2 px-5 py-4 transition-colors hover:bg-fill/40"
-        aria-label={`Messstelle ${mp.name} öffnen`}
       >
         <TypeBadge type={mp.type} size="sm" />
         <div className="min-w-0 flex-1">

@@ -15,7 +15,7 @@ const MIN_PANEL_SPACE = 240;
  * Generische Popover-Hülle: ein Trigger-Button, der ein schwebendes Panel
  * öffnet. Das Panel wird per Portal an ``document.body`` gerendert und fix
  * positioniert — so entkommt es ``overflow-hidden``/Stacking-Contexts von
- * Vorfahren (z. B. der ``glass``-Filterkarte) und liegt immer obenauf.
+ * Vorfahren (z. B. einer Filterkarte) und liegt immer obenauf.
  * Schließt bei Klick außerhalb und Escape.
  *
  * Basis für {@link MultiSelectDropdown} (Pills/Filter) und
@@ -31,7 +31,6 @@ export function Dropdown({
   children,
   align = 'left',
   variant = 'pill',
-  dense = false,
   large = false,
   hideChevron = false,
   id,
@@ -47,9 +46,7 @@ export function Dropdown({
   variant?: 'pill' | 'field';
   /** Blendet das Chevron aus — schafft Textbreite in sehr engen Triggern. */
   hideChevron?: boolean;
-  /** Kompaktere Schrift/Höhe für enge Container (z. B. Sidebar). */
-  dense?: boolean;
-  /** Größere Schrift/Höhe für Touch-Leisten (nur ``pill``); hat Vorrang vor ``dense``. */
+  /** Größere Schrift/Höhe für Touch-Leisten (nur ``pill``). */
   large?: boolean;
   /** DOM-id des Trigger-Buttons (z. B. für ``aria-labelledby``). */
   id?: string;
@@ -144,15 +141,13 @@ export function Dropdown({
           isField
             ? cx(
                 'flex w-full items-center justify-between gap-2 rounded-pill border-hairline border-border bg-fill text-label transition-colors hover:bg-fill-strong',
-                dense ? 'h-9 px-3 text-body-sm' : 'h-11 px-3.5 text-body',
+                'h-11 px-3.5 text-body',
               )
             : cx(
                 'flex items-center gap-1.5 rounded-pill border-hairline tracking-tight transition-[background,color,border-color]',
                 large
                   ? 'px-4 py-2 text-body font-semibold'
-                  : dense
-                    ? 'px-3 py-1 text-caption font-medium'
-                    : 'px-3 py-1.5 text-body-sm font-medium',
+                  : 'min-h-10 px-3 py-1.5 text-body-sm font-medium md:min-h-0',
                 active
                   ? 'border-primary bg-primary-soft text-primary-deep'
                   : 'border-border bg-fill text-secondary hover:bg-fill-strong',
@@ -181,6 +176,7 @@ export function Dropdown({
         ? createPortal(
             <div
               ref={panelRef}
+              data-testid="dropdown-panel"
               style={{
                 position: 'fixed',
                 ...(pos.top !== undefined ? { top: pos.top } : { bottom: pos.bottom }),
@@ -188,7 +184,7 @@ export function Dropdown({
                 width: pos.width,
                 maxHeight: pos.maxHeight,
               }}
-              className="z-50 max-w-[calc(100vw-1rem)] overflow-hidden rounded-card border-hairline border-border bg-surface-high shadow-glass glass dark:shadow-glass-dark"
+              className="z-50 max-w-[calc(100vw-1rem)] overflow-hidden rounded-card border-hairline border-border bg-surface-high shadow-float"
             >
               {content}
             </div>,

@@ -45,7 +45,7 @@ export function CollapsibleSection({
             onClick={onToggle}
             aria-expanded={open}
             aria-controls={panelId}
-            className="flex w-full items-center gap-1 text-left uppercase"
+            className="flex w-full items-center gap-1 text-left"
           >
             {open ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />}
             {title}

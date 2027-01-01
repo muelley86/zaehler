@@ -105,7 +105,7 @@ export function DeliveriesSheet({
 
         <div>
           <div className="mb-2 flex items-baseline justify-between">
-            <div className="text-caption-bold text-tertiary uppercase">Bisherige Lieferungen</div>
+            <div className="text-caption-bold text-tertiary">Bisherige Lieferungen</div>
             {items.length > 0 ? (
               <div className="num text-caption text-tertiary">
                 Σ {formatDe(totalRefilled)} {register.unit}
@@ -140,7 +140,7 @@ export function DeliveriesSheet({
                     type="button"
                     onClick={() => void remove(d.id)}
                     aria-label="Löschen"
-                    className="flex h-8 w-8 items-center justify-center rounded-full text-danger transition-colors hover:bg-danger/10"
+                    className="flex h-10 w-10 items-center justify-center rounded-full text-danger transition-colors hover:bg-danger/10 md:h-8 md:w-8"
                   >
                     <Trash2 size={14} />
                   </button>

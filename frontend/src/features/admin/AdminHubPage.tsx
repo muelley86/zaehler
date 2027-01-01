@@ -104,7 +104,7 @@ function HubCard({ section, counter }: { section: AdminNavItem; counter: number 
     <Link
       to={section.to}
       data-testid={`admin-hub-card-${section.to}`}
-      className="group rounded-card border-hairline border-border bg-surface p-5 transition-shadow hover:shadow-glow-primary"
+      className="group rounded-card border-hairline border-border bg-surface p-5 transition-colors hover:border-border-strong hover:bg-fill/50"
     >
       <div className="flex items-start justify-between">
         <div

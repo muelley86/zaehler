@@ -20,8 +20,8 @@ export function Switch({
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={cx(
-        'relative inline-flex h-[31px] w-[51px] shrink-0 cursor-pointer items-center rounded-full border-hairline transition-colors',
-        checked ? 'border-transparent bg-gradient-primary' : 'border-border bg-fill',
+        'relative inline-flex h-[31px] w-[51px] shrink-0 cursor-pointer items-center rounded-full border-hairline transition-colors before:absolute before:-inset-x-1 before:-inset-y-[7px]',
+        checked ? 'border-transparent bg-primary-fill' : 'border-border bg-fill',
         disabled && 'cursor-not-allowed opacity-40',
       )}
     >

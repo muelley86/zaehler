@@ -17,6 +17,7 @@ import { Suspense, lazy } from 'react';
 import type { JSX, ReactNode } from 'react';
 
 import { AppShell } from '@/components/AppShell';
+import { PageSkeleton } from '@/components/ui';
 import { canRecord } from '@/lib/permissions';
 import { useAuth } from '@/features/auth/auth-context';
 import { ReaderQrRedirect } from '@/features/scanner/ReaderQrRedirect';
@@ -169,7 +170,11 @@ const VirtualPointDetailPage = lazy(() =>
 );
 
 function RouteFallback(): JSX.Element {
-  return <div className="flex h-full items-center justify-center text-tertiary">Lade…</div>;
+  return (
+    <div className="p-4 md:p-7">
+      <PageSkeleton />
+    </div>
+  );
 }
 
 /** Crockford-Base32, 8 Zeichen — siehe parseScannedUrl. */

@@ -12,12 +12,10 @@ interface SelectProps extends Omit<SelectHTMLAttributes<HTMLSelectElement>, 'cla
 export function Select({ label, hint, className, children, ...rest }: SelectProps) {
   return (
     <label className={cx('block', className)}>
-      {label ? (
-        <span className="mb-1.5 block text-caption-bold text-tertiary uppercase">{label}</span>
-      ) : null}
+      {label ? <span className="mb-1.5 block text-caption-bold text-tertiary">{label}</span> : null}
       <span
         className={cx(
-          'flex items-center gap-2 rounded-pill border-hairline border-border bg-fill px-3.5',
+          'field-box flex items-center gap-2 rounded-pill border-hairline border-border bg-fill px-3.5',
           'focus-within:border-primary focus-within:bg-surface-solid',
         )}
       >

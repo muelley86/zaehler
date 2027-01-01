@@ -93,6 +93,22 @@ describe('QrScanSheet', () => {
     expect(navigateMock).not.toHaveBeenCalled();
   });
 
+  it('sperrt den Hintergrund an html statt body und gibt ihn wieder frei', async () => {
+    const QrScanSheet = await loadSheet();
+    const { unmount } = renderWithRouter(<QrScanSheet open onClose={() => {}} />);
+    expect(document.documentElement.style.overflow).toBe('hidden');
+    expect(document.body.style.overflow).toBe('');
+
+    unmount();
+    expect(document.documentElement.style.overflow).toBe('');
+  });
+
+  it('meldet sich als Dialog, damit ⌘K nicht die Suche darüber öffnet', async () => {
+    const QrScanSheet = await loadSheet();
+    renderWithRouter(<QrScanSheet open onClose={() => {}} />);
+    expect(screen.getByRole('dialog', { name: 'QR-Code scannen' })).toBeInTheDocument();
+  });
+
   it('rendert nichts, wenn open=false ist', async () => {
     const QrScanSheet = await loadSheet();
     const { container } = renderWithRouter(<QrScanSheet open={false} onClose={() => {}} />);

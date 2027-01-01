@@ -178,7 +178,7 @@ function SetupSheet({
           Bitwarden, …). Wenn das nicht geht, gib das Geheimnis manuell ein.
         </div>
         <div className="flex justify-center">
-          <div className="rounded-card border-hairline border-border bg-white p-3 shadow-glass">
+          <div className="rounded-card border-hairline border-border bg-white p-3">
             <img
               src={`data:image/png;base64,${data.qr_png_base64}`}
               alt="2FA QR-Code"
@@ -187,14 +187,14 @@ function SetupSheet({
           </div>
         </div>
         <div className="rounded-card border-hairline border-border bg-fill p-3">
-          <div className="text-caption-bold text-tertiary uppercase">Secret manuell</div>
+          <div className="text-caption-bold text-tertiary">Secret manuell</div>
           <div className="mt-1 flex items-center gap-2">
             <code className="num flex-1 text-body-sm break-all text-label">{data.secret}</code>
             <button
               type="button"
               onClick={copySecret}
               aria-label="Kopieren"
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-fill-strong text-secondary transition-colors hover:text-label"
+              className="flex h-10 w-10 items-center justify-center rounded-full bg-fill-strong text-secondary transition-colors hover:text-label md:h-8 md:w-8"
             >
               <Copy size={14} />
             </button>
@@ -240,7 +240,7 @@ function BackupCodesSheet({ codes, onClose }: { codes: string[]; onClose: () => 
     // dieser Stelle soll nicht von einer Annahme ueber eine andere
     // Datei abhaengen.
     const pre = w.document.createElement('pre');
-    pre.style.fontFamily = "'JetBrains Mono', monospace";
+    pre.style.fontFamily = 'ui-monospace, monospace';
     pre.style.fontSize = '14pt';
     pre.textContent = codes.map((c) => `  ${c}`).join('\n');
     w.document.body.appendChild(pre);
@@ -248,12 +248,9 @@ function BackupCodesSheet({ codes, onClose }: { codes: string[]; onClose: () => 
     w.print();
   }
   return (
-    <Sheet open onClose={onClose} title="Backup-Codes">
+    <Sheet open onClose={onClose} title="Backup-Codes" dismissible={false}>
       <div className="space-y-4">
-        <div
-          className="rounded-card border-hairline border-warning bg-fill p-3 text-caption text-secondary"
-          style={{ borderColor: 'var(--gas)' }}
-        >
+        <div className="rounded-card border-hairline border-warning bg-fill p-3 text-caption text-secondary">
           <strong className="text-label">Diese Codes werden nur jetzt angezeigt.</strong> Drucke sie
           aus oder lege sie an einem sicheren Ort ab. Jeder Code funktioniert nur einmal als Ersatz
           für einen Authenticator-Code.

@@ -26,6 +26,7 @@ from sqlalchemy import create_engine, select
 
 from meters.core.config import settings
 from meters.core.maintenance import restore_in_progress
+from meters.core.security import SESSION_COOKIE_NAME
 from meters.db import SessionLocal, engine
 from meters.models import AuditAction, AuditLog, Reading, ReadingPhoto
 from meters.services import restore as restore_service
@@ -437,3 +438,21 @@ def test_scheitern_restore_und_rollback_bleibt_die_sicherheitskopie_erhalten(
         echt(gesichert, live)
         for kopie in kopien:
             kopie.unlink()
+
+
+def test_restore_does_not_revive_revoked_sessions(
+    admin_client: TestClient, recorder_client: TestClient
+) -> None:
+    """Sitzungen aus dem Backup gelten nicht wieder, auch nicht nach Abmelden."""
+    token = recorder_client.cookies[SESSION_COOKIE_NAME]
+    _stamp_alembic_head()
+    backup = admin_client.get("/api/v1/export/backup.zip")
+    assert recorder_client.post("/api/v1/auth/logout").status_code == 204
+
+    preview = _upload(admin_client, backup.content).json()
+    commit = admin_client.post(f"/api/v1/restore/{preview['token']}/commit")
+    assert commit.json()["relogin_required"] is False
+
+    recorder_client.cookies.set(SESSION_COOKIE_NAME, token)
+    assert recorder_client.get("/api/v1/auth/me").status_code == 401
+    assert admin_client.get("/api/v1/auth/me").status_code == 200

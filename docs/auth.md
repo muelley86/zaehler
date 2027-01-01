@@ -36,6 +36,13 @@ Login:
   erfolgreichem Login geleert — bei aktivem 2FA also erst nach
   `/2fa/verify`, nicht schon nach dem korrekten Passwort. Sonst ließe sich
   der 6-stellige Code per Re-Login unbegrenzt durchprobieren.
+- Passwort- und Codeabfragen **innerhalb** einer Sitzung (Passwort ändern, 2FA
+  deaktivieren, Backup-Codes erneuern) zählen je Benutzer in einem eigenen Zähler
+  (`reauth_limiter`): 10 Fehlversuche in 10 Minuten, danach 30 min Sperre (429).
+  Eigener Zähler, damit ein gestohlenes Cookie die Anmeldung nicht sperren kann.
+  Ein richtiges Passwort leert ihn nicht, sonst ließe sich der 2FA-Code
+  unbegrenzt durchprobieren. Fehlversuche stehen im Audit-Log
+  (`login_failed`, `totp_failed`, mit Pfad).
 - Client-IP für Rate-Limit und Audit: ohne `trust_proxy` die direkte
   Verbindung; mit `trust_proxy` das **rechteste** `X-Forwarded-For`-Element,
   das kein vertrauenswürdiger Proxy ist (nginx/NPM hängen die echte IP
@@ -48,6 +55,8 @@ Session:
 - Server-seitig in DB (nicht JWT) – ermöglicht zentrales Invalidieren
 - Default-Lebensdauer: 30 Tage fest ab der Anmeldung (`METERS_SESSION_LIFETIME_DAYS`),
   keine Verlängerung durch Benutzung
+- Nach einem Restore gilt nur die Sitzung des ausführenden Admins weiter; alle
+  Sitzungen aus dem Backup werden verworfen
 - "Abmelden auf allen Geräten" für admin und für eigene User möglich
 
 Passwort-Policy:

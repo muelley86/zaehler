@@ -109,7 +109,7 @@ export function MasterDataList<T>({
                         }}
                         aria-label={`${name} bearbeiten`}
                         title="Bearbeiten"
-                        className="flex h-8 w-8 items-center justify-center rounded-full text-tertiary transition-colors hover:bg-fill hover:text-primary-deep"
+                        className="flex h-10 w-10 items-center justify-center rounded-full text-tertiary transition-colors hover:bg-fill hover:text-primary-deep md:h-8 md:w-8"
                       >
                         <Pencil size={15} />
                       </button>
@@ -123,7 +123,7 @@ export function MasterDataList<T>({
                         disabled={pending.has(id)}
                         aria-label={`${name} löschen`}
                         title="Löschen"
-                        className="flex h-8 w-8 items-center justify-center rounded-full text-tertiary transition-colors hover:bg-danger/10 hover:text-danger disabled:opacity-50"
+                        className="flex h-10 w-10 items-center justify-center rounded-full text-tertiary transition-colors hover:bg-danger/10 hover:text-danger disabled:opacity-50 md:h-8 md:w-8"
                       >
                         <Trash2 size={15} />
                       </button>

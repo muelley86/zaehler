@@ -13,7 +13,6 @@ import { ArrowLeft } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router';
 
 import { EmptyState, LargeTitle, Section } from '@/components/ui';
-import { PageGlows } from '@/components/PageGlows';
 import { useAuth } from '@/features/auth/auth-context';
 import { ApiError, api } from '@/lib/api';
 import { formatDe } from '@/lib/format';
@@ -87,10 +86,11 @@ export function VirtualPointDetailPage() {
   }, [vmpId, from, to]);
 
   return (
-    <div className="relative min-h-full overflow-hidden bg-bg md:overflow-clip">
-      <PageGlows accent="electricity" />
-      <div className="relative z-10 space-y-5 p-4 pb-12 md:p-7">
+    <div className="min-h-full bg-bg">
+      <div className="space-y-5 p-4 pb-12 md:p-7">
         <BackLink />
+
+        <LargeTitle title={vmp ? `${vmp.name} (verrechnet)` : 'Verrechnete Messstelle'} />
 
         {error ? (
           <div className="rounded-card border-hairline border-danger/40 bg-danger/10 p-3 text-danger">
@@ -100,7 +100,6 @@ export function VirtualPointDetailPage() {
 
         {vmp ? (
           <>
-            <LargeTitle title={`${vmp.name} (verrechnet)`} />
             <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <StammdatenRow k="Zählerart" v={TYPE_LABELS[vmp.type]} />
               <StammdatenRow k="Standort" v={vmp.location_name ?? '—'} />
@@ -249,7 +248,7 @@ function BackLink() {
   return (
     <Link
       to={isAdmin ? '/admin/verrechnung' : '/auswertungen'}
-      className="inline-flex items-center gap-1 text-caption font-semibold text-primary-deep transition-colors hover:text-primary-deep"
+      className="hidden items-center gap-1 text-caption font-semibold text-primary-deep transition-colors hover:text-primary-deep md:inline-flex"
     >
       <ArrowLeft size={14} />
       {isAdmin ? 'Verrechnete Messstellen' : 'Auswertungen'}

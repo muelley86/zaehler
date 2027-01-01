@@ -123,7 +123,7 @@ export function MeasuringPointNotes({ mpId, variant }: MeasuringPointNotesProps)
                 onClick={() => void remove(n)}
                 aria-label="Notiz löschen"
                 title="Notiz löschen"
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-danger transition-colors hover:bg-danger/10"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-danger transition-colors hover:bg-danger/10 md:h-8 md:w-8"
               >
                 <Trash2 size={14} />
               </button>
@@ -180,7 +180,7 @@ export function MeasuringPointNotes({ mpId, variant }: MeasuringPointNotesProps)
     <button
       type="button"
       onClick={() => setFormOpen(true)}
-      className="inline-flex items-center gap-1.5 text-caption font-semibold text-primary-deep hover:underline"
+      className="inline-flex min-h-10 items-center gap-1.5 text-caption font-semibold text-primary-deep hover:underline md:min-h-0"
     >
       <Plus size={14} />
       Notiz hinzufügen
@@ -206,7 +206,7 @@ export function MeasuringPointNotes({ mpId, variant }: MeasuringPointNotesProps)
   return (
     <Card>
       <div className="flex items-center justify-between">
-        <div className="text-caption-bold text-tertiary uppercase">Notizen</div>
+        <div className="text-caption-bold text-tertiary">Notizen</div>
         {notes !== null ? (
           <div className="inline-flex items-center gap-1.5 text-caption text-tertiary">
             <StickyNote size={14} />

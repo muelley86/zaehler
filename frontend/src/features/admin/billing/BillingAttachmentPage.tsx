@@ -16,7 +16,7 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { ArrowLeft, Printer } from 'lucide-react';
 
-import { Button } from '@/components/ui';
+import { Button, LargeTitle } from '@/components/ui';
 import { api } from '@/lib/api';
 import { formatDateDe, formatDe } from '@/lib/format';
 import type {
@@ -143,7 +143,12 @@ export function BillingAttachmentPage() {
   }, [circleId, runId]);
 
   if (!data) {
-    return error ? <div className="text-danger">{error}</div> : <div>Lade…</div>;
+    return (
+      <>
+        <LargeTitle title="Rechnungsanhang" sticky={false} />
+        {error ? <div className="text-danger">{error}</div> : <div>Lade…</div>}
+      </>
+    );
   }
 
   const { head, summary } = data;
@@ -151,10 +156,11 @@ export function BillingAttachmentPage() {
   return (
     <div>
       <style>{DRUCK_CSS}</style>
-      <div className="mb-3 flex items-center justify-between gap-2 print:hidden">
+      <LargeTitle title="Rechnungsanhang" sticky={false} />
+      <div className="mb-3 flex items-center justify-end gap-2 md:justify-between print:hidden">
         <Link
           to={`/admin/abrechnungskreise/${circleId}/laeufe/${runId ?? ''}`}
-          className="inline-flex items-center gap-1 text-body text-primary-deep"
+          className="hidden items-center gap-1 text-body text-primary-deep md:inline-flex"
         >
           <ArrowLeft size={16} /> Abrechnungslauf
         </Link>

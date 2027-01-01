@@ -70,8 +70,9 @@
   „alt / neu").
 - Globaler Datumsbereich (`components/GlobalDateRange.tsx`, State in
   `features/prefs/FilterPrefsProvider.tsx`, Helfer in `lib/dateRange.ts`):
-  app-weiter Zeitraum-Filter (Dashboard, Erfassungen, Auswertungen — dort per
-  Perioden-Preset statt `shared_range` abwählbar), sitzungspersistent
+  app-weiter Zeitraum-Filter. Er steht auf den Seiten selbst bei den Filtern (Übersicht,
+  Erfassungen, Messstellen-Detailseite über der Verbrauchskurve, Auswertungen — dort nur
+  bei Perioden-Preset `shared_range`), nicht in der Navigation; sitzungspersistent
   (sessionStorage `app.dateRange`). Standard (v2.71.0): 1. Tag des Vormonats
   bis letzter Tag des laufenden Monats; „Datum zurücksetzen" stellt genau
   diesen Standard wieder her. Die ◀/▶-Pfeile verschieben monatsweise
@@ -88,28 +89,41 @@
   wählbar (Hinweis, dass Messstellen-Zuordnungen entfallen), dazu für Leser
   der Schalter „Abrechnung"; Benutzer mit diesem Merkmal tragen in der Liste
   die Markierung „Abrechnung". Der Zugriffs-Knopf gilt nur für Erfasser.
-- App-Shell (`components/AppShell.tsx`): Die Desktop-Sidebar ist am Viewport fixiert
-  (sticky, volle Fensterhöhe) und scrollt nicht mit der Seite. Drei Zonen: fester Kopf
-  (Logo, darunter die App-Version, Suche, Datumsbereich), Navigation (scrollt nur bei
-  sehr niedrigem Fenster in sich) und fester Fuß mit Profilzeile (führt nach `/mehr`)
-  und Abmelden. Einen eigenen Menüeintrag „Einstellungen" gibt es in der Sidebar nicht.
-  Mobil steht die Version ebenfalls unter dem App-Namen im Header.
-- Seitenüberschrift (`components/ui/LargeTitle.tsx`): bleibt am Desktop beim Scrollen oben
-  stehen (sticky, Glas-Hintergrund), mobil nicht. Ebenso das Untermenü der Verwaltung.
-  Voraussetzung: kein Vorfahre ist Scroll-Container — Seiten-Container und `<main>` nutzen
-  ab `md` daher `overflow-clip` statt `overflow-hidden`/`auto`. Sitzt ein Titel nicht direkt
-  im Seiten-Container (Flex-Zeile o. ä.), `sticky={false}` setzen (so auf der
-  Messstellen-Detailseite, wo der Titel neben dem Umbenennen-Stift steht).
-  - Der Titel ist randlos über negative Ränder (`md:-mx-7`) und setzt deshalb `md:p-7`
-    am Seiten-Container voraus. Neue Seiten übernehmen das Muster der bestehenden
-    (`relative min-h-full overflow-hidden bg-bg md:overflow-clip`, innen `p-4 md:p-7`).
-  - Die Auswahl-Leiste der Erfassungsliste klebt am Desktop unter dem Titel
-    (`md:top-[4.5rem]` in `ReadingsListPage.tsx`). Der Wert ist an die einzeilige
-    Titelhöhe gekoppelt: ändert sich die Höhe von `LargeTitle`, dort nachziehen. Bricht
-    der Titel bei schmalem Fenster um, kann die Leiste ihn überlappen (bekannt, offen).
-  - Ein „Zurück"-Link über dem Titel (Detailseiten) bleibt nicht stehen, nur der Titel.
-  - Mobil bleibt alles wie zuvor: Seiten-Container und `<main>` behalten dort
-    `overflow-hidden`/`auto`, sticky Header und Tab-Leiste liegen außerhalb von `<main>`.
+- Rahmen (`components/AppShell.tsx`, Teile unter `components/shell/`): unter 768 px Kopfzeile
+  oben (`MobileHeader`) und Reiter unten (`TabBar`), darüber die Leiste links (`NavRail`, 104 px,
+  am Fenster fest). Die Einträge je Rolle stehen nur in `navItems.ts`. Die App-Version steht unter
+  „Mehr“. ⌘K bzw. Strg+K öffnet die Suche.
+  - **Gescrollt wird immer das Dokument**, `<main>` ist nie Scroll-Container, sonst kleben Titel
+    und Leisten nicht. Klebende und feste Elemente richten sich nach `--app-header`,
+    `--app-tabbar` und `--app-bottom` aus `index.css`, nie nach festen Pixelwerten.
+  - **Nie `transform` oder `filter` an einem Vorfahren fester Leisten**: „Speichern“ säße sonst
+    nicht mehr am Fenster. Der Seitenwechsel blendet deshalb nur `opacity` ein.
+  - **Zurück** (`useGoBack`): ein Schritt im Verlauf, wenn er in der App liegt; bei direkt
+    geöffneten Unterseiten zur übergeordneten Seite (`parentPath`). Neue Unterseiten mit
+    abweichender Adresse dort eintragen.
+  - **Scrollposition** (`useScrollRestoration`): vorwärts oben, Zurück und Neuladen an der alten
+    Stelle, bei Filteränderungen kein Sprung. Gewartet wird, bis `<main>` hoch genug ist. `body`
+    eignet sich dafür nicht, er ist fest 100 % hoch.
+  - **Bildschirmtastatur** (`useKeyboardInset`): setzt `data-keyboard="open"` und
+    `--keyboard-inset`; die Tab-Leiste verschwindet, „Speichern“ sitzt über der Tastatur.
+  - **Erfassungsliste** (`readingsListCache.ts`): Einträge und Filter stehen nach Zurück sofort
+    wieder da. Nur im Arbeitsspeicher, geleert mit den übrigen Nutzer-Caches in `AuthProvider`.
+- Dialoge (`components/ui/Sheet.tsx`): am Handy an der Kopfzeile nach unten wegziehbar.
+  Der Hintergrund wird an `html` gesperrt (`useScrollLock`), nie an `body`: sonst springt die Seite
+  auf Position 0.
+- `Sheet` mit `dismissible={false}` schließt nur per Knopf, nicht per Escape, Hintergrund oder
+  Wegziehen: während des Speicherns (sonst geht die Fehlermeldung verloren) und bei Backup-Codes.
+- `/erfassen` merkt sich die gewählte Messstelle im Verlaufseintrag (`location.state.mpId`). Nach einem
+  App-Update lädt der Service Worker die Seite neu; ohne das stünde still die erste Messstelle da.
+  Eingetippte Werte gehen dabei weiterhin verloren.
+- Seitenüberschrift (`components/ui/LargeTitle.tsx`): einzige Quelle der `h1`. Am Handy steht sie per
+  Portal in der Kopfzeile, `headerAction` ergänzt dort einen Knopf; `trailing` und `subtitle` bleiben
+  auf der Seite. Ab 768 px steht der Titel auf der Seite und bleibt beim Scrollen oben stehen.
+  Sitzt er nicht direkt im Seiten-Container (Flex-Zeile o. ä.), `sticky={false}` setzen.
+  - Der Titel ist randlos über negative Ränder (`md:-mx-7`) und setzt deshalb `md:p-7` am
+    Seiten-Container voraus. Neue Seiten: außen `min-h-full bg-bg`, innen `p-4 md:p-7`.
+  - „Zurück“-Links über dem Titel nur ab 768 px (`hidden md:inline-flex`), am Handy übernimmt
+    das die Kopfzeile.
 - Messstellen-Detailseite (`features/admin/measuring-points/MeasuringPointDetailPage.tsx`):
   - Verbrauchskurve: Summe und Durchschnitt je Einheit und Richtung (`consumptionTotals`),
     nie h mit L oder Bezug mit Einspeisung (OBIS `2.8.x`) addieren. Der Durchschnitt teilt
@@ -119,14 +133,13 @@
     speichert sofort, Ablehnung erscheint am Register. Bei Fernwärme nur sichtbar, wenn er
     fälschlich an ist.
 - Navigation zur Abrechnung für Nicht-Admins: Erfasser und Leser mit dem Merkmal
-  „Abrechnung" bekommen in der Sidebar einen Abschnitt „Abrechnung" mit dem Eintrag
-  „Abrechnungskreise" und unter Einstellungen (`/mehr`, mobil der einzige Einstieg)
-  dieselbe Zeile. Beide kommen aus `sectionsFor(me)` in `features/admin/adminNav.ts`.
+  „Abrechnung" bekommen in der Leiste links den Eintrag „Abrechnung" (`navItems.ts`) und
+  unter „Mehr" (`/mehr`, mobil der einzige Einstieg) die Zeile „Abrechnungskreise"
+  (`sectionsFor(me)` in `features/admin/adminNav.ts`).
   Admins erreichen das Modul weiterhin über „Verwaltung".
 - Oberfläche der Rolle `reader` (Buchhaltung, nur lesend; `canRecord(me)` in
   `lib/permissions.ts` blendet alles Erfassende aus):
-  - Navigation ohne Eintrag „Erfassen"; in der Tab-Leiste steht stattdessen
-    „Auswertungen".
+  - Navigation ohne Eintrag „Erfassen"; die Tab-Leiste hat dann vier statt fünf Reiter.
   - Die globale Suche führt von einem Treffer in die Erfassungsliste der
     Messstelle (`/erfassungen?mp=<id>`) statt in die Erfassungsmaske.
   - `/erfassen` leitet auf das Dashboard um.
@@ -187,13 +200,19 @@ Verbindlich für alle Ansichten. Farbwerte stehen nur in `frontend/src/styles/in
 
 - **Kontrast**: Text mindestens 4,5:1, hell und dunkel. Farbiger Text nutzt `text-primary-deep`,
   `text-success`, `text-warning`, `text-danger`; der leiseste Grauton für Text ist `text-tertiary`.
-- **Weiße Schrift** steht nur auf `bg-*-fill` oder `bg-gradient-primary`. Das leuchtende
-  `bg-primary` und `bg-gradient-brand` (Logo) sind reine Schmuckflächen ohne Text.
+- **Gelb** (`bg-action` mit `text-on-action`) nur für die eine Haupthandlung: `Button
+  variant="filled"` und „Erfassen“ in Tab-Leiste und Leiste. Nie für Schmuck oder Auswahl.
+- **Tannengrün** (`bg-brand` mit `text-on-brand`, ruhiger `text-brand-muted`) nur für den Rahmen.
+  Darauf `on-brand` setzen, damit der Fokusrahmen sichtbar ist.
+- **Weiße Schrift** sonst nur auf `bg-*-fill`. Medienfarben (Strom, Wasser, Wärme) nie als Text auf
+  `fill-strong`, dort reicht der Kontrast nicht. `styles/theme.test.ts` prüft die Paare.
+- **Kein Glas, Verlauf oder Glanz.** Schatten (`shadow-float`) nur für Schwebendes wie Dialoge.
+- **Icons** aus `lucide-react`, keine Schriftzeichen wie ▼ oder ×.
 - **Keine festen Farben** in Komponenten (`orange-500`, Hex): jeder Wert braucht ein dunkles
   Gegenstück als Token. Ausnahme: Kamera- und Fotoansicht, immer auf Schwarz.
 - **Tabellen in der Verwaltung** erst ab `xl`; darunter Karten. Neben Haupt- und Untermenü bleiben
   bei 768 px nur rund 320 px Inhalt.
-- **Bedienflächen** auf dem Handy mindestens 40 px hoch.
+- **Bedienflächen** auf dem Handy mindestens 40 px hoch. Icon-Knöpfe: `h-10 w-10 md:h-8 md:w-8`.
 - **Meldungen** stehen dort, wo die Aktion ausgelöst wurde, nicht am Seitenanfang.
 - **Texte** deutsch und mit Umlauten, keine internen Kürzel. Englische Fehlertitel des Backends
   übersetzt `lib/problemTitles.ts`, Rollen `lib/roleLabels.ts`, das Audit-Log `auditLabels.ts`.

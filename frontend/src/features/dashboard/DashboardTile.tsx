@@ -15,7 +15,7 @@ import { cx } from '@/components/ui/cx';
 import type { DashboardTileId } from '@/lib/types';
 
 const ICON_BUTTON =
-  'flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-tertiary transition-colors hover:bg-fill hover:text-label disabled:pointer-events-none disabled:opacity-30';
+  'flex h-10 w-10 shrink-0 items-center justify-center rounded-full md:h-8 md:w-8 text-tertiary transition-colors hover:bg-fill hover:text-label disabled:pointer-events-none disabled:opacity-30';
 
 export interface DashboardTileProps {
   id: DashboardTileId;
@@ -72,7 +72,7 @@ export function DashboardTile({
         >
           <GripVertical size={16} aria-hidden />
         </button>
-        <h2 className="flex-1 truncate px-1 text-caption-bold text-tertiary uppercase">
+        <h2 className="flex-1 truncate px-1 text-caption-bold text-tertiary">
           {count !== undefined && count > 0 ? `${title} · ${count}` : title}
         </h2>
         <button

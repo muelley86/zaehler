@@ -11,7 +11,9 @@ Hand und sucht die zugehoerige Messstelle. Wir erlauben Substring-Match auf:
 Pro MP wird die *hoechste* Prioritaet zurueckgegeben (SERIAL > NAME >
 MAIN_LOCATION > LOCATION > MAIN_LOCATION_NOTE > LOCATION_NOTE). Recorder
 sehen nur Messstellen, auf die sie via ``UserMeasuringPointAccess`` Zugriff
-haben — ``restrict_mp_query`` wendet das automatisch an.
+haben — ``restrict_mp_query`` wendet das automatisch an. Notizen zu Eigentuemern
+durchsucht nur der Admin: fuer alle anderen ist ``/owners`` gesperrt, ein Treffer
+wuerde den Inhalt Zeichen fuer Zeichen verraten.
 """
 
 from __future__ import annotations
@@ -28,6 +30,7 @@ from meters.models import (
     Owner,
     OwnerAssignment,
     PhysicalMeter,
+    UserRole,
 )
 from meters.schemas import SearchHit, SearchMatchKind
 from meters.schemas.search import match_priority
@@ -64,16 +67,13 @@ def search(
         func.unicode_lower(PhysicalMeter.serial_number).like(pattern)
     )
     # Owner-Subquery: MP-IDs, die in *irgendeiner* Periode (auch historisch)
-    # einen Owner mit passendem Namen ODER passender Notiz hatten.
+    # einen Owner mit passendem Namen (Admin: ODER passender Notiz) hatten.
+    search_owner_notes = user.role == UserRole.ADMIN
+    owner_fields = [Owner.name, Owner.note] if search_owner_notes else [Owner.name]
     owner_subq = (
         select(OwnerAssignment.measuring_point_id)
         .join(Owner, OwnerAssignment.owner_id == Owner.id)
-        .where(
-            or_(
-                func.unicode_lower(Owner.name).like(pattern),
-                func.unicode_lower(Owner.note).like(pattern),
-            )
-        )
+        .where(or_(*(func.unicode_lower(field).like(pattern) for field in owner_fields)))
     )
     stmt = (
         select(MeasuringPoint)
@@ -108,7 +108,7 @@ def search(
 
     hits: list[SearchHit] = []
     for mp in db.scalars(stmt).unique():
-        hit = _classify(mp, needle.lower())
+        hit = _classify(mp, needle.lower(), search_owner_notes=search_owner_notes)
         if hit is not None:
             hits.append(hit)
 
@@ -135,7 +135,9 @@ def _make_hit(
     )
 
 
-def _owner_match(mp: MeasuringPoint, needle_lower: str) -> tuple[str, bool] | None:
+def _owner_match(
+    mp: MeasuringPoint, needle_lower: str, *, search_notes: bool
+) -> tuple[str, bool] | None:
     """Sucht den ersten Owner (aktiv bevorzugt), dessen Name das ``needle``
     enthaelt. Rueckgabe (Name, is_note_match). ``None``, wenn nirgends."""
     # Aktuell offen zuerst, dann historische absteigend nach valid_from.
@@ -147,14 +149,18 @@ def _owner_match(mp: MeasuringPoint, needle_lower: str) -> tuple[str, bool] | No
     for a in sorted_assignments:
         if a.owner is not None and needle_lower in a.owner.name.lower():
             return (a.owner.name, False)
-    # Phase 2: Treffer auf Owner-Notiz.
+    # Phase 2: Treffer auf Owner-Notiz (nur Admin).
+    if not search_notes:
+        return None
     for a in sorted_assignments:
         if a.owner is not None and a.owner.note and needle_lower in a.owner.note.lower():
             return (a.owner.name, True)
     return None
 
 
-def _classify(mp: MeasuringPoint, needle_lower: str) -> SearchHit | None:
+def _classify(
+    mp: MeasuringPoint, needle_lower: str, *, search_owner_notes: bool
+) -> SearchHit | None:
     """Hoechste Prioritaet gewinnt — SERIAL > NAME > MAIN_LOCATION > LOCATION
     > *_NOTE. Kein Treffer in Python (sollte nicht passieren wenn SQL matched)
     → None, dann verwerfen wir die Zeile."""
@@ -167,7 +173,7 @@ def _classify(mp: MeasuringPoint, needle_lower: str) -> SearchHit | None:
         return _make_hit(mp, SearchMatchKind.CONTRACT_NUMBER, mp.contract_number)
     if mp.market_location and needle_lower in mp.market_location.lower():
         return _make_hit(mp, SearchMatchKind.MARKET_LOCATION, mp.market_location)
-    owner_hit = _owner_match(mp, needle_lower)
+    owner_hit = _owner_match(mp, needle_lower, search_notes=search_owner_notes)
     if owner_hit is not None:
         owner_name, is_note = owner_hit
         if not is_note:

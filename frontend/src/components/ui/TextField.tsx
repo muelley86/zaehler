@@ -20,12 +20,10 @@ export const TextField = forwardRef<HTMLInputElement, TextFieldProps>(function T
 ) {
   return (
     <label className={cx('block', className)}>
-      {label ? (
-        <span className="mb-1.5 block text-caption-bold text-tertiary uppercase">{label}</span>
-      ) : null}
+      {label ? <span className="mb-1.5 block text-caption-bold text-tertiary">{label}</span> : null}
       <span
         className={cx(
-          'flex items-center gap-2 rounded-pill border-hairline px-3.5 transition-colors',
+          'field-box flex items-center gap-2 rounded-pill border-hairline px-3.5 transition-colors',
           error
             ? 'border-danger bg-fill ring-1 ring-danger/40'
             : 'border-border bg-fill focus-within:border-primary focus-within:bg-surface-solid',

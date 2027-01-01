@@ -33,7 +33,7 @@ from meters.core.security import hash_password  # noqa: E402
 from meters.db import Base, SessionLocal, engine  # noqa: E402
 from meters.main import app  # noqa: E402
 from meters.models import User, UserRole  # noqa: E402
-from meters.services.rate_limit import login_limiter  # noqa: E402
+from meters.services.rate_limit import login_limiter, reauth_limiter  # noqa: E402
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -50,6 +50,7 @@ def _clean_tables() -> Iterator[None]:
         for table in reversed(Base.metadata.sorted_tables):
             conn.execute(table.delete())
     login_limiter._state.clear()
+    reauth_limiter._state.clear()
 
 
 @pytest.fixture

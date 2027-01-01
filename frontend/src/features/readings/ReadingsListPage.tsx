@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { useSearchParams } from 'react-router';
+import { NavigationType, useLocation, useNavigationType, useSearchParams } from 'react-router';
 import {
   Camera,
   Download,
@@ -26,7 +26,7 @@ import {
   TypeBadge,
 } from '@/components/ui';
 import type { DropdownOption } from '@/components/ui';
-import { PageGlows } from '@/components/PageGlows';
+import { GlobalDateRange } from '@/components/GlobalDateRange';
 import { StaleDataHint } from '@/components/StaleDataHint';
 import { PendingEntriesSection } from '@/features/offline/PendingEntriesSection';
 import { ApiError, api, isPlausibilityWarning, errorMessage } from '@/lib/api';
@@ -62,7 +62,11 @@ import { useFilterPrefs } from '@/features/prefs/filter-prefs-context';
 import { setCodec, stringCodec, useStickyState } from '@/lib/useStickyState';
 import { useObjectUrl } from '@/lib/useObjectUrl';
 
-type ItemKind = 'reading' | 'correction' | 'delivery';
+import {
+  readReadingsListSnapshot,
+  saveReadingsListSnapshot,
+  type ItemKind,
+} from './readingsListCache';
 
 // Session-Memory der Erfassungs-Filter („Filter merken"). Namespace + Codecs als
 // Modul-Consts → stabile Referenzen.
@@ -168,18 +172,18 @@ const ALL_CONFIRM_THRESHOLD = 500;
 
 export function ReadingsListPage() {
   const { me } = useAuth();
-  const [points, setPoints] = useState<MeasuringPointRead[] | null>(null);
-  // Serverseitig paginierte, gefilterte Einträge (Readings + Lieferungen gemischt).
-  const [entries, setEntries] = useState<EntryRead[]>([]);
-  const [total, setTotal] = useState(0);
-  // Fortsetzungspunkt des Servers; `null` = alle Treffer geladen.
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const navigationType = useNavigationType();
+  const { key: locationKey } = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Nach „Zurück“ weiter mit dem letzten Stand. Ein Link mit Filtern geht vor.
+  const [restored] = useState(() =>
+    navigationType === NavigationType.Pop && !searchParams.has('mp') && !searchParams.has('obis')
+      ? readReadingsListSnapshot(locationKey)
+      : null,
+  );
+  const [points, setPoints] = useState<MeasuringPointRead[] | null>(restored?.points ?? null);
   const [pointsError, setPointsError] = useState<string | null>(null);
   const [entriesError, setEntriesError] = useState<string | null>(null);
-  // Zeitpunkt der (ggf. aus dem SW-Cache stammenden) Listen-Antwort —
-  // offline als "Stand von <Datum>" angezeigt.
-  const [servedAt, setServedAt] = useState<Date | null>(null);
-  const [fromCache, setFromCache] = useState(false);
   const [tick, setTick] = useState(0);
   const [pointsTick, setPointsTick] = useState(0);
   // Generationszähler: jede Filter-/Refresh-Neuladung erhöht ihn; späte
@@ -187,6 +191,7 @@ export function ReadingsListPage() {
   const genRef = useRef(0);
 
   const [editTarget, setEditTarget] = useState<EditTarget | null>(null);
+  const [editBusy, setEditBusy] = useState(false);
   const [lightboxPhoto, setLightboxPhoto] = useState<{
     id: number;
     photos: ReadingPhotoRead[];
@@ -197,25 +202,25 @@ export function ReadingsListPage() {
   const { rememberFilters, dateRange } = useFilterPrefs();
   const [locationFilter, setLocationFilter] = useStickyState<Set<number | null>>(
     FILTER_NS + 'location',
-    new Set(),
+    restored?.filters.location ?? new Set(),
     rememberFilters,
     ID_CODEC,
   );
   const [typeFilter, setTypeFilter] = useStickyState<Set<MeterType>>(
     FILTER_NS + 'type',
-    new Set(),
+    restored?.filters.type ?? new Set(),
     rememberFilters,
     TYPE_CODEC,
   );
   const [mpFilter, setMpFilter] = useStickyState<Set<number>>(
     FILTER_NS + 'mp',
-    new Set(),
+    restored?.filters.mp ?? new Set(),
     rememberFilters,
     MP_CODEC,
   );
   const [obisFilter, setObisFilter] = useStickyState<Set<string>>(
     FILTER_NS + 'obis',
-    new Set(),
+    restored?.filters.obis ?? new Set(),
     rememberFilters,
     OBIS_CODEC,
   );
@@ -224,7 +229,6 @@ export function ReadingsListPage() {
   // setzt Messstellen-/OBIS-Filter EINMALIG (überschreibt evtl. gemerkte Filter
   // — gewollt: „zeig genau dieses Register") und räumt die Query danach ab,
   // damit Refresh/spätere Filteränderungen sie nicht erneut anwenden.
-  const [searchParams, setSearchParams] = useSearchParams();
   const deepLinkConsumed = useRef(false);
   useEffect(() => {
     if (deepLinkConsumed.current) return;
@@ -252,7 +256,7 @@ export function ReadingsListPage() {
   const to = dateRange.to;
   const [search, setSearch] = useStickyState<string>(
     FILTER_NS + 'search',
-    '',
+    restored?.filters.search ?? '',
     rememberFilters,
     stringCodec,
   );
@@ -260,10 +264,11 @@ export function ReadingsListPage() {
   // Tastendruck statt nach jedem Zeichen. Das Eingabefeld selbst zeigt
   // weiterhin sofort den aktuellen `search`-Wert, nur die teure Filter-
   // Pipeline (über tausende Readings) wird debounced.
-  const [debouncedSearch, setDebouncedSearch] = useState('');
+  // Nach „Zurück“ gilt der gemerkte Text sofort, sonst lüde die Liste doppelt.
+  const [debouncedSearch, setDebouncedSearch] = useState(restored?.filters.search ?? '');
   const [kindFilter, setKindFilter] = useStickyState<Set<ItemKind>>(
     FILTER_NS + 'kind',
-    new Set(),
+    restored?.filters.kind ?? new Set(),
     rememberFilters,
     KIND_CODEC,
   );
@@ -317,6 +322,26 @@ export function ReadingsListPage() {
     [mpFilter, locationFilter, typeFilter, obisFilter, kindFilter, from, to, debouncedSearch],
   );
 
+  // Gemerkte Einträge gelten nur, wenn die Abfrage noch dieselbe ist (der
+  // Zeitraum kann sich auf einer anderen Seite geändert haben).
+  const [restoredList] = useState(() =>
+    restored?.query === buildEntriesQuery(null, PAGE_SIZE) ? restored : null,
+  );
+  // Serverseitig paginierte, gefilterte Einträge (Readings + Lieferungen gemischt).
+  const [entries, setEntries] = useState<EntryRead[]>(restoredList?.entries ?? []);
+  const [total, setTotal] = useState(restoredList?.total ?? 0);
+  // Fortsetzungspunkt des Servers; `null` = alle Treffer geladen.
+  const [nextCursor, setNextCursor] = useState<string | null>(restoredList?.nextCursor ?? null);
+  // Zeitpunkt der (ggf. aus dem SW-Cache stammenden) Listen-Antwort —
+  // offline als "Stand von <Datum>" angezeigt.
+  const [servedAt, setServedAt] = useState<Date | null>(restoredList?.servedAt ?? null);
+  const [fromCache, setFromCache] = useState(restoredList?.fromCache ?? false);
+  const [loadedQuery, setLoadedQuery] = useState<string | null>(restoredList?.query ?? null);
+
+  // Die erste Abfrage nach „Zurück“ holt so viel, wie schon zu sehen war.
+  const [restoredQuery] = useState(() => (restoredList ? buildEntriesQuery : null));
+  const restoredCount = restoredList?.entries.length ?? 0;
+
   // Andere Filter → andere Liste: eine Auswahl aus der alten würde sonst
   // unsichtbar mitgelöscht (beim Rendern, nicht im Effekt).
   const [selectionFor, setSelectionFor] = useState(() => buildEntriesQuery);
@@ -330,11 +355,14 @@ export function ReadingsListPage() {
     genRef.current += 1;
     const gen = genRef.current;
     const controller = new AbortController();
+    const isRestored = restoredQuery === buildEntriesQuery && tick === 0;
+    const limit = isRestored ? Math.min(Math.max(PAGE_SIZE, restoredCount), MAX_LIMIT) : PAGE_SIZE;
     api
-      .getWithMeta<EntriesPage>(`/entries?${buildEntriesQuery(null, PAGE_SIZE)}`, controller.signal)
+      .getWithMeta<EntriesPage>(`/entries?${buildEntriesQuery(null, limit)}`, controller.signal)
       .then(({ data: page, servedAt: responseServedAt, fromCache: responseFromCache }) => {
         if (gen !== genRef.current) return;
         setEntries(page.items);
+        setLoadedQuery(buildEntriesQuery(null, PAGE_SIZE));
         setTotal(page.total);
         setNextCursor(page.next_cursor);
         setServedAt(responseServedAt);
@@ -347,7 +375,42 @@ export function ReadingsListPage() {
         setEntriesError(errorMessage(err, 'Daten konnten nicht geladen werden.'));
       });
     return () => controller.abort();
-  }, [buildEntriesQuery, tick]);
+  }, [buildEntriesQuery, tick, restoredQuery, restoredCount]);
+
+  useEffect(() => {
+    saveReadingsListSnapshot(locationKey, {
+      query: loadedQuery,
+      entries,
+      total,
+      nextCursor,
+      servedAt,
+      fromCache,
+      points,
+      filters: {
+        location: locationFilter,
+        type: typeFilter,
+        mp: mpFilter,
+        obis: obisFilter,
+        kind: kindFilter,
+        search,
+      },
+    });
+  }, [
+    locationKey,
+    loadedQuery,
+    entries,
+    total,
+    nextCursor,
+    servedAt,
+    fromCache,
+    points,
+    locationFilter,
+    typeFilter,
+    mpFilter,
+    obisFilter,
+    kindFilter,
+    search,
+  ]);
 
   // Stabile Referenz für memoizierte Item-Komponenten.
   const refresh = useCallback(() => setTick((t) => t + 1), []);
@@ -449,6 +512,9 @@ export function ReadingsListPage() {
       setDeleting(false);
     }
   }
+
+  // Scheitert nur das Auffrischen (offline), bleibt die passende Liste stehen.
+  const hideEntries = entriesError !== null && loadedQuery !== buildEntriesQuery(null, PAGE_SIZE);
 
   // Tag-Gruppen für die Anzeige (über die aktuell geladenen Einträge).
   const groupedByDay = useMemo(() => {
@@ -679,6 +745,7 @@ export function ReadingsListPage() {
 
       <Section header="Filter">
         <div className="space-y-3 p-5">
+          <GlobalDateRange />
           <TextField
             type="text"
             placeholder="Suchen (Messstelle, Notiz, SN…)"
@@ -758,7 +825,7 @@ export function ReadingsListPage() {
       </Section>
 
       {selectMode ? (
-        <div className="shadow-card sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-card border-hairline border-border bg-surface-solid/95 p-3 backdrop-blur-sm md:top-[4.5rem]">
+        <div className="sticky top-[calc(var(--app-header)+0.5rem)] z-20 flex flex-wrap items-center gap-2 rounded-card border-hairline border-border bg-surface-solid p-3 md:top-[4.5rem]">
           <span className="text-body-sm font-semibold text-label">{selected.size} ausgewählt</span>
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <Button
@@ -791,9 +858,8 @@ export function ReadingsListPage() {
         </div>
       ) : null}
 
-      {entriesError ? (
-        <LoadErrorBox message={entriesError} onRetry={reloadAll} />
-      ) : items.length === 0 ? (
+      {entriesError ? <LoadErrorBox message={entriesError} onRetry={reloadAll} /> : null}
+      {hideEntries ? null : items.length === 0 ? (
         <EmptyState title="Keine Treffer." />
       ) : (
         <div className="space-y-5">
@@ -836,7 +902,7 @@ export function ReadingsListPage() {
         </div>
       )}
 
-      {!entriesError && nextCursor ? (
+      {!hideEntries && nextCursor ? (
         <div className="flex flex-col items-center gap-2 pt-1">
           <div className="text-caption text-tertiary">
             {entries.length} von {total} angezeigt
@@ -864,7 +930,10 @@ export function ReadingsListPage() {
 
       <Sheet
         open={editTarget !== null}
-        onClose={() => setEditTarget(null)}
+        onClose={() => {
+          if (!editBusy) setEditTarget(null);
+        }}
+        dismissible={!editBusy}
         title={editTarget?.kind === 'delivery' ? 'Lieferung bearbeiten' : 'Erfassung bearbeiten'}
       >
         {editTarget?.kind === 'reading' ? (
@@ -876,6 +945,8 @@ export function ReadingsListPage() {
               refresh();
             }}
             onCancel={() => setEditTarget(null)}
+            busy={editBusy}
+            setBusy={setEditBusy}
           />
         ) : editTarget?.kind === 'delivery' ? (
           <DeliveryEditForm
@@ -886,6 +957,8 @@ export function ReadingsListPage() {
               refresh();
             }}
             onCancel={() => setEditTarget(null)}
+            busy={editBusy}
+            setBusy={setEditBusy}
           />
         ) : null}
       </Sheet>
@@ -917,9 +990,8 @@ function LoadErrorBox({ message, onRetry }: { message: string; onRetry: () => vo
 
 function PageContainer({ children }: { children: React.ReactNode }) {
   return (
-    <div className="relative min-h-full overflow-hidden bg-bg md:overflow-clip">
-      <PageGlows accent="electricity" />
-      <div className="relative z-10 space-y-5 p-4 pb-12 md:p-7">{children}</div>
+    <div className="min-h-full bg-bg">
+      <div className="space-y-5 p-4 pb-12 md:p-7">{children}</div>
     </div>
   );
 }
@@ -1198,18 +1270,22 @@ function EditForm({
   info,
   onSaved,
   onCancel,
+  busy,
+  setBusy,
 }: {
   reading: ReadingRead;
   info: RegisterIndex;
   onSaved: () => void;
   onCancel: () => void;
+  /** Liegt außen: während des Speicherns bleibt der Dialog offen, damit ein Fehler sichtbar wird. */
+  busy: boolean;
+  setBusy: (busy: boolean) => void;
 }) {
   const [value, setValue] = useState(reading.value.replace('.', ','));
   const [readingAt, setReadingAt] = useState(toInputDateTime(reading.reading_at));
   const [note, setNote] = useState(reading.note ?? '');
   const [pendingPhotos, setPendingPhotos] = useState<File[]>([]);
   const [removeIds, setRemoveIds] = useState<number[]>([]);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function patchOnce(acknowledge: boolean) {
@@ -1336,7 +1412,7 @@ function EditForm({
         <Button type="submit" variant="filled" disabled={busy} fullWidth>
           {busy ? 'Speichere…' : 'Speichern'}
         </Button>
-        <Button type="button" variant="bordered" onClick={onCancel}>
+        <Button type="button" variant="bordered" onClick={onCancel} disabled={busy}>
           Abbrechen
         </Button>
       </div>
@@ -1385,7 +1461,7 @@ function PhotoEditField({
 
   return (
     <div className="space-y-2">
-      <div className="text-caption-bold text-tertiary uppercase">Fotos ({total}/6)</div>
+      <div className="text-caption-bold text-tertiary">Fotos ({total}/6)</div>
       <input
         ref={cameraInputRef}
         type="file"
@@ -1505,18 +1581,22 @@ function DeliveryEditForm({
   info,
   onSaved,
   onCancel,
+  busy,
+  setBusy,
 }: {
   delivery: DeliveryRead;
   info: RegisterIndex;
   onSaved: () => void;
   onCancel: () => void;
+  /** Liegt außen: während des Speicherns bleibt der Dialog offen, damit ein Fehler sichtbar wird. */
+  busy: boolean;
+  setBusy: (busy: boolean) => void;
 }) {
   const [amount, setAmount] = useState(delivery.amount.replace('.', ','));
   // ISO-Z muss in lokale datetime-local-Form konvertiert werden — sonst
   // zeigt das Input-Feld UTC (= 2h Versatz in MESZ).
   const [deliveryAt, setDeliveryAt] = useState(toInputDateTime(delivery.delivery_at));
   const [note, setNote] = useState(delivery.note ?? '');
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function doSave(): Promise<void> {
@@ -1576,7 +1656,7 @@ function DeliveryEditForm({
         <Button type="submit" variant="filled" disabled={busy} fullWidth>
           {busy ? 'Speichere…' : 'Speichern'}
         </Button>
-        <Button type="button" variant="bordered" onClick={onCancel}>
+        <Button type="button" variant="bordered" onClick={onCancel} disabled={busy}>
           Abbrechen
         </Button>
       </div>

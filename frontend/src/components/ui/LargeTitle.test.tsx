@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { useState } from 'react';
+import type { ReactNode } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+
+import { PageHeaderContext } from '@/components/shell/page-header-context';
 
 import { LargeTitle } from './LargeTitle';
 
@@ -38,5 +42,73 @@ describe('LargeTitle', () => {
     expect(document.title).toBe('Benutzer – Zählerstand');
     unmount();
     expect(document.title).toBe('Zählerstand');
+  });
+});
+
+/** Kopfzeile wie im Rahmen: zwei Ziele, in die die Seite Titel und Aktion zeichnet. */
+function Shell({ children }: { children: ReactNode }) {
+  const [title, setTitle] = useState<HTMLElement | null>(null);
+  const [action, setAction] = useState<HTMLElement | null>(null);
+  return (
+    <PageHeaderContext value={{ title, action }}>
+      <header data-testid="kopf">
+        <div ref={setTitle} />
+        <div ref={setAction} />
+      </header>
+      <main>{children}</main>
+    </PageHeaderContext>
+  );
+}
+
+function mockViewport(desktop: boolean) {
+  const original = window.matchMedia.bind(window);
+  vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+    ...original(query),
+    matches: desktop,
+  }));
+}
+
+describe('LargeTitle im Rahmen', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('steht am Handy als einzige h1 in der Kopfzeile, samt Aktion', () => {
+    mockViewport(false);
+    render(
+      <Shell>
+        <LargeTitle title="Erfassen" headerAction={<button>QR</button>} />
+      </Shell>,
+    );
+    const header = within(screen.getByTestId('kopf'));
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(header.getByRole('heading', { level: 1, name: 'Erfassen' })).toBeInTheDocument();
+    expect(header.getByRole('button', { name: 'QR' })).toBeInTheDocument();
+    expect(screen.queryByTestId('page-title')).not.toBeInTheDocument();
+  });
+
+  it('lässt Aktionen und Untertitel am Handy auf der Seite', () => {
+    mockViewport(false);
+    render(
+      <Shell>
+        <LargeTitle title="Import" subtitle="Aus Excel" trailing={<button>CSV</button>} />
+      </Shell>,
+    );
+    const page = within(screen.getByTestId('page-title'));
+    expect(page.getByText('Aus Excel')).toBeInTheDocument();
+    expect(page.getByRole('button', { name: 'CSV' })).toBeInTheDocument();
+  });
+
+  it('steht ab 768 px auf der Seite, ohne die Handy-Aktion', () => {
+    mockViewport(true);
+    render(
+      <Shell>
+        <LargeTitle title="Erfassen" headerAction={<button>QR</button>} />
+      </Shell>,
+    );
+    expect(
+      within(screen.getByTestId('page-title')).getByRole('heading', { level: 1 }),
+    ).toHaveTextContent('Erfassen');
+    expect(screen.queryByRole('button', { name: 'QR' })).not.toBeInTheDocument();
   });
 });

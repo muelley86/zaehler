@@ -12,10 +12,12 @@ import { server } from '@/tests/server';
 import { BillingRunDetailPage } from './BillingRunDetailPage';
 import { anteilZuProzent, prozentZuAnteil } from './runFormat';
 
+const navigate = vi.hoisted(() => vi.fn());
+
 vi.mock('react-router', async () => {
   const actual = await vi.importActual<typeof import('react-router')>('react-router');
   const params = { id: '1', runId: '7' };
-  return { ...actual, useParams: () => params, useNavigate: () => vi.fn() };
+  return { ...actual, useParams: () => params, useNavigate: () => navigate };
 });
 
 const ZEILE = {
@@ -446,6 +448,38 @@ function transferAnsicht(preis: string, betrag: string) {
     ],
   };
 }
+
+describe('Abrechnungslauf: Löschen und Laden', () => {
+  it('lässt nach dem Löschen kein Zurück auf den gelöschten Lauf', async () => {
+    server.use(
+      transferLeer(),
+      http.get('/api/v1/billing-circles/1/runs/7', () => HttpResponse.json(lauf('entwurf'))),
+      http.delete(
+        '/api/v1/billing-circles/1/runs/7',
+        () => new HttpResponse(null, { status: 204 }),
+      ),
+    );
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    renderWithRouter(<BillingRunDetailPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Entwurf löschen' }));
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith('/admin/abrechnungskreise/1', { replace: true }),
+    );
+    confirm.mockRestore();
+  });
+
+  it('hat auch beim Laden und bei Fehlern einen Titel', async () => {
+    server.use(
+      http.get('/api/v1/billing-circles/1/runs/7', () =>
+        HttpResponse.json({ title: 'Kaputt', status: 500 }, { status: 500 }),
+      ),
+    );
+    renderWithRouter(<BillingRunDetailPage />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Abrechnung' })).toBeInTheDocument();
+    expect(await screen.findByText('Kaputt')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toBeInTheDocument();
+  });
+});
 
 describe('Folgekarten nach einer Änderung des Laufs', () => {
   function mitAenderung(nachher: () => Response) {

@@ -194,13 +194,18 @@ export function BillingRunDetailPage() {
     if (!window.confirm('Entwurf löschen?')) return;
     void aktion(async () => {
       await api.delete(base);
-      void navigate(`/admin/abrechnungskreise/${circleId}`);
+      void navigate(`/admin/abrechnungskreise/${circleId}`, { replace: true });
       return null;
     }, 'Löschen fehlgeschlagen.');
   }
 
   if (!run) {
-    return error ? <div className="text-danger">{error}</div> : <div>Lade…</div>;
+    return (
+      <>
+        <LargeTitle title="Abrechnung" />
+        {error ? <div className="text-danger">{error}</div> : <div>Lade…</div>}
+      </>
+    );
   }
 
   const entwurf = run.status === 'entwurf';
@@ -220,7 +225,7 @@ export function BillingRunDetailPage() {
     <>
       <Link
         to={`/admin/abrechnungskreise/${circleId}`}
-        className="mb-2 inline-flex items-center gap-1 text-body text-primary-deep"
+        className="mb-2 hidden items-center gap-1 text-body text-primary-deep md:inline-flex"
       >
         <ArrowLeft size={16} /> Abrechnungskreis
       </Link>
@@ -464,7 +469,7 @@ export function BillingRunDetailPage() {
                         type="button"
                         onClick={() => setZeile(z)}
                         aria-label={`Zeile ${z.label} manuell ändern`}
-                        className="flex h-7 w-7 items-center justify-center rounded-full text-secondary hover:bg-fill-strong"
+                        className="flex h-10 w-10 items-center justify-center rounded-full text-secondary hover:bg-fill-strong md:h-7 md:w-7"
                       >
                         <Pencil size={13} />
                       </button>

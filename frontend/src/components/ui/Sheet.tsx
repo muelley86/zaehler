@@ -4,6 +4,8 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 import { cx } from './cx';
+import { useScrollLock } from './useScrollLock';
+import { useSheetDrag } from './useSheetDrag';
 
 // Auswahl deckt die im Sheet üblichen Steuerelemente ab (Buttons, Inputs,
 // Links, Formularfelder) — ausreichend für Fokus-erstes-Element und den
@@ -19,19 +21,23 @@ export function Sheet({
   open,
   onClose,
   title,
+  dismissible = true,
   children,
 }: {
   open: boolean;
   onClose: () => void;
   title?: ReactNode;
+  /** `false`: kein Schließen aus Versehen (Escape, Hintergrund, Wegziehen), nur per Knopf. */
+  dismissible?: boolean;
   children: ReactNode;
 }) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const dragHandlers = useSheetDrag(panelRef, onClose);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !dismissible) return;
     function onKey(e: KeyboardEvent) {
       // Ignoriert bereits konsumierte Escapes — z. B. ein offenes
       // Dropdown-Popover, das per capture-Listener zuerst dran ist und
@@ -40,7 +46,7 @@ export function Sheet({
     }
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  }, [open, onClose, dismissible]);
 
   // Fokus-Management: beim Öffnen den zuletzt fokussierten Opener merken
   // und den Fokus ins Panel holen (erstes fokussierbares Element, sonst der
@@ -68,16 +74,7 @@ export function Sheet({
     };
   }, [open]);
 
-  // Body-Scroll während offenem Sheet sperren — sonst kann auf iOS der
-  // Hintergrund unter dem Backdrop weiter mitscrollen.
-  useEffect(() => {
-    if (!open) return;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = previous;
-    };
-  }, [open]);
+  useScrollLock(open);
 
   // Tab-Trap AM PANEL (nicht an document) — an den Rändern der
   // fokussierbaren Liste zyklisch wrappen. Bewusst nicht global, damit ein
@@ -104,18 +101,22 @@ export function Sheet({
   if (typeof document === 'undefined') return null;
 
   // Render via Portal direkt auf document.body. Kritisch für iOS Safari:
-  // Ein Ancestor mit ``backdrop-filter`` (.glass) oder ``transform`` macht
+  // Ein Ancestor mit ``filter`` oder ``transform`` macht
   // das Element zum containing block für ``position: fixed``, wodurch das
   // Sheet auf die Container-Größe schrumpft — sichtbar als "kleines
   // graues Fenster" statt eines viewport-füllenden Modals.
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center md:items-center">
-      <button
-        type="button"
-        aria-label="Sheet schließen"
-        onClick={onClose}
-        className="absolute inset-0 bg-black/40 backdrop-blur-xs"
-      />
+      {dismissible ? (
+        <button
+          type="button"
+          aria-label="Sheet schließen"
+          onClick={onClose}
+          className="sheet-backdrop absolute inset-0 bg-black/40"
+        />
+      ) : (
+        <div className="sheet-backdrop absolute inset-0 bg-black/40" />
+      )}
       <div
         ref={panelRef}
         role="dialog"
@@ -123,15 +124,19 @@ export function Sheet({
         aria-labelledby={titleId}
         onKeyDown={handlePanelKeyDown}
         className={cx(
-          'relative z-10 w-full max-w-lg border-hairline border-border bg-surface-high glass',
-          'shadow-glass dark:shadow-glass-dark',
+          'sheet-panel relative z-10 w-full max-w-lg border-hairline border-border bg-surface-high',
+          'shadow-float',
           'rounded-t-sheet md:rounded-card',
           'md:max-h-[80vh]',
           'max-h-[90vh] overflow-y-auto pb-[env(safe-area-inset-bottom)]',
         )}
       >
-        {/* Handle-Bar nur auf Mobile sichtbar */}
-        <div className="sticky top-0 z-10 bg-surface-high/95 glass">
+        {/* Am Handy lässt sich der Dialog an der ganzen Kopfzeile wegziehen. */}
+        <div
+          data-testid="sheet-handle"
+          className="sticky top-0 z-10 touch-none bg-surface-high md:touch-auto"
+          {...(dismissible ? dragHandlers : {})}
+        >
           <div className="flex justify-center pt-2 md:hidden">
             <div className="h-1 w-9 rounded-full bg-fill-strong" />
           </div>
@@ -144,7 +149,7 @@ export function Sheet({
               type="button"
               onClick={onClose}
               aria-label="Schließen"
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-fill text-secondary transition-colors hover:bg-fill-strong"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-fill text-secondary transition-colors hover:bg-fill-strong md:h-8 md:w-8"
             >
               <X size={16} />
             </button>

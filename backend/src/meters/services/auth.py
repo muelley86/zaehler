@@ -1,9 +1,8 @@
 """Auth-Logik: Anmeldung, Sessions ausstellen/auflösen/widerrufen.
 
 Sessions werden serverseitig in der DB gehalten; das Cookie enthält nur das
-Token. ``resolve_session`` verlängert die Session-Frist; gespeichert wird das nur,
-wenn der Request selbst schreibt (committet). Das Cookie behält seine feste Laufzeit
-ab der Anmeldung, spätestens dann ist eine neue Anmeldung nötig.
+Token. Die Frist läuft fest ab der Anmeldung, Benutzung verlängert sie nicht: ein
+kopiertes Token wäre sonst unbegrenzt gültig.
 """
 
 from __future__ import annotations
@@ -79,7 +78,7 @@ def issue_session(
 
 def has_valid_session(db: DbSession, *, token: str) -> bool:
     """Prüft rein lesend, ob ``token`` zu einer gültigen Session eines aktiven
-    Users gehört — ohne Sliding-Expiration oder Aufräumen (das bleibt
+    Users gehört — ohne Aufräumen (das bleibt
     ``resolve_session`` in der eigentlichen Route vorbehalten)."""
     session = db.scalar(select(Session).where(Session.token_hash == hash_session_token(token)))
     if session is None:
@@ -108,9 +107,7 @@ def resolve_session(db: DbSession, *, token: str) -> tuple[User, Session] | None
     if user is None or not user.is_active:
         db.delete(session)
         return None
-    # Sliding expiration
     session.last_seen_at = now
-    session.expires_at = now + timedelta(days=settings.session_lifetime_days)
     return user, session
 
 

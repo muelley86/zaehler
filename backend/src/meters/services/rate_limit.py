@@ -85,3 +85,13 @@ username_limiter = LoginRateLimiter(
     window_seconds=10 * 60,
     lockout_seconds=30 * 60,
 )
+
+# Passwort- und Codeabfragen INNERHALB einer Sitzung (Passwort ändern, 2FA
+# verwalten), je User-ID. Eigener Zähler: sonst könnte ein gestohlenes Cookie
+# die Anmeldung des Opfers sperren. Ein Erfolg leert ihn bewusst nicht — wer
+# das Passwort kennt, käme sonst zu beliebig vielen Versuchen für den 2FA-Code.
+reauth_limiter = LoginRateLimiter(
+    max_attempts=10,
+    window_seconds=10 * 60,
+    lockout_seconds=30 * 60,
+)

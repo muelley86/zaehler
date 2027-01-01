@@ -18,18 +18,29 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 
 import { renderWithRouter } from '@/tests/render';
 import { server } from '@/tests/server';
+import { AuthContext, type AuthState } from '@/features/auth/auth-context';
 import { api } from '@/lib/api';
 import { DESKTOP_QUERY } from '@/lib/useMediaQuery';
 import type {
   DashboardLayout,
   DashboardMeasuringPoint,
   DashboardVirtualMeasuringPoint,
+  UserRole,
 } from '@/lib/types';
 
 import { DEFAULT_LAYOUT } from './dashboardLayout';
 import { cp, dashboardItem, dashboardResponse, virtualItem } from './testFixtures';
 import { clearDashboardCache } from './useDashboardData';
 import { DashboardPage } from './DashboardPage';
+
+function renderAs(role: UserRole) {
+  const auth = { me: { id: 1, username: 'test', role } } as unknown as AuthState;
+  return renderWithRouter(
+    <AuthContext.Provider value={auth}>
+      <DashboardPage />
+    </AuthContext.Provider>,
+  );
+}
 
 const MP = dashboardItem({ id: 1, name: 'Wasser Garten', type: 'water' });
 const STROM_MP = dashboardItem({ id: 2, name: 'Strom Haus', type: 'electricity' });
@@ -140,6 +151,14 @@ afterEach(() => {
 });
 
 describe('DashboardPage — Datenabruf', () => {
+  it('bietet den Zeitraum auf der Seite an, auch bevor Daten da sind', async () => {
+    mockEndpoints();
+    renderWithRouter(<DashboardPage />);
+    expect(screen.getByTestId('global-date-range')).toBeInTheDocument();
+    // Anfrage abwarten, sonst zählt sie der nächste Test mit.
+    await screen.findByRole('button', { name: /^Filter/ });
+  });
+
   it('lädt /dashboard mit fester Monats-Granularität (keine Diagramm-Einstellungen mehr)', async () => {
     const { granularityCalls } = mockEndpoints();
     renderWithRouter(<DashboardPage />);
@@ -271,13 +290,21 @@ describe('DashboardPage — Filter', () => {
 describe('DashboardPage — Leerzustände', () => {
   it('zeigt einen Leerzustand, wenn es noch keine Messstellen gibt', async () => {
     mockEndpoints([]);
-    renderWithRouter(<DashboardPage />);
+    renderAs('admin');
 
     expect(await screen.findByText('Noch keine Messstellen')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Messstelle anlegen' })).toHaveAttribute(
       'href',
       '/admin/messstellen',
     );
+  });
+
+  it('bietet ohne Adminrechte kein Anlegen an', async () => {
+    mockEndpoints([]);
+    renderAs('recorder');
+    expect(await screen.findByText('Noch keine Messstellen')).toBeInTheDocument();
+    expect(screen.getByText(/Admin/)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Messstelle anlegen' })).not.toBeInTheDocument();
   });
 
   it('zeigt einen Leerzustand, wenn der Filter alle Messstellen ausblendet', async () => {

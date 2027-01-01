@@ -70,7 +70,7 @@ describe('MultiSelectDropdown', () => {
     expect(text).not.toHaveClass('truncate');
     expect(text).toHaveClass('break-words');
     // jsdom: innerWidth 1024 → Panel bekommt die volle Mindestbreite.
-    const panel = text.closest<HTMLElement>('.glass');
+    const panel = text.closest<HTMLElement>('[data-testid="dropdown-panel"]');
     expect(panel?.style.width).toBe('360px');
   });
 

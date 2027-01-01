@@ -1,0 +1,75 @@
+/**
+ * Einträge der Hauptnavigation je Rolle und die übergeordnete Seite für
+ * „Zurück“. Quelle für Tab-Leiste (Handy) und Leiste links (ab 768 px).
+ */
+
+import {
+  BarChart3,
+  ClipboardList,
+  Ellipsis,
+  LayoutDashboard,
+  Plus,
+  Receipt,
+  Settings,
+  type LucideIcon,
+} from 'lucide-react';
+
+import { canRecord } from '@/lib/permissions';
+import type { Me } from '@/lib/types';
+
+export interface ShellNavItem {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  /** Nur bei exakt dieser Adresse aktiv. */
+  end?: true;
+}
+
+export const RECORD_PATH = '/erfassen';
+export const MORE_PATH = '/mehr';
+const BILLING_PATH = '/admin/abrechnungskreise';
+
+const HOME: ShellNavItem = { to: '/', label: 'Übersicht', icon: LayoutDashboard, end: true };
+const READINGS: ShellNavItem = { to: '/erfassungen', label: 'Erfassungen', icon: ClipboardList };
+const RECORD: ShellNavItem = { to: RECORD_PATH, label: 'Erfassen', icon: Plus };
+const REPORTS: ShellNavItem = { to: '/auswertungen', label: 'Auswertungen', icon: BarChart3 };
+const MORE: ShellNavItem = { to: MORE_PATH, label: 'Mehr', icon: Ellipsis };
+const ADMIN: ShellNavItem = { to: '/admin', label: 'Verwaltung', icon: Settings };
+const BILLING: ShellNavItem = { to: BILLING_PATH, label: 'Abrechnung', icon: Receipt };
+
+const MAIN_PATHS = new Set([HOME, READINGS, RECORD, REPORTS, MORE].map((item) => item.to));
+
+/** Reiter am Handy. */
+export function tabItems(me: Me | null): ShellNavItem[] {
+  return [HOME, READINGS, ...(canRecord(me) ? [RECORD] : []), REPORTS, MORE];
+}
+
+/** Einträge der Leiste links. Admins erreichen die Abrechnung über die Verwaltung. */
+export function railItems(me: Me | null): ShellNavItem[] {
+  const extra = me?.role === 'admin' ? [ADMIN] : me?.can_billing ? [BILLING] : [];
+  return [HOME, ...(canRecord(me) ? [RECORD] : []), READINGS, REPORTS, ...extra];
+}
+
+/** Der Router behandelt `/admin/` wie `/admin`, hier muss es auch so sein. */
+function withoutTrailingSlash(pathname: string): string {
+  return pathname.replace(/\/+$/, '') || '/';
+}
+
+/** Übergeordnete Seite; `null` auf Hauptseiten, die kein „Zurück“ haben. */
+export function parentPath(path: string, me: Me | null): string | null {
+  const pathname = withoutTrailingSlash(path);
+  if (MAIN_PATHS.has(pathname)) return null;
+  const isAdmin = me?.role === 'admin';
+  // Dieselben Ziele wie der Zurück-Link der Detailseite.
+  if (pathname.startsWith('/verrechnung/')) return isAdmin ? '/admin/verrechnung' : REPORTS.to;
+  if (!pathname.startsWith('/admin/')) return MORE_PATH;
+  if (pathname === BILLING_PATH && !isAdmin) return MORE_PATH;
+  // „laeufe“ ist keine eigene Seite, sondern nur ein Teil der Adresse.
+  return pathname.replace(/\/laeufe\/[^/]+$|\/[^/]+$/, '');
+}
+
+/** Reiter, zu dem eine Seite gehört — Unterseiten über ihre übergeordneten Seiten. */
+export function activeTab(pathname: string, me: Me | null): string {
+  const parent = parentPath(pathname, me);
+  return parent === null ? withoutTrailingSlash(pathname) : activeTab(parent, me);
+}

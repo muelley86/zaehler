@@ -1,15 +1,25 @@
-import { useEffect, type ReactNode } from 'react';
+import { use, useEffect, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+
+import { PageHeaderContext } from '@/components/shell/page-header-context';
+import { useIsDesktop } from '@/lib/useMediaQuery';
 
 import { cx } from './cx';
 
 const APP_NAME = 'Zählerstand';
 
+/**
+ * Seitentitel (h1 und Browser-Tab). Am Handy steht er in der Kopfzeile des
+ * Rahmens, auf der Seite bleiben dort nur Aktionen und Untertitel. Ab 768 px und
+ * ohne Rahmen steht alles auf der Seite.
+ */
 export function LargeTitle({
   title,
   trailing,
   subtitle,
   className,
   sticky = true,
+  headerAction,
 }: {
   title: ReactNode;
   trailing?: ReactNode;
@@ -20,7 +30,13 @@ export function LargeTitle({
    * wenn der Titel nicht direkt im Seiten-Container sitzt (z. B. in einer Flex-Zeile).
    */
   sticky?: boolean;
+  /** Nur am Handy: Knopf rechts in der Kopfzeile. */
+  headerAction?: ReactNode;
 }) {
+  const slots = use(PageHeaderContext);
+  const isDesktop = useIsDesktop();
+  const header = !isDesktop && slots?.title ? slots : null;
+
   // Browser-Tab und Verlauf nennen die Seite statt überall nur den App-Namen.
   useEffect(() => {
     if (typeof title !== 'string') return;
@@ -30,7 +46,7 @@ export function LargeTitle({
     };
   }, [title]);
 
-  return (
+  const content = (
     <div
       data-testid="page-title"
       className={cx(
@@ -40,19 +56,30 @@ export function LargeTitle({
         // seitlich hervorschaut. Setzt voraus, dass kein Vorfahre einen Scroll-
         // Container bildet (Seiten-Container: md:overflow-clip statt -hidden).
         sticky &&
-          'md:sticky md:top-0 md:z-10 md:-mx-7 md:-mt-1 md:border-b-hairline md:border-separator md:bg-bg/80 md:px-8 md:pt-3 md:backdrop-blur-md',
+          'md:sticky md:top-0 md:z-10 md:-mx-7 md:-mt-1 md:border-b-hairline md:border-separator md:bg-bg md:px-8 md:pt-3',
         className,
       )}
     >
       {/* flex-wrap: passen Titel und Aktionen nicht nebeneinander (Handy), rutschen die Aktionen
           unter den Titel statt rechts aus dem Bild. */}
       <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
-        <h1 className="min-w-0 text-title-2 wrap-break-word hyphens-auto text-label md:text-display">
-          {title}
-        </h1>
+        {header ? null : (
+          <h1 className="min-w-0 text-title-2 wrap-break-word hyphens-auto text-label md:text-title-1">
+            {title}
+          </h1>
+        )}
         {trailing ? <div className="pb-1.5">{trailing}</div> : null}
       </div>
       {subtitle ? <div className="mt-1.5 text-body text-secondary">{subtitle}</div> : null}
     </div>
+  );
+
+  if (!header?.title) return content;
+  return (
+    <>
+      {createPortal(<h1 className="truncate">{title}</h1>, header.title)}
+      {headerAction && header.action ? createPortal(headerAction, header.action) : null}
+      {trailing || subtitle ? content : null}
+    </>
   );
 }

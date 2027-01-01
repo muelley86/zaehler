@@ -5,7 +5,7 @@
  * Sub-Sidebar (Desktop, ~ 13rem) bzw. oben einen sticky horizontalen
  * Tab-Strip (Mobile/Tablet < md) und reicht den Page-Content via
  * ``<Outlet />`` durch. Der frueher pro Page wiederholte ``PageContainer``-
- * Helper (``relative min-h-full overflow-hidden bg-bg md:overflow-clip`` + {@link PageGlows} +
+ * Helper (``min-h-full bg-bg`` +
  * ``space-y-5 p-4 pb-12 md:p-7``) ist hierhin gewandert. Sub-Pages rendern
  * nur noch ihren Inhalt als Fragment.
  */
@@ -14,7 +14,6 @@ import { LayoutGrid } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
 
-import { PageGlows } from '@/components/PageGlows';
 import { cx } from '@/components/ui/cx';
 import { useAuth } from '@/features/auth/auth-context';
 
@@ -31,7 +30,7 @@ const subNavLink = ({ isActive }: { isActive: boolean }) =>
 const chipLink = ({ isActive }: { isActive: boolean }) =>
   cx(
     'flex min-h-10 shrink-0 items-center rounded-pill px-3 text-caption font-semibold tracking-tight transition-colors',
-    isActive ? 'bg-surface-solid text-label shadow-glass' : 'text-tertiary hover:text-secondary',
+    isActive ? 'bg-surface-solid text-label' : 'text-tertiary hover:text-secondary',
   );
 
 export function AdminLayout() {
@@ -50,16 +49,15 @@ export function AdminLayout() {
   }, [pathname]);
 
   return (
-    <div className="relative min-h-full overflow-hidden bg-bg md:overflow-clip">
-      <PageGlows accent="electricity" />
-      <div className="relative z-10 flex flex-col md:flex-row">
+    <div className="min-h-full bg-bg">
+      <div className="flex flex-col md:flex-row">
         {/* Desktop: Sub-Sidebar links */}
         <aside
           data-testid="admin-sub-sidebar"
           aria-label="Verwaltungsmenü"
           className="hidden md:sticky md:top-0 md:block md:h-dvh md:w-52 md:shrink-0 md:self-start md:overflow-y-auto md:border-r-hairline md:border-border md:p-4"
         >
-          <div className="px-2 pb-2 text-caption-bold text-tertiary uppercase">Verwaltung</div>
+          <div className="px-2 pb-2 text-caption-bold text-tertiary">Verwaltung</div>
           <nav aria-label="Verwaltung" className="flex flex-col gap-0.5">
             <NavLink to="/admin" end className={subNavLink}>
               <LayoutGrid size={18} className="shrink-0 opacity-70" />
@@ -78,7 +76,7 @@ export function AdminLayout() {
         <div
           ref={stripRef}
           data-testid="admin-tab-strip"
-          className="sticky top-0 z-10 mb-1 overflow-x-auto border-b-hairline border-border bg-surface/80 backdrop-blur-sm md:hidden"
+          className="sticky top-(--app-header) z-20 mb-1 overflow-x-auto border-b-hairline border-border bg-bg md:hidden"
         >
           <nav aria-label="Verwaltung" className="flex gap-1 px-4 py-2">
             <NavLink to="/admin" end className={chipLink}>

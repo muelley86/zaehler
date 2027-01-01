@@ -52,7 +52,7 @@ export function InvoiceUpload({
 
   return (
     <div className="space-y-2">
-      <div className="mb-1.5 text-caption-bold text-tertiary uppercase">{label}</div>
+      <div className="mb-1.5 text-caption-bold text-tertiary">{label}</div>
       {/* Das rohe Dateifeld des Browsers ist als Upload kaum zu erkennen — der Button öffnet es.
           Der Ort bestimmt den Namen des Felds (im Assistenten steht dort der Monat). */}
       <input

@@ -468,7 +468,7 @@ describe('MeasuringPointDetailPage Register-Section', () => {
     renderWithRouter(<MeasuringPointDetailPage />, {
       initialEntries: ['/admin/messstellen/1'],
     });
-    const link = await screen.findByRole('link', { name: 'Messungen zu Register 1.8.0' });
+    const link = await screen.findByRole('link', { name: /^Messungen zu Register 1\.8\.0 Bezug/ });
     expect(link).toHaveAttribute('href', '/erfassungen?mp=1&obis=1.8.0');
   });
 });
@@ -805,6 +805,15 @@ describe('MeasuringPointDetailPage Lieferanten-Historie', () => {
 });
 
 describe('MeasuringPointDetailPage Verbrauchskurve — Datumsfilter', () => {
+  it('bietet den Zeitraum auch bei leerer Kurve an', async () => {
+    _mockMp(_strom);
+    renderWithRouter(<MeasuringPointDetailPage />, {
+      initialEntries: ['/admin/messstellen/1'],
+    });
+    expect(await screen.findByTestId('global-date-range')).toBeInTheDocument();
+    expect(screen.getByText(/Im gewählten Zeitraum/)).toBeInTheDocument();
+  });
+
   it('sendet den globalen Datumsbereich als from_at/to_at an die Consumption-Query', async () => {
     window.sessionStorage.setItem(
       'app.dateRange',
@@ -959,4 +968,20 @@ it('nennt die Seite auch, wenn die Messstelle fehlt', async () => {
   renderWithRouter(<MeasuringPointDetailPage />);
   expect(await screen.findByText('Messstelle nicht gefunden.')).toBeInTheDocument();
   expect(screen.getByRole('heading', { level: 1, name: 'Messstelle' })).toBeInTheDocument();
+});
+
+it('nennt die Seite schon, während die Messstelle lädt', () => {
+  _mockMp(_strom);
+  renderWithRouter(<MeasuringPointDetailPage />);
+  expect(screen.getByText('Lade…')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 1, name: 'Messstelle' })).toBeInTheDocument();
+});
+
+it('behält den Seitentitel, während der Name bearbeitet wird', async () => {
+  _mockMp(_strom);
+  renderWithRouter(<MeasuringPointDetailPage />);
+  const { name } = _strom;
+  fireEvent.click((await screen.findAllByRole('button', { name: 'Namen bearbeiten' }))[0]!);
+  expect(screen.getByLabelText('Name')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 1, name })).toBeInTheDocument();
 });

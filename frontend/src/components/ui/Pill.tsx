@@ -26,11 +26,12 @@ export function Pill({
       aria-pressed={active}
       className={cx(
         'rounded-full border-hairline font-medium tracking-tight whitespace-nowrap transition-[background,color,border-color]',
-        size === 'sm' ? 'px-2.5 py-1 text-caption' : 'px-3 py-1.5 text-body-sm',
+        'inline-flex min-h-10 items-center justify-center md:min-h-0',
+        size === 'sm' ? 'px-3 py-1 text-caption' : 'px-3.5 py-1.5 text-body-sm',
         disabled
           ? 'cursor-not-allowed border-border bg-fill text-tertiary opacity-40'
           : active
-            ? 'border-transparent text-white shadow-glow-primary bg-gradient-primary'
+            ? 'border-transparent bg-primary-fill text-white'
             : 'border-border bg-fill text-secondary hover:bg-fill-strong',
       )}
     >
