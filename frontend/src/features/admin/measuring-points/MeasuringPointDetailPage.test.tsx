@@ -868,6 +868,30 @@ describe('MeasuringPointDetailPage Verbrauchskurve — Summen', () => {
     expect(screen.getByText('⌀ 21,75 h pro Periode')).toBeInTheDocument();
     expect(screen.getByText('⌀ 210 L pro Periode')).toBeInTheDocument();
   });
+
+  it('trennt Einspeisung vom Bezug und fasst HT und NT zusammen', async () => {
+    _mockMp(_strom);
+    server.use(
+      http.get('/api/v1/measuring-points/1/consumption', () =>
+        HttpResponse.json([
+          point('1.8.1', 'kWh', '2026-12-01', '200'),
+          point('1.8.2', 'kWh', '2026-12-01', '100'),
+          point('2.8.1', 'kWh', '2026-12-01', '40'),
+          point('2.8.2', 'kWh', '2026-12-01', '10'),
+        ]),
+      ),
+    );
+    renderWithRouter(<MeasuringPointDetailPage />, {
+      initialEntries: ['/admin/messstellen/1'],
+    });
+
+    const bezug = await screen.findByText('kWh Bezug');
+    expect(bezug.parentElement).toHaveTextContent('300 kWh Bezug');
+    expect(screen.getByText('kWh Einspeisung').parentElement).toHaveTextContent(
+      '50 kWh Einspeisung',
+    );
+    expect(screen.queryByText(/gesamt$/)).not.toBeInTheDocument();
+  });
 });
 
 describe('MeasuringPointDetailPage Ableseintervall', () => {

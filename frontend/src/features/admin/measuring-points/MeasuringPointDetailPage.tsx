@@ -1194,19 +1194,28 @@ function FieldRow({ k, v }: { k: string; v: React.ReactNode }) {
   );
 }
 
-interface UnitTotal {
+interface ConsumptionTotal {
+  key: string;
   unit: string;
+  isFeedIn: boolean;
   total: number;
   count: number;
 }
 
-/** Summe und Anzahl Perioden je Einheit: Betriebsstunden und Liter nie addieren. */
-function totalsByUnit(consumption: ConsumptionPoint[]): UnitTotal[] {
-  const totals = new Map<string, UnitTotal>();
-  for (const { unit, consumption: value } of consumption) {
-    const prev = totals.get(unit);
-    totals.set(unit, {
+/**
+ * Summe und Anzahl Perioden je Einheit und Richtung: Betriebsstunden und Liter
+ * nie addieren, Einspeisung (OBIS 2.8.x) nie mit Bezug (wie im Backend).
+ */
+function consumptionTotals(consumption: ConsumptionPoint[]): ConsumptionTotal[] {
+  const totals = new Map<string, ConsumptionTotal>();
+  for (const { unit, obis_code, consumption: value } of consumption) {
+    const isFeedIn = obis_code.startsWith('2.8.');
+    const key = `${unit}|${isFeedIn}`;
+    const prev = totals.get(key);
+    totals.set(key, {
+      key,
       unit,
+      isFeedIn,
       total: (prev?.total ?? 0) + Number(value),
       count: (prev?.count ?? 0) + 1,
     });
@@ -1295,14 +1304,20 @@ function ConsumptionChart({
     );
   }
 
+  const totals = consumptionTotals(consumption);
+  const hasFeedIn = totals.some((t) => t.isFeedIn);
+
   return (
     <Section header={`Verbrauchskurve · ${consumption.length} Punkte`}>
       <div className="p-5">
         <div className="mb-3 flex flex-wrap items-baseline gap-x-8 gap-y-3">
-          {totalsByUnit(consumption).map(({ unit, total, count }) => (
-            <div key={unit}>
+          {totals.map(({ key, unit, isFeedIn, total, count }) => (
+            <div key={key}>
               <div className="num text-headline text-label">
-                {formatDe(total)} <span className="text-tertiary">{unit} gesamt</span>
+                {formatDe(total)}{' '}
+                <span className="text-tertiary">
+                  {unit} {isFeedIn ? 'Einspeisung' : hasFeedIn ? 'Bezug' : 'gesamt'}
+                </span>
               </div>
               <div className="num text-caption text-tertiary">
                 ⌀ {formatDe(total / count)} {unit} pro Periode
