@@ -1,0 +1,81 @@
+/** Lesezugriff auf den gemeinsamen Speicher der Übersicht. */
+
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
+
+import { useAuth } from '@/features/auth/auth-context';
+import type { DashboardVirtualMeasuringPoint } from '@/lib/types';
+
+import { isItemDue } from './dueOrder';
+import type { OverviewItem } from './monthTable';
+import { monthWindow, type MonthWindow } from './monthWindow';
+import {
+  EMPTY_ENTRY,
+  loadOverview,
+  readEntry,
+  readPending,
+  subscribeOverview,
+  watchOverview,
+} from './overviewStore';
+
+export interface Overview {
+  items: OverviewItem[] | null;
+  virtualItems: DashboardVirtualMeasuringPoint[];
+  partial: boolean;
+  servedAt: Date | null;
+  fromCache: boolean;
+  refreshing: boolean;
+  error: string | null;
+  /** true: nur Stammdaten-Abbild, keine Verbräuche. */
+  snapshotOnly: boolean;
+  retry: () => void;
+}
+
+export function useOverview(range: MonthWindow, enabled = true): Overview {
+  const { me } = useAuth();
+  const userId = me?.id;
+  const role = me?.role;
+  const { from, to } = range;
+
+  useEffect(() => {
+    if (!enabled || userId === undefined || role === undefined) return;
+    return watchOverview({ from, to }, { id: userId, role });
+  }, [from, to, enabled, userId, role]);
+
+  const entry = useSyncExternalStore(subscribeOverview, () => readEntry({ from, to }));
+  const pending = useSyncExternalStore(subscribeOverview, readPending);
+  const current = entry ?? EMPTY_ENTRY;
+
+  const items = useMemo(
+    () =>
+      current.items &&
+      (pending.size === 0
+        ? current.items
+        : current.items.map((item) => {
+            const at = pending.get(item.id);
+            return at === undefined ? item : { ...item, pending_reading_at: at };
+          })),
+    [current.items, pending],
+  );
+  const retry = useCallback(() => void loadOverview({ from, to }, true), [from, to]);
+
+  return {
+    items,
+    virtualItems: current.virtualItems,
+    partial: current.partial,
+    servedAt: current.servedAt,
+    fromCache: current.fromCache,
+    // Vor dem ersten Effekt gibt es noch keinen Eintrag, geladen wird trotzdem gleich.
+    refreshing: entry ? entry.refreshing : enabled,
+    error: current.error,
+    snapshotOnly: current.snapshotOnly,
+    retry,
+  };
+}
+
+/** Fällige Messstellen im laufenden Zwölf-Monats-Fenster, ungefiltert. */
+export function useDueCount(enabled: boolean): number {
+  const now = new Date();
+  const { items } = useOverview(monthWindow(now), enabled);
+  if (!enabled || items === null) return 0;
+  return items.filter((item) => isItemDue(item, now)).length;
+}

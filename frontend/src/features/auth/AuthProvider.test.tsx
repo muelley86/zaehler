@@ -20,6 +20,7 @@ import { useState } from 'react';
 import { api } from '@/lib/api';
 import { server } from '@/tests/server';
 import { clearDashboardCache } from '@/features/dashboard/useDashboardData';
+import { clearOverview } from '@/features/overview/overviewStore';
 import {
   readReadingsListSnapshot,
   saveReadingsListSnapshot,
@@ -30,6 +31,11 @@ import { useAuth } from './auth-context';
 vi.mock('@/features/dashboard/useDashboardData', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/features/dashboard/useDashboardData')>();
   return { ...actual, clearDashboardCache: vi.fn(actual.clearDashboardCache) };
+});
+
+vi.mock('@/features/overview/overviewStore', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/features/overview/overviewStore')>();
+  return { ...actual, clearOverview: vi.fn(actual.clearOverview) };
 });
 
 const ME_SNAPSHOT_KEY = 'offline.me';
@@ -230,6 +236,24 @@ describe('AuthProvider — logout()', () => {
     await waitFor(() => expect(localStorage.getItem(ME_SNAPSHOT_KEY)).toBeNull());
     expect(clearDashboardCache).toHaveBeenCalled();
     expect(readReadingsListSnapshot('default')).toBeNull();
+  });
+
+  it('Abmelden leert die Übersicht', async () => {
+    server.use(
+      http.get('/api/v1/auth/me', () => HttpResponse.json(testMe)),
+      http.post('/api/v1/auth/logout', () => new HttpResponse(null, { status: 204 })),
+    );
+    render(
+      <AuthProvider>
+        <LogoutProbe />
+      </AuthProvider>,
+    );
+    expect(await screen.findByText('user:katrin')).toBeInTheDocument();
+    expect(clearOverview).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Abmelden' }));
+
+    await waitFor(() => expect(clearOverview).toHaveBeenCalled());
   });
 });
 

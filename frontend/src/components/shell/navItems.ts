@@ -25,11 +25,12 @@ export interface ShellNavItem {
   end?: true;
 }
 
+export const HOME_PATH = '/';
 export const RECORD_PATH = '/erfassen';
 export const MORE_PATH = '/mehr';
 const BILLING_PATH = '/admin/abrechnungskreise';
 
-const HOME: ShellNavItem = { to: '/', label: 'Übersicht', icon: LayoutDashboard, end: true };
+const HOME: ShellNavItem = { to: HOME_PATH, label: 'Übersicht', icon: LayoutDashboard, end: true };
 const READINGS: ShellNavItem = { to: '/erfassungen', label: 'Erfassungen', icon: ClipboardList };
 const RECORD: ShellNavItem = { to: RECORD_PATH, label: 'Erfassen', icon: Plus };
 const REPORTS: ShellNavItem = { to: '/auswertungen', label: 'Auswertungen', icon: BarChart3 };
