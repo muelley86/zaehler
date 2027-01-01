@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { NavigationType, useNavigationType, useSearchParams } from 'react-router';
+import { NavigationType, useLocation, useNavigationType, useSearchParams } from 'react-router';
 import {
   Camera,
   Download,
@@ -173,11 +173,12 @@ const ALL_CONFIRM_THRESHOLD = 500;
 export function ReadingsListPage() {
   const { me } = useAuth();
   const navigationType = useNavigationType();
+  const { key: locationKey } = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   // Nach „Zurück“ weiter mit dem letzten Stand. Ein Link mit Filtern geht vor.
   const [restored] = useState(() =>
     navigationType === NavigationType.Pop && !searchParams.has('mp') && !searchParams.has('obis')
-      ? readReadingsListSnapshot()
+      ? readReadingsListSnapshot(locationKey)
       : null,
   );
   const [points, setPoints] = useState<MeasuringPointRead[] | null>(restored?.points ?? null);
@@ -376,7 +377,7 @@ export function ReadingsListPage() {
   }, [buildEntriesQuery, tick, restoredQuery, restoredCount]);
 
   useEffect(() => {
-    saveReadingsListSnapshot({
+    saveReadingsListSnapshot(locationKey, {
       query: loadedQuery,
       entries,
       total,
@@ -394,6 +395,7 @@ export function ReadingsListPage() {
       },
     });
   }, [
+    locationKey,
     loadedQuery,
     entries,
     total,
@@ -509,6 +511,9 @@ export function ReadingsListPage() {
       setDeleting(false);
     }
   }
+
+  // Scheitert nur das Auffrischen (offline), bleibt die passende Liste stehen.
+  const hideEntries = entriesError !== null && loadedQuery !== buildEntriesQuery(null, PAGE_SIZE);
 
   // Tag-Gruppen für die Anzeige (über die aktuell geladenen Einträge).
   const groupedByDay = useMemo(() => {
@@ -852,9 +857,8 @@ export function ReadingsListPage() {
         </div>
       ) : null}
 
-      {entriesError ? (
-        <LoadErrorBox message={entriesError} onRetry={reloadAll} />
-      ) : items.length === 0 ? (
+      {entriesError ? <LoadErrorBox message={entriesError} onRetry={reloadAll} /> : null}
+      {hideEntries ? null : items.length === 0 ? (
         <EmptyState title="Keine Treffer." />
       ) : (
         <div className="space-y-5">
@@ -897,7 +901,7 @@ export function ReadingsListPage() {
         </div>
       )}
 
-      {!entriesError && nextCursor ? (
+      {!hideEntries && nextCursor ? (
         <div className="flex flex-col items-center gap-2 pt-1">
           <div className="text-caption text-tertiary">
             {entries.length} von {total} angezeigt

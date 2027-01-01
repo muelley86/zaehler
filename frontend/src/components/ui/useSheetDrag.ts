@@ -1,5 +1,7 @@
 import { useRef, type PointerEvent, type RefObject } from 'react';
 
+import { DESKTOP_QUERY } from '@/lib/useMediaQuery';
+
 /** Ab diesem Weg schließt der Dialog auch bei langsamem Zug. */
 const CLOSE_DISTANCE_PX = 120;
 /** Ab dieser Geschwindigkeit (px/ms) genügt ein kurzer Wisch … */
@@ -49,6 +51,8 @@ export function useSheetDrag(panelRef: RefObject<HTMLElement | null>, onClose: (
   return {
     onPointerDown(e: PointerEvent<HTMLElement>) {
       if (drag.current || e.button !== 0) return;
+      // Am Rechner würde das Markieren des Titels den Dialog samt Eingaben schließen.
+      if (window.matchMedia(DESKTOP_QUERY).matches) return;
       if (e.target instanceof Element && e.target.closest('button')) return;
       drag.current = {
         pointerId: e.pointerId,

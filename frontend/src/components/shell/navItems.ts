@@ -50,8 +50,14 @@ export function railItems(me: Me | null): ShellNavItem[] {
   return [HOME, ...(canRecord(me) ? [RECORD] : []), READINGS, REPORTS, ...extra];
 }
 
+/** Der Router behandelt `/admin/` wie `/admin`, hier muss es auch so sein. */
+function withoutTrailingSlash(pathname: string): string {
+  return pathname.replace(/\/+$/, '') || '/';
+}
+
 /** Übergeordnete Seite; `null` auf Hauptseiten, die kein „Zurück“ haben. */
-export function parentPath(pathname: string, me: Me | null): string | null {
+export function parentPath(path: string, me: Me | null): string | null {
+  const pathname = withoutTrailingSlash(path);
   if (MAIN_PATHS.has(pathname)) return null;
   const isAdmin = me?.role === 'admin';
   // Dieselben Ziele wie der Zurück-Link der Detailseite.
@@ -65,5 +71,5 @@ export function parentPath(pathname: string, me: Me | null): string | null {
 /** Reiter, zu dem eine Seite gehört — Unterseiten über ihre übergeordneten Seiten. */
 export function activeTab(pathname: string, me: Me | null): string {
   const parent = parentPath(pathname, me);
-  return parent === null ? pathname : activeTab(parent, me);
+  return parent === null ? withoutTrailingSlash(pathname) : activeTab(parent, me);
 }

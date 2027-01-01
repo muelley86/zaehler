@@ -28,12 +28,22 @@ const SNAPSHOT: ReadingsListSnapshot = {
 describe('readingsListCache', () => {
   afterEach(clearReadingsListCache);
 
-  it('merkt sich genau den letzten Stand, bis er geleert wird', () => {
-    expect(readReadingsListSnapshot()).toBeNull();
-    saveReadingsListSnapshot({ ...SNAPSHOT, query: 'alt' });
-    saveReadingsListSnapshot(SNAPSHOT);
-    expect(readReadingsListSnapshot()).toBe(SNAPSHOT);
+  it('hält die Stände je Verlaufseintrag auseinander, bis er geleert wird', () => {
+    const other = { ...SNAPSHOT, query: 'andere' };
+    saveReadingsListSnapshot('a', SNAPSHOT);
+    saveReadingsListSnapshot('b', other);
+    expect(readReadingsListSnapshot('a')).toBe(SNAPSHOT);
+    expect(readReadingsListSnapshot('b')).toBe(other);
+    expect(readReadingsListSnapshot('c')).toBeNull();
     clearReadingsListCache();
-    expect(readReadingsListSnapshot()).toBeNull();
+    expect(readReadingsListSnapshot('a')).toBeNull();
+  });
+
+  it('behält nur die zuletzt benutzten Stände', () => {
+    for (const key of ['a', 'b', 'c', 'd', 'e']) saveReadingsListSnapshot(key, SNAPSHOT);
+    saveReadingsListSnapshot('a', SNAPSHOT);
+    saveReadingsListSnapshot('f', SNAPSHOT);
+    expect(readReadingsListSnapshot('a')).toBe(SNAPSHOT);
+    expect(readReadingsListSnapshot('b')).toBeNull();
   });
 });

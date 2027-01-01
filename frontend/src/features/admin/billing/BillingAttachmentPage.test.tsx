@@ -209,5 +209,6 @@ describe('BillingAttachmentPage', () => {
     renderWithRouter(<BillingAttachmentPage />);
 
     expect(await screen.findByText(/Der Lauf konnte nicht berechnet werden\./)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Rechnungsanhang');
   });
 });

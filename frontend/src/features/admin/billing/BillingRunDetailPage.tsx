@@ -194,13 +194,18 @@ export function BillingRunDetailPage() {
     if (!window.confirm('Entwurf löschen?')) return;
     void aktion(async () => {
       await api.delete(base);
-      void navigate(`/admin/abrechnungskreise/${circleId}`);
+      void navigate(`/admin/abrechnungskreise/${circleId}`, { replace: true });
       return null;
     }, 'Löschen fehlgeschlagen.');
   }
 
   if (!run) {
-    return error ? <div className="text-danger">{error}</div> : <div>Lade…</div>;
+    return (
+      <>
+        <LargeTitle title="Abrechnung" />
+        {error ? <div className="text-danger">{error}</div> : <div>Lade…</div>}
+      </>
+    );
   }
 
   const entwurf = run.status === 'entwurf';

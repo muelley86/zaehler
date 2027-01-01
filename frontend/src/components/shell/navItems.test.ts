@@ -84,6 +84,15 @@ describe('parentPath', () => {
     expect(parentPath(path, user('admin'))).toBe(parent);
   });
 
+  it.each([
+    ['/erfassungen/', null],
+    ['/admin/', '/mehr'],
+    ['/admin/messstellen/', '/admin'],
+    ['/admin/messstellen/7/', '/admin/messstellen'],
+  ])('versteht %s mit Schrägstrich am Ende', (path, parent) => {
+    expect(parentPath(path, user('admin'))).toBe(parent);
+  });
+
   it('führt ohne Adminrechte nie auf eine gesperrte Seite', () => {
     expect(parentPath('/admin/abrechnungskreise', user('reader', true))).toBe('/mehr');
     expect(parentPath('/verrechnung/4', user('recorder'))).toBe('/auswertungen');
@@ -94,8 +103,11 @@ describe('activeTab', () => {
   it.each([
     ['/', '/'],
     ['/erfassungen', '/erfassungen'],
+    ['/erfassungen/', '/erfassungen'],
     ['/mehr', '/mehr'],
     ['/sync', '/mehr'],
+    ['/admin/', '/mehr'],
+    ['/admin/messstellen/7/', '/mehr'],
     ['/admin/abrechnungskreise/3/laeufe/9/anhang', '/mehr'],
   ])('%s gehört zum Reiter %s', (path, tab) => {
     expect(activeTab(path, user('admin'))).toBe(tab);

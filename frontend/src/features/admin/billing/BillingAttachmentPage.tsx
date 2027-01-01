@@ -143,7 +143,12 @@ export function BillingAttachmentPage() {
   }, [circleId, runId]);
 
   if (!data) {
-    return error ? <div className="text-danger">{error}</div> : <div>Lade…</div>;
+    return (
+      <>
+        <LargeTitle title="Rechnungsanhang" sticky={false} />
+        {error ? <div className="text-danger">{error}</div> : <div>Lade…</div>}
+      </>
+    );
   }
 
   const { head, summary } = data;

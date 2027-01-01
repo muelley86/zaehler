@@ -182,6 +182,31 @@ describe('ReadingsListPage — Zurück', () => {
     expect(lastQuery()?.get('search')).toBe('haus');
   });
 
+  it('behält die Liste, wenn das Auffrischen nach Zurück scheitert', async () => {
+    renderApp();
+    await loadHundred();
+    go('/mehr');
+    server.use(http.get('/api/v1/entries', () => HttpResponse.error()));
+    go(-1);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/nicht erreichbar/);
+    expect(screen.getByText(/100 von 120 angezeigt/)).toBeInTheDocument();
+  });
+
+  it('zeigt bei zwei Listen im Verlauf jeweils den eigenen Stand', async () => {
+    renderApp();
+    await loadHundred();
+    go('/admin/messstellen/1');
+    go('/erfassungen?mp=1');
+    await waitFor(() => expect(lastQuery()?.get('measuring_point_id')).toBe('1'));
+    await screen.findByText(/50 von 120 angezeigt/);
+    go(-1);
+    const before = queries.length;
+    go(-1);
+    expect(screen.getByText(/100 von 120 angezeigt/)).toBeInTheDocument();
+    await waitFor(() => expect(queries.length).toBe(before + 1));
+    expect(lastQuery()?.get('measuring_point_id')).toBeNull();
+  });
+
   it('lädt nach einer Filteränderung wieder nur eine Seite', async () => {
     renderApp();
     await loadHundred();

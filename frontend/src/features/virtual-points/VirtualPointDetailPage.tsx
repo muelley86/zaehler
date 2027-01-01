@@ -90,6 +90,8 @@ export function VirtualPointDetailPage() {
       <div className="space-y-5 p-4 pb-12 md:p-7">
         <BackLink />
 
+        <LargeTitle title={vmp ? `${vmp.name} (verrechnet)` : 'Verrechnete Messstelle'} />
+
         {error ? (
           <div className="rounded-card border-hairline border-danger/40 bg-danger/10 p-3 text-danger">
             {error}
@@ -98,7 +100,6 @@ export function VirtualPointDetailPage() {
 
         {vmp ? (
           <>
-            <LargeTitle title={`${vmp.name} (verrechnet)`} />
             <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <StammdatenRow k="Zählerart" v={TYPE_LABELS[vmp.type]} />
               <StammdatenRow k="Standort" v={vmp.location_name ?? '—'} />

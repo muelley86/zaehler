@@ -36,7 +36,7 @@ const ME_SNAPSHOT_KEY = 'offline.me';
 
 // Jeder Test beginnt mit der Erfassungsliste eines angemeldeten Nutzers.
 beforeEach(() => {
-  saveReadingsListSnapshot({
+  saveReadingsListSnapshot('default', {
     query: 'limit=50',
     entries: [],
     total: 0,
@@ -189,7 +189,7 @@ describe('AuthProvider — Offline-Kaltstart', () => {
     expect(await screen.findByText('kein-user')).toBeInTheDocument();
     expect(localStorage.getItem(ME_SNAPSHOT_KEY)).toBeNull();
     expect(clearDashboardCache).toHaveBeenCalled();
-    expect(readReadingsListSnapshot()).toBeNull();
+    expect(readReadingsListSnapshot('default')).toBeNull();
   });
 
   it('kaputter Snapshot (ungültiges JSON) wird ignoriert', async () => {
@@ -229,7 +229,7 @@ describe('AuthProvider — logout()', () => {
     expect(await screen.findByText('kein-user')).toBeInTheDocument();
     await waitFor(() => expect(localStorage.getItem(ME_SNAPSHOT_KEY)).toBeNull());
     expect(clearDashboardCache).toHaveBeenCalled();
-    expect(readReadingsListSnapshot()).toBeNull();
+    expect(readReadingsListSnapshot('default')).toBeNull();
   });
 });
 
@@ -328,7 +328,7 @@ describe('AuthProvider — Service-Worker-Cache (api-get)', () => {
     expect(await screen.findByText('user:jonas')).toBeInTheDocument();
     await waitFor(() => expect(del).toHaveBeenCalledWith('api-get'));
     expect(clearDashboardCache).toHaveBeenCalled();
-    expect(readReadingsListSnapshot()).toBeNull();
+    expect(readReadingsListSnapshot('default')).toBeNull();
   });
 
   it('erneuter Login desselben Users behält den api-get-Cache', async () => {

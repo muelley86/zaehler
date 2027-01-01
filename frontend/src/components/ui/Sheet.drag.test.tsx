@@ -110,6 +110,19 @@ describe('Sheet — wegziehen', () => {
     expect(panel.style.transform).toBe('');
   });
 
+  it('lässt sich am Rechner nicht wegziehen', () => {
+    const original = window.matchMedia.bind(window);
+    const spy = vi.spyOn(window, 'matchMedia').mockImplementation((query) => ({
+      ...original(query),
+      matches: query.includes('min-width'),
+    }));
+    const { panel, handle } = setup();
+    drag(handle, 200, 100);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(panel.style.transform).toBe('');
+    spy.mockRestore();
+  });
+
   it('beginnt auf dem Schließen-Knopf keinen Zug', () => {
     const { panel } = setup();
     drag(screen.getByRole('button', { name: 'Schließen' }), 130, 1000);

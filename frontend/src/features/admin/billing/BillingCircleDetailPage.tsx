@@ -98,7 +98,7 @@ export function BillingCircleDetailPage() {
     if (!circle || !window.confirm(`Abrechnungskreis "${circle.code}" wirklich löschen?`)) return;
     try {
       await api.delete(`/billing-circles/${circle.id}`);
-      void navigate('/admin/abrechnungskreise');
+      void navigate('/admin/abrechnungskreise', { replace: true });
     } catch (err) {
       setError(errorText(err, 'Löschen fehlgeschlagen.'));
     }
