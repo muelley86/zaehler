@@ -212,4 +212,4 @@ def test_partial_months_need_raw_points(
     from_date: date | None, to_date: date | None, expected: str
 ) -> None:
     for granularity in ("month", "year"):
-        assert source_for(granularity, from_date, to_date) == expected  # type: ignore[arg-type]
+        assert source_for(granularity, from_date, to_date) == expected
