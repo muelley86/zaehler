@@ -3,6 +3,7 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { act, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -412,6 +413,99 @@ describe('Antworten, während der Adresswechsel noch nicht gerendert ist', () =>
     release();
     token.answer(resolved(9));
     await atPoint(name);
+  });
+});
+
+describe('Code für A aus einer anderen Ansicht, während A noch speichert', () => {
+  const scanCode = async (user: ReturnType<typeof openPage>['user']) => {
+    await user.click(button('QR-Code scannen'));
+    await user.click(await screen.findByText('scan-code'));
+  };
+  const staysAtA = async (post: ReturnType<typeof held>) => {
+    await atPoint('Allgemein');
+    await saveHandled(() => post.answer(created()));
+    expect(readRound(1)?.status[1]).toBe('saved');
+    expect(address()).toBe('/erfassen?mp=1');
+    expect(field()).toBeVisible();
+  };
+
+  it('nach „Überspringen“: A bleibt offen', async () => {
+    desktop();
+    const { user, post, token } = await startSave();
+    await user.click(button('Überspringen'));
+    await atPoint('Brunnen');
+    await scanCode(user);
+    await waitFor(() => expect(token.handler).toHaveBeenCalled());
+    await codeHandled(() => token.answer(resolved(1)));
+    await staysAtA(post);
+  });
+
+  it('erst Code für 9, dann Code für A: A bleibt offen', async () => {
+    desktop();
+    const { user, post, token } = await startSave();
+    await scanCode(user);
+    await waitFor(() => expect(token.handler).toHaveBeenCalled());
+    await codeHandled(() => token.answer(resolved(9)));
+    await atPoint('Werkstatt');
+    server.use(http.get('/api/v1/qr-tokens/:token/resolve', () => resolved(1)));
+    await scanCode(user);
+    await staysAtA(post);
+  });
+
+  it('aus der Liste: A bleibt offen', async () => {
+    const { user, post, token } = await startSave();
+    await user.click(button('test /erfassen?ansicht=liste'));
+    await screen.findByRole('searchbox');
+    await scanCode(user);
+    await waitFor(() => expect(token.handler).toHaveBeenCalled());
+    await codeHandled(() => token.answer(resolved(1)));
+    await staysAtA(post);
+  });
+
+  it('direkter Code nach „Überspringen“: A bleibt offen, erneutes Speichern geht weiter', async () => {
+    desktop();
+    const { user, post } = await startSave();
+    await user.click(button('Überspringen'));
+    await atPoint('Brunnen');
+    await user.click(button('QR-Code scannen'));
+    await user.click(await screen.findByText('scan-allgemein'));
+    await staysAtA(post);
+    server.use(http.post('/api/v1/readings', created));
+    await user.type(field(), '6');
+    await user.click(button(SAVE_ON));
+    await atPoint('Brunnen');
+  });
+
+  it('A ist schon fertig gespeichert, als der Code dorthin führt: A bleibt offen', async () => {
+    desktop();
+    const { user, post } = await startSave();
+    await user.click(button('Überspringen'));
+    await atPoint('Brunnen');
+    await saveHandled(() => post.answer(created()));
+    await user.click(button('QR-Code scannen'));
+    await user.click(await screen.findByText('scan-allgemein'));
+    await atPoint('Allgemein');
+    await waitFor(() => expect(field()).toBeVisible());
+    await act(microtasksDone);
+    expect(address()).toBe('/erfassen?mp=1');
+  });
+});
+
+describe('„Rückgängig“, während ein Code ansteht', () => {
+  it.each([
+    ['Fehlscan', (token: ReturnType<typeof held>) => codeHandled(() => token.answer(unknown()))],
+    ['Abbrechen', () => userEvent.click(button('Abbrechen'))],
+  ])('danach %s: A ist wieder offen, es geht nicht weiter', async (_, end) => {
+    const { user, post, token } = await saveThenScan();
+    post.answer(created());
+    await savedA();
+    await user.click(await screen.findByRole('button', { name: 'Rückgängig' }));
+    await screen.findByText('Rückgängig gemacht.');
+    expect(readRound(1)?.status[1]).toBe('open');
+    await end(token);
+    await waitFor(() => expect(waiting()).not.toBeInTheDocument());
+    expect(address()).toBe('/erfassen?mp=1');
+    expect(field()).toBeVisible();
   });
 });
 

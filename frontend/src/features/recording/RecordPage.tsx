@@ -95,7 +95,7 @@ function useRecordView() {
  * Wechsel der Messstelle durch Code, Zuordnung und die Knöpfe der Seite.
  * `onLanded`: Ein Code führt zu einer Messstelle, gelesen, direkt oder eben zugeordnet.
  */
-function useRecordNavigation(view: RecordView, onLanded: () => void) {
+function useRecordNavigation(view: RecordView, onLanded: (mpId: number) => void) {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const location = useLocation();
@@ -107,7 +107,7 @@ function useRecordNavigation(view: RecordView, onLanded: () => void) {
   const inList = view.kind === 'list';
   const step = inList ? { state: FROM_LIST } : { replace: true, state };
   const land = (mpId: number, options: NavigateOptions) => {
-    onLanded();
+    onLanded(mpId);
     void navigate(recordPath(mpId), options);
   };
   return {
@@ -149,9 +149,9 @@ function warningOf(view: RecordView, qr: ReturnType<typeof useQrToken>, toList: 
 /** Zustand der Seite und was die Knöpfe auslösen. */
 function useRecordPage(box: RefObject<HTMLElement | null>) {
   const { data, items, flow, view, month } = useRecordView();
-  const code = { ended: (landed: boolean) => afterSave.onCodeEnded(landed) };
-  const go = useRecordNavigation(view, () => code.ended(true));
-  const qr = useQrToken({ onResolved: go.toResolved, onFailed: () => code.ended(false) });
+  const code = { ended: (target: number | null) => afterSave.onCodeEnded(target) };
+  const go = useRecordNavigation(view, code.ended);
+  const qr = useQrToken({ onResolved: go.toResolved, onFailed: () => code.ended(null) });
   const pending = qr.pending || go.leaving;
   const undoNotices = useUndoNotices(({ mpId }) => flow.reopen(mpId));
   const { expectFocus } = useArrival(pending ? 'code' : viewKeyOf(view), box);

@@ -1,11 +1,11 @@
 /** Weitergehen nach dem Speichern, auch wenn sich ein Scan damit überschneidet. */
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useAuth } from '@/features/auth/auth-context';
 import { useLatestRef } from '@/lib/useLatestRef';
 
-import { isSaving, subscribeForms } from './formStore';
+import { saveCount } from './formStore';
 import type { RecordView } from './recordAddress';
 import type { Round } from './round';
 
@@ -47,31 +47,34 @@ export function useMoveOnAfterSave({ view, round, pending, moveOn }: Source) {
     if (saved !== null && !pending) go.current();
   }, [saved, pending, go]);
 
-  /** Ein Code endete, während diese Messstelle noch speicherte. */
-  const codeDuring = useRef<{ mpId: number; landed: boolean } | null>(null);
-  const saving = useSyncExternalStore(
-    subscribeForms,
-    () => mpId !== null && isSaving({ userId, mpId }),
-  );
-  // Läuft nach `onSaved` aus dem Formular: Effekte der Kinder kommen zuerst.
-  useEffect(() => {
-    if (!saving) codeDuring.current = null;
-  }, [saving, mpId]);
+  /**
+   * Speicherläufe (`saveCount`), bei denen ein Code endete. Ein späteres Speichern
+   * hat eine andere Nummer: Aufräumen ist nicht nötig.
+   */
+  const codeDuring = useRef(new Map<number, { run: number; landed: boolean }>());
+  const mark = (id: number, landed: boolean) => {
+    const run = saveCount({ userId, mpId: id });
+    const before = codeDuring.current.get(id);
+    if (before?.run !== run || !before.landed) codeDuring.current.set(id, { run, landed });
+  };
 
   return {
     onSaved: (id: number) => {
-      const code = codeDuring.current?.mpId === id ? codeDuring.current : null;
+      const last = codeDuring.current.get(id);
+      const code = last?.run === saveCount({ userId, mpId: id }) ? last : null;
       // Der Benutzer hat inzwischen einen Zähler gescannt: Dort bleibt er.
       if (!code?.landed) setSaved({ mpId: id, keepNotice: code !== null });
     },
     /**
-     * `landed`: Der Code, auch ein direkter oder eben zugeordneter, führt zu einer
-     * Messstelle. Damit verfällt das Weitergehen, selbst wenn es dieselbe ist.
+     * `target`: Messstelle, zu der der Code führt, ob gelesen, direkt oder eben
+     * zugeordnet; `null`, wenn er gescheitert ist. Mit einem Ziel verfällt das
+     * Weitergehen für die gezeigte Messstelle und für das Ziel, auch wenn eine
+     * von beiden noch speichert.
      */
-    onCodeEnded: (landed: boolean) => {
-      const during = codeDuring.current;
-      if (saving && mpId !== null && !during?.landed) codeDuring.current = { mpId, landed };
-      setSaved((last) => (landed || last === null ? null : { ...last, keepNotice: true }));
+    onCodeEnded: (target: number | null) => {
+      if (mpId !== null) mark(mpId, target !== null);
+      if (target !== null) mark(target, true);
+      setSaved((last) => (target !== null || last === null ? null : { ...last, keepNotice: true }));
     },
   };
 }
