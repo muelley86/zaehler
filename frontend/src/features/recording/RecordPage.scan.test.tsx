@@ -182,6 +182,34 @@ describe('Scan aus dem Formular', () => {
     expect(address()).toBe('/erfassen?mp=1');
   });
 
+  it('endet das Speichern nach dem Fehlscan mit einem Fehler, gilt danach wieder der normale Ablauf', async () => {
+    const { user, post, token } = await saveThenScan();
+    token.answer(unknown());
+    await waitFor(() => expect(warning()).toBeInTheDocument());
+    post.answer(HttpResponse.json({ title: 'Nein', status: 400 }, { status: 400 }));
+    await screen.findByTestId('record-error');
+    server.use(http.post('/api/v1/readings', created));
+    await user.click(button(SAVE_ON));
+    await atPoint('Brunnen');
+    await waitFor(() => expect(field()).toHaveFocus());
+    expect(warning()).not.toBeInTheDocument();
+  });
+
+  it('wird A nach dem Fehlscan übersprungen, bekommt nach B der nächste Zähler den Fokus', async () => {
+    const { user, post, token } = await saveThenScan();
+    token.answer(unknown());
+    await waitFor(() => expect(warning()).toBeInTheDocument());
+    await user.click(button('Überspringen'));
+    await atPoint('Brunnen');
+    post.answer(created());
+    await savedA();
+    server.use(http.post('/api/v1/readings', created));
+    await user.type(field(), '5');
+    await user.click(button(SAVE_ON));
+    await atPoint('Carport');
+    await waitFor(() => expect(field()).toHaveFocus());
+  });
+
   it('Abbrechen gibt das Formular frei, eine späte Antwort ändert nichts', async () => {
     const token = holdToken();
     writeRound(1, startRound([1, 2, 3]));
@@ -189,6 +217,7 @@ describe('Scan aus dem Formular', () => {
     await user.click(await screen.findByRole('button', { name: 'Abbrechen' }));
     await atPoint('Allgemein');
     expect(address()).toBe('/erfassen?mp=1');
+    await waitFor(() => expect(field()).toHaveFocus());
     token.answer(resolved(9));
     await user.type(field(), '5');
     expect(address()).toBe('/erfassen?mp=1');

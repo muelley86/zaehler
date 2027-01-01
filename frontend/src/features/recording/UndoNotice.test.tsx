@@ -210,6 +210,9 @@ describe('UndoNotice — Rückgängig', () => {
     show();
     fireEvent.click(undoButton());
     await settled('1 von 2 Ständen ließ sich nicht löschen. Prüfe die Erfassungen.');
+    // Der Fehler steht ganz da, auch bei offener Tastatur.
+    expect(screen.getByTestId('undo-result')).not.toHaveClass('keyboard:truncate');
+    expect(screen.getByTestId('undo-notice')).not.toHaveClass('keyboard:h-12');
     expect(refresh).toHaveBeenCalledTimes(1);
     expect(forget).not.toHaveBeenCalled();
     await pass(60_000);

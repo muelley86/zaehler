@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 
-import { Section, Select, TextField } from '@/components/ui';
+import { Section, Select, TextField, cx } from '@/components/ui';
 import { ApiError, api } from '@/lib/api';
 import { formatDateTimeDe, formatDe, localInputToIso, nowForInput, parseDe } from '@/lib/format';
 import type { DeliveryRead, RegisterRead } from '@/lib/types';
 
 import { SaveBar } from './SaveBar';
+import { ABOVE_BAR, useFieldAboveBar } from './useFieldAboveBar';
 
 /** Lieferung: ein nachfüllbares Register, Menge und Zeitpunkt. */
 export function DeliveryForm({
@@ -23,6 +24,7 @@ export function DeliveryForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+  const formRef = useFieldAboveBar();
 
   // Gewähltes Register gilt nur, solange es zur Liste gehört — sonst das
   // erste (abgeleitet statt per Effekt nachgezogen).
@@ -61,7 +63,7 @@ export function DeliveryForm({
   }
 
   return (
-    <form onSubmit={(e) => void handleSubmit(e)} className="space-y-5 pb-44 md:pb-8">
+    <form ref={formRef} onSubmit={(e) => void handleSubmit(e)} className="space-y-5 pb-44 md:pb-8">
       <Section header="Lieferung">
         <div className="space-y-3 p-5">
           {registers.length > 1 ? (
@@ -86,7 +88,7 @@ export function DeliveryForm({
             onChange={(e) => setAmount(e.target.value)}
             required
             numeric
-            inputClassName="text-headline"
+            inputClassName={cx('text-headline', ABOVE_BAR)}
           />
           <TextField
             label="Lieferdatum"
@@ -100,6 +102,7 @@ export function DeliveryForm({
             type="text"
             value={note}
             onChange={(e) => setNote(e.target.value)}
+            inputClassName={ABOVE_BAR}
           />
         </div>
       </Section>

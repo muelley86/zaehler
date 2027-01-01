@@ -115,8 +115,8 @@ function Card({ notice, undo, dismiss }: CardProps) {
       className={cx(
         'flex items-center gap-3 rounded-card border-hairline bg-surface-high p-3 shadow-float',
         // Über der Tastatur ist wenig Platz, sonst läge sie auf dem Eingabefeld.
-        'keyboard:h-12 keyboard:py-0',
-        phase === 'failed' ? 'border-danger' : 'border-border-strong',
+        // Ein Fehler steht trotzdem ganz da.
+        phase === 'failed' ? 'border-danger' : 'border-border-strong keyboard:h-12 keyboard:py-0',
       )}
     >
       <NoticeText notice={notice} />
@@ -139,7 +139,7 @@ function NoticeText({ notice }: { notice: Notice }) {
       </p>
       <p
         data-testid={result === null ? 'record-success' : 'undo-result'}
-        className={cx('keyboard:truncate', phase === 'failed' ? 'text-danger' : 'text-label')}
+        className={phase === 'failed' ? 'text-danger' : 'text-label keyboard:truncate'}
       >
         {result ?? message}
       </p>

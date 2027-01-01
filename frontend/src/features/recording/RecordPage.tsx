@@ -1,6 +1,6 @@
 /** Seite „Erfassen“: Auswahl, Formular einer Messstelle und Rundgang. */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { RefObject } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 
@@ -15,7 +15,7 @@ import { isMeasuringPointReadable } from '@/lib/readingDue';
 import type { MeasuringPointRead } from '@/lib/types';
 import { useLatestRef } from '@/lib/useLatestRef';
 
-import { isSaving } from './formStore';
+import { isSaving, subscribeForms } from './formStore';
 import {
   FROM_LIST,
   LIST_PARAMS,
@@ -129,8 +129,16 @@ function useSaveDuringScan(view: RecordView, flow: RoundFlow) {
   const userId = useAuth().me?.id ?? null;
   /** Während des Lesens fertig gespeichert; weiter geht es erst ohne Code. */
   const savedId = useRef<number | null>(null);
-  const saving = useRef(false);
+  const droppedId = useRef<number | null>(null);
   const mpId = view.kind === 'form' ? view.mp.id : null;
+  const saving = useSyncExternalStore(
+    subscribeForms,
+    () => mpId !== null && isSaving({ userId, mpId }),
+  );
+  // Läuft nach `onSaved` aus dem Formular: Effekte der Kinder kommen zuerst.
+  useEffect(() => {
+    if (!saving) droppedId.current = null;
+  }, [saving, mpId]);
   const [params] = useSearchParams();
   const scanning = params.has('token');
   useEffect(() => {
@@ -141,15 +149,11 @@ function useSaveDuringScan(view: RecordView, flow: RoundFlow) {
       savedId.current = id;
     },
     /** Der Hinweis zum Code kam erst während dieses Speicherns und gilt noch. */
-    droppedWhileSaving: () => {
-      const result = saving.current;
-      saving.current = false;
-      return result;
-    },
+    droppedWhileSaving: (id: number) => droppedId.current === id,
     onDropped: () => {
       const id = savedId.current;
       savedId.current = null;
-      saving.current = mpId !== null && isSaving({ userId, mpId });
+      droppedId.current = saving ? mpId : null;
       // Inzwischen kann „Rückgängig“ die Messstelle wieder geöffnet haben.
       if (id === null || id !== mpId || flow.round?.status[id] === 'open') return false;
       flow.moveOn(id);
@@ -165,7 +169,7 @@ function useRecordPage(box: RefObject<HTMLElement | null>) {
   const race = useSaveDuringScan(view, flow);
   const qr = useQrToken({ onResolved: go.toResolved, onDropped: race.onDropped });
   const undoNotices = useUndoNotices(({ mpId }) => flow.reopen(mpId));
-  const { expectFocus } = useArrival(viewKeyOf(view), box);
+  const { expectFocus } = useArrival(qr.pending ? 'code' : viewKeyOf(view), box);
 
   /** Handlung im Rundgang: Der Hinweis zum letzten Code gilt dem Nächsten nicht mehr. */
   function walk(step: () => void) {
@@ -180,8 +184,12 @@ function useRecordPage(box: RefObject<HTMLElement | null>) {
     if (!isReading || !flow.round) return;
     // Der gescannte Zähler geht vor; gespeichert ist dieser schon.
     if (qr.pending) race.onSaved(group.mpId);
-    else if (race.droppedWhileSaving()) flow.moveOn(group.mpId);
+    else if (race.droppedWhileSaving(group.mpId)) flow.moveOn(group.mpId);
     else walk(() => flow.moveOn(group.mpId));
+  }
+  function cancelScan() {
+    expectFocus();
+    qr.cancel();
   }
   function handleScanned(scanned: ScannedQr) {
     qr.dismiss();
@@ -193,7 +201,7 @@ function useRecordPage(box: RefObject<HTMLElement | null>) {
     if (urlWarning !== null) go.toList();
   }
   const warning = { text: qr.warning ?? urlWarning, close: closeWarning };
-  const handlers = { walk, handleSaved, handleScanned };
+  const handlers = { walk, handleSaved, handleScanned, cancelScan };
   return { data, items, flow, view, month, go, qr, undoNotices, warning, ...handlers };
 }
 
@@ -225,7 +233,7 @@ export function RecordPage() {
           <ListView {...{ page, recordable, query }} onQuery={setQuery} onScan={openScanner} />
         ) : (
           <>
-            {qr.pending ? <ReadingCode onCancel={qr.cancel} /> : null}
+            {qr.pending ? <ReadingCode onCancel={page.cancelScan} /> : null}
             {/* Versteckt statt ausgehängt, sonst gingen die Fotos verloren. */}
             <div hidden={qr.pending && view.kind === 'form'} className="space-y-5">
               <RoundView page={page} />

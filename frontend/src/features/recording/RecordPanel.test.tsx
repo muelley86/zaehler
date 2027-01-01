@@ -715,14 +715,81 @@ describe('RecordPanel — Warnungen und Abschluss', () => {
 
 describe('RecordPanel — Bildschirmtastatur', () => {
   const root = document.documentElement;
-  afterEach(() => void delete root.dataset['keyboard']);
-
-  it('holt das Feld über Meldung und Speichern-Leiste, sobald die Tastatur offen ist', async () => {
-    const scrolled: Element[] = [];
+  const wait = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+  const ABOVE = 'max-md:scroll-mb-[calc(var(--app-bottom)+var(--save-bar,5rem)+4.5rem)]';
+  let scrolled: Element[] = [];
+  beforeEach(() => {
+    scrolled = [];
+    vi.stubGlobal('visualViewport', new EventTarget());
     Element.prototype.scrollIntoView = function (options) {
       expect(options).toEqual({ block: 'nearest' });
       scrolled.push(this);
     };
+  });
+  afterEach(() => {
+    delete root.dataset['keyboard'];
+    vi.unstubAllGlobals();
+  });
+
+  it('zieht beim Scrollen nicht zurück: derselbe Zustand noch einmal gesetzt zählt nicht', async () => {
+    mockPoints([HT]);
+    await open();
+    act(() => field(HT).focus());
+    root.dataset['keyboard'] = 'open';
+    await waitFor(() => expect(scrolled).toHaveLength(1));
+    for (let i = 0; i < 3; i += 1) {
+      root.dataset['keyboard'] = 'open';
+      window.visualViewport?.dispatchEvent(new Event('scroll'));
+      await wait(0);
+    }
+    await wait(300);
+    expect(scrolled).toHaveLength(1);
+
+    delete root.dataset['keyboard'];
+    await wait(0);
+    root.dataset['keyboard'] = 'open';
+    await waitFor(() => expect(scrolled).toHaveLength(2));
+  });
+
+  it('richtet nach dem Ende der Tastaturanimation einmal nach', async () => {
+    mockPoints([HT]);
+    await open();
+    act(() => field(HT).focus());
+    root.dataset['keyboard'] = 'open';
+    await waitFor(() => expect(scrolled).toHaveLength(1));
+    for (let i = 0; i < 3; i += 1) window.visualViewport?.dispatchEvent(new Event('resize'));
+    await wait(300);
+    expect(scrolled).toHaveLength(2);
+  });
+
+  it('richtet nicht nach, wenn der Benutzer inzwischen selbst scrollt', async () => {
+    mockPoints([HT]);
+    await open();
+    act(() => field(HT).focus());
+    root.dataset['keyboard'] = 'open';
+    await waitFor(() => expect(scrolled).toHaveLength(1));
+    window.visualViewport?.dispatchEvent(new Event('resize'));
+    fireEvent.touchMove(document.body);
+    window.visualViewport?.dispatchEvent(new Event('resize'));
+    await wait(300);
+    expect(scrolled).toHaveLength(1);
+  });
+
+  it('gilt auch für Menge und Notiz einer Lieferung', async () => {
+    mockPoints([TANK]);
+    const { user } = await open();
+    await user.click(screen.getByRole('button', { name: 'Lieferung' }));
+    const amount = screen.getByLabelText('Menge (L)');
+    const note = screen.getByLabelText('Notiz (optional)');
+    root.dataset['keyboard'] = 'open';
+    act(() => amount.focus());
+    act(() => note.focus());
+    await waitFor(() => expect(scrolled).toEqual(expect.arrayContaining([amount, note])));
+    expect(amount).toHaveClass(ABOVE);
+    expect(note).toHaveClass(ABOVE);
+  });
+
+  it('holt das Feld über Meldung und Speichern-Leiste, sobald die Tastatur offen ist', async () => {
     mockPoints([HT, NT]);
     await open();
     act(() => field(HT).focus());
@@ -731,9 +798,7 @@ describe('RecordPanel — Bildschirmtastatur', () => {
     await waitFor(() => expect(scrolled).toEqual([field(HT)]));
     act(() => field(NT).focus());
     await waitFor(() => expect(scrolled).toEqual([field(HT), field(NT)]));
-    expect(field(HT)).toHaveClass(
-      'max-md:scroll-mb-[calc(var(--app-bottom)+var(--save-bar,5rem)+4.5rem)]',
-    );
+    expect(field(HT)).toHaveClass(ABOVE);
   });
 });
 
