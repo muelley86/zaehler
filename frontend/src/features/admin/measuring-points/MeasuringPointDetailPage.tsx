@@ -1178,7 +1178,7 @@ function BackLink() {
   return (
     <Link
       to="/admin/messstellen"
-      className="inline-flex items-center gap-1 text-caption font-semibold text-primary-deep transition-colors hover:text-primary-deep"
+      className="hidden items-center gap-1 text-caption font-semibold text-primary-deep transition-colors hover:text-primary-deep md:inline-flex"
     >
       <ArrowLeft size={14} />
       Messstellen

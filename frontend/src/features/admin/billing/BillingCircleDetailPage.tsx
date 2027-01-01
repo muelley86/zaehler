@@ -142,7 +142,7 @@ export function BillingCircleDetailPage() {
     <>
       <Link
         to="/admin/abrechnungskreise"
-        className="mb-2 inline-flex items-center gap-1 text-body text-primary-deep"
+        className="mb-2 hidden items-center gap-1 text-body text-primary-deep md:inline-flex"
       >
         <ArrowLeft size={16} /> Abrechnungskreise
       </Link>

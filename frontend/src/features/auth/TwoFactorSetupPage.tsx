@@ -10,6 +10,8 @@
 
 import { ShieldAlert } from 'lucide-react';
 
+import { LargeTitle } from '@/components/ui';
+
 import { TwoFactorSection } from '@/features/auth/TwoFactorSection';
 
 export function TwoFactorSetupPage() {
@@ -21,9 +23,7 @@ export function TwoFactorSetupPage() {
             <ShieldAlert size={26} strokeWidth={2.5} />
           </div>
           <div>
-            <div className="text-title-2 tracking-tight text-label">
-              Zwei-Faktor-Authentisierung erforderlich
-            </div>
+            <LargeTitle title="Zwei-Faktor-Authentisierung erforderlich" sticky={false} />
             <div className="mt-1 text-body text-secondary">
               Für Admin-Konten ist 2FA auf dieser Instanz verpflichtend. Richte sie jetzt ein, um
               fortzufahren.

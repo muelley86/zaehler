@@ -399,7 +399,19 @@ export function RecordReadingPage() {
   return (
     <PageContainer>
       <div className="space-y-5">
-        <LargeTitle title="Erfassen" />
+        <LargeTitle
+          title="Erfassen"
+          headerAction={
+            <button
+              type="button"
+              onClick={() => setScannerOpen(true)}
+              aria-label="QR-Code scannen"
+              className="flex h-11 w-11 items-center justify-center rounded-full"
+            >
+              <QrCode size={22} />
+            </button>
+          }
+        />
 
         <StaleDataHint servedAt={servedAt} fromCache={fromCache} />
 
@@ -436,7 +448,7 @@ export function RecordReadingPage() {
                 onClick={() => setScannerOpen(true)}
                 aria-label="QR-Code scannen"
                 title="QR-Code scannen"
-                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-pill border-hairline border-border bg-fill text-secondary transition-colors hover:bg-fill-strong hover:text-label"
+                className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-pill border-hairline border-border bg-fill text-secondary transition-colors hover:bg-fill-strong hover:text-label md:inline-flex"
               >
                 <QrCode size={20} />
               </button>
