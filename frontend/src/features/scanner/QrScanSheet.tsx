@@ -21,6 +21,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Camera, X } from 'lucide-react';
 
+import { useScrollLock } from '@/components/ui/useScrollLock';
 import { useLatestRef } from '@/lib/useLatestRef';
 import { parseScannedUrl } from './parseScannedUrl';
 
@@ -321,19 +322,17 @@ export function QrScanSheet({ open, onClose }: QrScanSheetProps) {
     // über die Refs und vermeiden dadurch unnötige Stream-Neustarts.
   }, [open, teardown, navigateRef, onCloseRef]);
 
-  // Body-Scroll-Lock + ESC analog zur Sheet-Komponente. Der Scanner braucht
+  // Scrollsperre + ESC analog zur Sheet-Komponente. Der Scanner braucht
   // ein eigenes Layout (Vollbild Video), darum kein Re-Use des Sheet-UI.
+  useScrollLock(open);
   useEffect(() => {
     if (!open) return;
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape') onCloseRef.current();
     }
     document.addEventListener('keydown', onKey);
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
     return () => {
       document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = previous;
     };
   }, [open, onCloseRef]);
 

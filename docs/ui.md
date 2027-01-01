@@ -109,6 +109,8 @@
   - **Erfassungsliste** (`readingsListCache.ts`): Einträge und Filter stehen nach Zurück sofort
     wieder da. Nur im Arbeitsspeicher, geleert mit den übrigen Nutzer-Caches in `AuthProvider`.
 - Dialoge (`components/ui/Sheet.tsx`): am Handy an der Kopfzeile nach unten wegziehbar.
+  Der Hintergrund wird an `html` gesperrt (`useScrollLock`), nie an `body`: sonst springt die Seite
+  auf Position 0.
 - Seitenüberschrift (`components/ui/LargeTitle.tsx`): einzige Quelle der `h1`. Am Handy steht sie per
   Portal in der Kopfzeile, `headerAction` ergänzt dort einen Knopf; `trailing` und `subtitle` bleiben
   auf der Seite. Ab 768 px steht der Titel auf der Seite und bleibt beim Scrollen oben stehen.

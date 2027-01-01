@@ -27,6 +27,20 @@ function OpenerHarness() {
 }
 
 describe('Sheet', () => {
+  it('sperrt den Hintergrund an html statt body, sonst springt die Seite nach oben', () => {
+    const sheet = (open: boolean) => (
+      <Sheet open={open} onClose={() => {}} title="T">
+        <div>Inhalt</div>
+      </Sheet>
+    );
+    const { rerender } = render(sheet(true));
+    expect(document.documentElement.style.overflow).toBe('hidden');
+    expect(document.body.style.overflow).toBe('');
+
+    rerender(sheet(false));
+    expect(document.documentElement.style.overflow).toBe('');
+  });
+
   it('setzt role=dialog, aria-modal und verknüpft den Titel per aria-labelledby', () => {
     render(
       <Sheet open onClose={() => {}} title="Mein Titel">

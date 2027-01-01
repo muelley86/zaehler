@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 import { cx } from './cx';
+import { useScrollLock } from './useScrollLock';
 import { useSheetDrag } from './useSheetDrag';
 
 // Auswahl deckt die im Sheet üblichen Steuerelemente ab (Buttons, Inputs,
@@ -70,16 +71,7 @@ export function Sheet({
     };
   }, [open]);
 
-  // Body-Scroll während offenem Sheet sperren — sonst kann auf iOS der
-  // Hintergrund unter dem Backdrop weiter mitscrollen.
-  useEffect(() => {
-    if (!open) return;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = previous;
-    };
-  }, [open]);
+  useScrollLock(open);
 
   // Tab-Trap AM PANEL (nicht an document) — an den Rändern der
   // fokussierbaren Liste zyklisch wrappen. Bewusst nicht global, damit ein
