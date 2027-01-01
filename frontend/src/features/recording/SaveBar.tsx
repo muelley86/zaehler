@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { Check } from 'lucide-react';
 
 import { Button, cx } from '@/components/ui';
@@ -13,6 +14,25 @@ interface SaveBarProps {
   success: string | null;
 }
 
+/** Am Handy ist die Leiste fest; was darüber schwebt, braucht ihre Höhe (`--save-bar`). */
+function usePublishedHeight() {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const bar = ref.current;
+    if (!bar || typeof ResizeObserver === 'undefined') return;
+    const { style } = document.documentElement;
+    const observer = new ResizeObserver(() =>
+      style.setProperty('--save-bar', `${bar.offsetHeight}px`),
+    );
+    observer.observe(bar);
+    return () => {
+      observer.disconnect();
+      style.removeProperty('--save-bar');
+    };
+  }, []);
+  return ref;
+}
+
 /**
  * Speichern-Leiste samt Rückmeldung. Die Meldungen stehen bewusst hier und
  * nicht am Formularende: auf dem Smartphone klebt die Leiste im Sichtbereich,
@@ -20,8 +40,10 @@ interface SaveBarProps {
  */
 export function SaveBar(props: SaveBarProps) {
   const { label = 'Speichern', busy, disabled, error, held, warning, success } = props;
+  const ref = usePublishedHeight();
   return (
     <div
+      ref={ref}
       data-testid="save-bar"
       className="fixed right-0 bottom-(--app-bottom) left-0 z-20 space-y-2 border-t-hairline border-border bg-surface-high px-4 py-3 md:static md:bottom-auto md:border-0 md:bg-transparent md:p-0 md:pt-2"
     >

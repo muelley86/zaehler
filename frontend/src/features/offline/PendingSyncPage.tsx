@@ -10,6 +10,7 @@ import { CheckCircle2, RefreshCw } from 'lucide-react';
 
 import { Button, EmptyState, LargeTitle, Section, Sheet } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
+import { refreshOverview } from '@/features/overview/overviewStore';
 import { formatDateTimeDe, formatDe } from '@/lib/format';
 import type { OutboxReading } from '@/lib/offline/db';
 import {
@@ -93,6 +94,7 @@ export function PendingSyncPage() {
     if (!window.confirm('Diesen Eintrag endgültig verwerfen?')) return;
     await discardItem(item.id);
     closeDetail();
+    void refreshOverview();
   }
 
   async function handleRetry(item: OutboxReading) {

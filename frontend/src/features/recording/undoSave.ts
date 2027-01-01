@@ -13,22 +13,26 @@ async function deleteReading(id: number): Promise<boolean> {
   }
 }
 
-async function countWithdrawn(itemIds: string[]): Promise<number> {
-  if (itemIds.length === 0) return 0;
+/** `sending`: schon versucht oder weg, also nicht mehr zurückzuholen. */
+async function withdraw(itemIds: string[]): Promise<{ removed: number; sending: number }> {
+  if (itemIds.length === 0) return { removed: 0, sending: 0 };
   try {
-    return (await withdrawItems(itemIds)).withdrawn.length;
+    const { withdrawn, tooLate } = await withdrawItems(itemIds);
+    return { removed: withdrawn.length, sending: tooLate.length };
   } catch {
-    return 0; // IndexedDB nicht nutzbar: Alle zählen als gescheitert.
+    return { removed: 0, sending: 0 }; // IndexedDB nicht nutzbar: Alle zählen als gescheitert.
   }
 }
 
 export async function undoSave(saved: {
   readingIds: number[];
   itemIds: string[];
-}): Promise<{ removed: number; failed: number }> {
-  let removed = await countWithdrawn(saved.itemIds);
+}): Promise<{ removed: number; failed: number; sending: number }> {
+  const queued = await withdraw(saved.itemIds);
+  let removed = queued.removed;
   for (const id of saved.readingIds) {
     if (await deleteReading(id)) removed += 1;
   }
-  return { removed, failed: saved.readingIds.length + saved.itemIds.length - removed };
+  const failed = saved.readingIds.length + saved.itemIds.length - removed;
+  return { removed, failed, sending: queued.sending };
 }

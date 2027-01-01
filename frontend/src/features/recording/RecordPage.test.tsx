@@ -1299,3 +1299,102 @@ describe('RecordPage — gemerkte Eingaben', () => {
     }
   });
 });
+
+describe('RecordPage — Rückgängig', () => {
+  const OLD = '2026-07-01T10:00:00Z';
+  const stateOf = (value: string) => ({
+    register_id: 100,
+    physical_meter_id: 10,
+    obis_code: '1.8.0',
+    label: 'Bezug',
+    unit: 'kWh',
+    is_active: true,
+    accepts_deliveries: false,
+    last_reading_at: OLD,
+    last_reading_value: value,
+    current_value: value,
+    refilled_since: '0',
+  });
+
+  function mockServer() {
+    let value = '100';
+    _mockListEndpoints([_mp()]);
+    server.use(
+      http.get('/api/v1/measuring-points/:id/state', () => HttpResponse.json([stateOf(value)])),
+      http.post('/api/v1/readings', () => {
+        value = '150';
+        return HttpResponse.json({ id: 7 }, { status: 201 });
+      }),
+      http.delete('/api/v1/readings/:id', () => {
+        value = '100';
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+  }
+
+  const field = () => screen.getByRole('textbox', { name: /^Bezug / });
+
+  async function saveValue(user: ReturnType<typeof userEvent.setup>, value: string) {
+    await user.type(field(), value);
+    await user.click(screen.getByRole('button', { name: 'Speichern' }));
+  }
+
+  beforeEach(() => {
+    globalThis.indexedDB = new IDBFactory();
+    resetOfflineDbForTests();
+    authState.id = 1;
+  });
+
+  it('meldet den Erfolg einmal und stellt den alten Stand wieder her', async () => {
+    mockServer();
+    const user = userEvent.setup();
+    renderWithRouter(<RecordPage />);
+    await waitFor(() => expect(field()).toHaveAccessibleDescription(/100 kWh/));
+    await saveValue(user, '150');
+    await waitFor(() => expect(field()).toHaveAccessibleDescription(/150 kWh/));
+    expect(screen.getAllByText('1 Stand gespeichert.')).toHaveLength(1);
+    expect(screen.getByTestId('undo-notice')).toHaveTextContent('1 Stand gespeichert.');
+
+    await user.click(screen.getByRole('button', { name: 'Speichern' }));
+    expect(screen.getByTestId('record-error')).toHaveTextContent('mindestens einen Wert');
+    expect(screen.getByTestId('record-success')).toHaveTextContent('1 Stand gespeichert.');
+
+    await user.click(screen.getByRole('button', { name: 'Rückgängig' }));
+    expect(await screen.findByText('Rückgängig gemacht.')).toBeInTheDocument();
+    await waitFor(() => expect(field()).toHaveAccessibleDescription(/100 kWh/));
+    expect(field()).toHaveValue('');
+    expect(screen.queryByText(/gespeichert/)).not.toBeInTheDocument();
+  });
+
+  it('zweites Speichern ersetzt die Meldung', async () => {
+    mockServer();
+    const user = userEvent.setup();
+    renderWithRouter(<RecordPage />);
+    await screen.findByText('Bezug');
+    server.use(http.delete('/api/v1/readings/:id', () => HttpResponse.error()));
+    await saveValue(user, '150');
+    await user.click(await screen.findByRole('button', { name: 'Rückgängig' }));
+    await screen.findByText(/ließ sich nicht löschen/);
+
+    await saveValue(user, '160');
+    expect(await screen.findByRole('button', { name: 'Rückgängig' })).toBeEnabled();
+    expect(screen.queryByText(/ließ sich nicht löschen/)).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('undo-notice')).toHaveLength(1);
+  });
+
+  it('nach einem Benutzerwechsel ist die Meldung weg', async () => {
+    mockServer();
+    const user = userEvent.setup();
+    const view = renderWithRouter(<RecordPage />);
+    await screen.findByText('Bezug');
+    await saveValue(user, '150');
+    await screen.findByTestId('undo-notice');
+    authState.id = 2;
+    try {
+      view.rerender(<RecordPage />);
+      expect(screen.queryByTestId('undo-notice')).not.toBeInTheDocument();
+    } finally {
+      authState.id = 1;
+    }
+  });
+});

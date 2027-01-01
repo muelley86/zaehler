@@ -167,7 +167,8 @@ export async function submitForm(submit: FormSubmit): Promise<void> {
   const form = readForm(key);
   const entries = entriesOf(registers, form);
   if (typeof entries === 'string') {
-    showMessages(key, errorOnly(entries));
+    // Ein „Speichern“ zu viel verdrängt weder Erfolg noch Foto-Hinweis.
+    showMessages(key, { ...form.messages, error: entries });
     return;
   }
   await send(submit, { entries, input: readingInput(form.time), acknowledged: new Map() });

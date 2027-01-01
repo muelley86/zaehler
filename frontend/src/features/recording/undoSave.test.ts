@@ -36,7 +36,11 @@ describe('undoSave', () => {
     );
     const { itemIds } = await enqueueGroup({ userId: 1, readings: [READING], photos: [] });
 
-    expect(await undoSave({ readingIds: [7, 8], itemIds })).toEqual({ removed: 3, failed: 0 });
+    expect(await undoSave({ readingIds: [7, 8], itemIds })).toEqual({
+      removed: 3,
+      failed: 0,
+      sending: 0,
+    });
     expect(deleted).toEqual(['7', '8']);
     expect(await listItems(1)).toHaveLength(0);
   });
@@ -52,6 +56,7 @@ describe('undoSave', () => {
     expect(await undoSave({ readingIds: [1, 2, 3], itemIds: [] })).toEqual({
       removed: 1,
       failed: 2,
+      sending: 0,
     });
   });
 
@@ -63,7 +68,11 @@ describe('undoSave', () => {
     });
     await claimItem(itemIds[0] ?? '');
 
-    expect(await undoSave({ readingIds: [], itemIds })).toEqual({ removed: 1, failed: 1 });
+    expect(await undoSave({ readingIds: [], itemIds })).toEqual({
+      removed: 1,
+      failed: 1,
+      sending: 1,
+    });
     expect((await listItems(1)).map((item) => item.id)).toEqual([itemIds[0]]);
   });
 });

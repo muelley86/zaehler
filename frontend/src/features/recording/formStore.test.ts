@@ -7,9 +7,11 @@ import {
   clearRecordForms,
   editForm,
   endSavesOfOthers,
+  forgetReport,
   readForm,
   renewForm,
   resetRecordFormsForTests,
+  showMessages,
   watchForm,
 } from './formStore';
 import { readDraft } from './recordDraft';
@@ -89,4 +91,22 @@ describe('formStore', () => {
     expect(readForm(KEY).values).toEqual({ 100: '5' });
     spy.mockRestore();
   });
+});
+
+it('forgetReport verwirft Erfolg und Foto-Hinweis, nicht den Fehler', () => {
+  const key = { userId: 1, mpId: 1 };
+  showMessages(key, {
+    error: 'Fehler',
+    success: '1 Stand gespeichert.',
+    photoWarning: 'Fotos werden an die offline gespeicherten Einträge angehängt.',
+  });
+  forgetReport(key);
+  expect(readForm(key).messages).toEqual({ error: 'Fehler', success: null, photoWarning: null });
+});
+
+it('eine neue Eingabe löscht die alte Erfolgsmeldung', () => {
+  const key = { userId: 1, mpId: 1 };
+  showMessages(key, { ...NO_MESSAGES, success: '1 Stand gespeichert.' });
+  editForm(key, () => ({ note: 'x' }));
+  expect(readForm(key).messages.success).toBeNull();
 });

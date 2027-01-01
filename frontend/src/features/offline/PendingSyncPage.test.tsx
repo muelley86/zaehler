@@ -5,6 +5,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 import { AuthContext } from '@/features/auth/auth-context';
 import type { AuthState } from '@/features/auth/auth-context';
+import * as overviewStore from '@/features/overview/overviewStore';
 import { resetOfflineDbForTests } from '@/lib/offline/db';
 import { enqueueGroup, getGroupPhotos, listItems, updateItem } from '@/lib/offline/outbox';
 import { OnlineStatusContext } from './offline-context';
@@ -80,4 +81,47 @@ it('ein abgelehnter Eintrag lässt sich erneut versuchen und behält seine Fotos
   const item = (await listItems(1))[0];
   expect(item).toMatchObject({ status: 'pending', lastError: null, serverErrors: 0 });
   expect(await getGroupPhotos(item?.groupId ?? '')).toHaveLength(1);
+});
+
+it('nach dem Verwerfen zählt die Übersicht neu', async () => {
+  const refresh = vi.spyOn(overviewStore, 'refreshOverview').mockResolvedValue();
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
+  await enqueueGroup({
+    userId: 1,
+    readings: [
+      {
+        registerId: 1,
+        mpName: 'Keller',
+        registerLabel: 'Bezug',
+        registerUnit: 'kWh',
+        obisCode: '1.8.0',
+        value: '5',
+        readingAt: '2026-05-01T10:00:00Z',
+        note: null,
+      },
+    ],
+    photos: [],
+  });
+  render(
+    <AuthContext.Provider value={auth}>
+      <OnlineStatusContext.Provider
+        value={{
+          isOnline: true,
+          pendingCount: 1,
+          oldestPendingAt: null,
+          syncPhase: 'idle',
+          lastSyncAt: null,
+          runSyncNow: vi.fn(),
+        }}
+      >
+        <PendingSyncPage />
+      </OnlineStatusContext.Provider>
+    </AuthContext.Provider>,
+  );
+  fireEvent.click(await screen.findByTestId('pending-sync-item'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Verwerfen' }));
+
+  await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+  expect(await listItems(1)).toHaveLength(0);
+  vi.restoreAllMocks();
 });

@@ -40,7 +40,7 @@ interface FormEvents {
   /** Ein Speichern ist zu Ende, auch eines, das eine frühere Instanz begonnen hat. */
   onSettled: () => void;
   /** Das Erfassen ist vor dieser Ansicht fertig geworden; genau einmal. */
-  onFinished: (stored: StoredReading[]) => void;
+  onFinished: (stored: StoredReading[], message: string) => void;
 }
 
 export function useRecordForm(
@@ -68,8 +68,8 @@ export function useRecordForm(
 
   useEffect(() => {
     if (finished.length === 0) return;
-    const stored = takeFinished(key);
-    if (stored.length > 0) onFinished(stored);
+    const done = takeFinished(key);
+    if (done) onFinished(done.stored, done.message);
   }, [finished, key, onFinished]);
   return { form, actions };
 }

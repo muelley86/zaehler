@@ -33,7 +33,7 @@ interface RecordPanelProps {
    * Genau einmal je Erfassen, sobald keine Warnung und kein Fehlschlag mehr offen
    * ist. Wird es ohne Ansicht oder erst am nächsten Tag fertig, kommt nichts.
    */
-  onSaved: (group: SavedGroup) => void;
+  onSaved: (group: SavedGroup, message: string) => void;
 }
 
 /**
@@ -61,13 +61,11 @@ function PanelContent({ mp, data, suggestedMonth, saveLabel, onSaved }: PanelCon
   const { id: mpId, name: mpName } = mp;
   const key = useMemo(() => ({ userId, mpId }), [userId, mpId]);
   const onFinished = useCallback(
-    (stored: StoredReading[]) =>
-      onSaved({
-        mpId,
-        mpName,
-        readingIds: stored.flatMap(({ readingId }) => (readingId === null ? [] : [readingId])),
-        itemIds: stored.flatMap(({ itemId }) => (itemId === null ? [] : [itemId])),
-      }),
+    (stored: StoredReading[], message: string) => {
+      const readingIds = stored.flatMap(({ readingId }) => (readingId === null ? [] : [readingId]));
+      const itemIds = stored.flatMap(({ itemId }) => (itemId === null ? [] : [itemId]));
+      onSaved({ mpId, mpName, readingIds, itemIds }, message);
+    },
     [mpId, mpName, onSaved],
   );
   // Hier statt im Formular: Der Wechsel zu „Lieferung“ verwirft sonst die Fotos.
@@ -79,7 +77,7 @@ function PanelContent({ mp, data, suggestedMonth, saveLabel, onSaved }: PanelCon
   function handleDelivered() {
     reloadStates();
     void refreshOverview();
-    onFinished([]);
+    onFinished([], ''); // Die Lieferung meldet ihr Formular selbst.
   }
 
   return (

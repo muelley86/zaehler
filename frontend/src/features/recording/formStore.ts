@@ -234,11 +234,26 @@ export function finishIfDone(key: FormKey, registerIds: number[]): boolean {
   return true;
 }
 
-/** Holt das fertige Erfassen ab; jeder weitere Aufruf liefert eine leere Liste. */
-export function takeFinished(key: FormKey): StoredReading[] {
+export interface Finished {
+  stored: StoredReading[];
+  /** Erfolgsmeldung; ab jetzt zeigt sie die Ansicht, nicht mehr das Formular. */
+  message: string;
+}
+
+/** Holt das fertige Erfassen ab; jeder weitere Aufruf liefert `null`. */
+export function takeFinished(key: FormKey): Finished | null {
   const form = readForm(key);
-  if (form.finished.length > 0) write(key, { ...form, finished: [] });
-  return form.finished;
+  const { finished: stored, messages } = form;
+  if (stored.length === 0) return null;
+  write(key, { ...form, finished: [], messages: { ...messages, success: null } });
+  return { stored, message: messages.success ?? storedMessage(stored) };
+}
+
+/** Nach „Rückgängig“ stimmen die Hinweise zum Gespeicherten nicht mehr. */
+export function forgetReport(key: FormKey): void {
+  const form = readForm(key);
+  const messages = { ...form.messages, success: null, photoWarning: null };
+  write(key, { ...form, messages });
 }
 
 /**

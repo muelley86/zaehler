@@ -30,6 +30,9 @@ export interface RecordData {
 
 type PointsData = Pick<RecordData, 'points' | 'error' | 'servedAt' | 'fromCache'>;
 
+/** Stände wurden gelöscht („Rückgängig“); die sichtbaren neu laden. */
+export const READINGS_CHANGED_EVENT = 'meters:readings-changed';
+
 const LOADING: PointsData = { points: null, error: null, servedAt: null, fromCache: false };
 const OFFLINE_WITHOUT_DATA =
   'Offline — noch keine gespeicherten Daten. Bitte die Seite einmal öffnen, während der Server erreichbar ist.';
@@ -163,8 +166,11 @@ export function useRecordData(mpId: number | null): RecordData {
   }, [selectedId, userId, reloads]);
 
   useEffect(() => {
-    window.addEventListener(SYNCED_EVENT, reloadStates);
-    return () => window.removeEventListener(SYNCED_EVENT, reloadStates);
+    const events = [SYNCED_EVENT, READINGS_CHANGED_EVENT];
+    for (const name of events) window.addEventListener(name, reloadStates);
+    return () => {
+      for (const name of events) window.removeEventListener(name, reloadStates);
+    };
   }, [reloadStates]);
 
   const merged = useMemo(() => overlayPending(known, pending), [known, pending]);

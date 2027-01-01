@@ -131,7 +131,7 @@ const save = () => screen.getByRole('button', { name: 'Speichern' });
 const isoAt = (hour: number, minute = 0) => new Date(2027, 0, 1, hour, minute).toISOString();
 
 async function open(props: Partial<Parameters<typeof RecordPanel>[0]> = {}) {
-  const onSaved = vi.fn<(group: SavedGroup) => void>();
+  const onSaved = vi.fn<(group: SavedGroup, message: string) => void>();
   const view = renderWithRouter(
     <RecordPanel mpId={1} suggestedMonth={null} onSaved={onSaved} {...props} />,
   );
@@ -429,9 +429,12 @@ describe('RecordPanel — Warnungen und Abschluss', () => {
     await user.click(confirm());
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
     expect(onSaved.mock.calls).toEqual([
-      [{ mpId: 1, mpName: 'Haus', readingIds: [1100, 1101], itemIds: [] }],
+      [
+        { mpId: 1, mpName: 'Haus', readingIds: [1100, 1101], itemIds: [] },
+        expect.stringContaining('2 Stände gespeichert'),
+      ],
     ]);
-    expect(screen.getByTestId('record-success')).toHaveTextContent('2 Stände gespeichert');
+    expect(screen.queryByTestId('record-success')).not.toBeInTheDocument();
   });
 
   it('zurückgehaltenes Feld geleert: fertig, sobald es verlassen wird', async () => {
@@ -440,7 +443,7 @@ describe('RecordPanel — Warnungen und Abschluss', () => {
     expect(onSaved).not.toHaveBeenCalled(); // Es könnte gleich ein neuer Wert folgen.
     await user.click(row('Zeitpunkt'));
     expect(onSaved.mock.calls).toEqual([
-      [{ mpId: 1, mpName: 'Haus', readingIds: [1100], itemIds: [] }],
+      [{ mpId: 1, mpName: 'Haus', readingIds: [1100], itemIds: [] }, '1 Stand gespeichert.'],
     ]);
   });
 
@@ -642,21 +645,17 @@ describe('RecordPanel — Warnungen und Abschluss', () => {
     expect(again.onSaved).not.toHaveBeenCalled();
   });
 
-  it('neue Eingabe löscht die alte Erfolgsmeldung; „Speichern“ ohne Wert erklärt, was fehlt', async () => {
+  it('reicht die Erfolgsmeldung weiter; „Speichern“ ohne Wert erklärt, was fehlt', async () => {
     mockPoints([HT]);
     mockReadings();
-    const { user } = await open();
+    const { user, onSaved } = await open();
     await user.type(field(HT), '110');
     await user.click(save());
-    await screen.findByTestId('record-success');
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1));
+    expect(onSaved.mock.calls[0]?.[1]).toBe('1 Stand gespeichert.');
+    expect(screen.queryByTestId('record-success')).not.toBeInTheDocument();
     await user.click(save());
     expect(screen.getByTestId('record-error')).toHaveTextContent('mindestens einen Wert');
-
-    await user.type(field(HT), '120');
-    await user.click(save());
-    await screen.findByTestId('record-success');
-    await user.type(field(HT), '1');
-    expect(screen.queryByTestId('record-success')).not.toBeInTheDocument();
   });
 
   it('Safari (Knopf bekommt keinen Fokus): geleertes Feld und „Speichern“ ohne Fehlermeldung', async () => {
@@ -675,7 +674,7 @@ describe('RecordPanel — Warnungen und Abschluss', () => {
     server.use(
       http.post('/api/v1/readings/:id/photos', () => HttpResponse.json({ id: 1 }, { status: 201 })),
     );
-    const { user } = await open();
+    const { user, onSaved } = await open();
     await user.type(field(HT), '110');
     await user.type(field(NT), '120');
     await user.click(row('Foto'));
@@ -688,9 +687,7 @@ describe('RecordPanel — Warnungen und Abschluss', () => {
     await user.click(first!);
     await user.upload(input, photo('c.jpg'));
     await user.click(confirm());
-    await waitFor(() =>
-      expect(screen.getByTestId('record-success')).toHaveTextContent(/2 Stände.*3 Fotos angehängt/),
-    );
+    await waitFor(() => expect(onSaved.mock.calls[0]?.[1]).toMatch(/2 Stände.*3 Fotos angehängt/));
   });
 
   it('das Feld verweist auf Hinweis und Warnung und ist nach der Serverwarnung ungültig', async () => {
@@ -750,12 +747,10 @@ describe('RecordPanel — Stand und Lieferung', () => {
     await user.type(screen.getByLabelText('Menge (L)'), '500');
     await user.click(save());
     await waitFor(() =>
-      expect(onSaved).toHaveBeenCalledWith({
-        mpId: 1,
-        mpName: 'Haus',
-        readingIds: [],
-        itemIds: [],
-      }),
+      expect(onSaved).toHaveBeenCalledWith(
+        { mpId: 1, mpName: 'Haus', readingIds: [], itemIds: [] },
+        '',
+      ),
     );
     await user.click(screen.getByRole('button', { name: 'Stand' }));
     expect(within(row('Foto')).getByText('1 Foto')).toBeInTheDocument();
