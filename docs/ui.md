@@ -110,6 +110,14 @@
   - Ein „Zurück"-Link über dem Titel (Detailseiten) bleibt nicht stehen, nur der Titel.
   - Mobil bleibt alles wie zuvor: Seiten-Container und `<main>` behalten dort
     `overflow-hidden`/`auto`, sticky Header und Tab-Leiste liegen außerhalb von `<main>`.
+- Messstellen-Detailseite (`features/admin/measuring-points/MeasuringPointDetailPage.tsx`):
+  - Verbrauchskurve: Summe und Durchschnitt je Einheit und Richtung (`consumptionTotals`),
+    nie h mit L oder Bezug mit Einspeisung (OBIS `2.8.x`) addieren. Der Durchschnitt teilt
+    durch die Zahl der Perioden: HT und NT zählen als eine, maßgeblich ist das Register mit
+    den meisten Werten. Der Tooltip zeigt je Register dessen eigene Einheit.
+  - Register ▸ Bearbeiten (nur Heizung): Schalter „Nachfüllbar (Lieferungen)“ je Register,
+    speichert sofort, Ablehnung erscheint am Register. Bei Fernwärme nur sichtbar, wenn er
+    fälschlich an ist.
 - Navigation zur Abrechnung für Nicht-Admins: Erfasser und Leser mit dem Merkmal
   „Abrechnung" bekommen in der Sidebar einen Abschnitt „Abrechnung" mit dem Eintrag
   „Abrechnungskreise" und unter Einstellungen (`/mehr`, mobil der einzige Einstieg)
