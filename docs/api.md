@@ -72,6 +72,10 @@ Alle Endpoints unter `/api/v1`. Fehler im RFC-7807-Format
 - `PATCH /physical-meters/{id}`
 - `POST /physical-meters/{id}/registers`
 - `PATCH|DELETE /registers/{id}`
+  - `PATCH`: `label`, `unit`, `is_active`, `max_value`, `accepts_deliveries`; die
+    Monatswerte des Registers werden danach neu berechnet. `accepts_deliveries: false`
+    → 409, solange Lieferungen am Register hängen.
+  - `DELETE` → 409, solange Ablesungen oder Lieferungen am Register hängen.
 
 ## Virtual Measuring Points
 

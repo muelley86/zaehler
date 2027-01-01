@@ -390,6 +390,27 @@ Sitzung im Browser ist nicht mehr gültig. Seite neu laden, anmelden, Upload wie
 Läuft der Upload über einen Reverse-Proxy, braucht dieser ein ausreichendes Body-Limit
 (siehe `deploy/lxc/README.md`).
 
+### Heizung zeigt negative oder viel zu hohe Werte
+
+**Negativer Verbrauch** bei Betriebsstunden oder einem Wärmemengenzähler: Das Register
+ist als „Nachfüllbar (Lieferungen)“ eingestellt. Die App rechnet es dann wie einen Tank,
+dessen Stand beim Verbrauch sinkt (ab v2.100.0 änderbar):
+
+1. Als Admin Verwaltung ▸ Messstellen ▸ Heizung öffnen.
+2. Im Abschnitt „Register“ auf **Bearbeiten** tippen.
+3. „Nachfüllbar (Lieferungen)“ bei diesem Register ausschalten. Gespeichert wird sofort,
+   die Ablesungen bleiben, der Verbrauch wird neu berechnet.
+
+An bleibt der Schalter nur bei Tankstand oder Vorrat. Sind zum Register schon Lieferungen
+erfasst, lehnt die App das Ausschalten ab; erst die Lieferungen löschen.
+
+**Viel zu hoher Verbrauch vor der ersten echten Ablesung:** Die Heizung lief schon, wurde
+aber mit dem Anfangsstand 0 angelegt. Die App verteilt dann den ganzen Zählerstand auf die
+Zeit seit dem Einbaudatum. Unter „Erfassungen“ die Ablesung mit der Notiz „Anfangsstand“
+und dem Wert 0 löschen, dann beginnt die Rechnung mit der ersten echten Ablesung. Beim
+Anlegen vermeidest du das, indem du als Anfangsstand den tatsächlichen Stand einträgst
+oder das Feld leerst (bei Betriebsstunden ist 0 vorbelegt).
+
 ### Container neu aufsetzen
 
 Geht jederzeit gefahrlos, **solange** du die `/opt/zaehler/data/`- und
@@ -697,7 +718,8 @@ Commit-Nachrichten:
 | `feat:` | Minor-Bump (z. B. 1.0.0 → 1.1.0) |
 | `fix:` | Patch-Bump (z. B. 1.0.0 → 1.0.1) |
 | `feat!:` oder Footer `BREAKING CHANGE:` | Major-Bump (1.0.0 → 2.0.0) |
-| `chore:` / `docs:` / `refactor:` | kein Bump, aber im Changelog gelistet |
+| `perf:` / `refactor:` / `docs:` | Patch-Bump, im Changelog gelistet |
+| `chore:` / `test:` / `ci:` / `build:` / `style:` | kein Release, nicht im Changelog |
 
 Der Workflow läuft so ab:
 
@@ -710,6 +732,11 @@ Der Workflow läuft so ab:
 4. Wenn du released-bereit bist: PR auf GitHub mergen.
 5. release-please pusht den Tag (`v1.1.0`), legt das **GitHub-Release**
    mit Changelog-Auszug und ZIP-Download an, fertig.
+
+**Squash oder Merge-Commit?** Ein Squash ergibt genau einen Changelog-Eintrag (den
+PR-Titel). Das passt für einen PR mit einem Thema. Enthält ein PR viele eigenständige
+Änderungen, „Create a merge commit“ wählen: Dann steht jeder Commit einzeln im Changelog
+(so bei v2.100.0). Der Release-PR selbst wird per Squash gemergt.
 
 So bekommst du **keinen Tag pro Push**, sondern ein sauber gebündeltes
 Release wenn du es willst — und das `CHANGELOG.md` schreibt sich selbst.
@@ -824,8 +851,8 @@ Sinnvolle Trigger:
 - **Vor einer riskanten Änderung** — eine letzte stabile Version, auf
   die du via `rollback` zurückkannst.
 
-Nicht so dringend mergen bei reinen `chore:`/`docs:`/`refactor:`-
-Commits — die ändern keine Versionsnummer, sondern nur den Changelog.
+Nicht so dringend mergen bei reinen `docs:`/`refactor:`-Commits — am Verhalten
+der App ändert sich dadurch nichts.
 
 Solange der Release-PR offen ist, kannst du dir den Diff anschauen
 (GitHub → Pull-Requests → "chore(main): release …") — und siehst auf
