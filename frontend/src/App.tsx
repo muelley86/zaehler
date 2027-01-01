@@ -29,8 +29,8 @@ import { AdminLayout } from '@/features/admin/AdminLayout';
 const DashboardPage = lazy(() =>
   import('@/features/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage })),
 );
-const RecordReadingPage = lazy(() =>
-  import('@/features/readings/RecordReadingPage').then((m) => ({ default: m.RecordReadingPage })),
+const RecordPage = lazy(() =>
+  import('@/features/recording/RecordPage').then((m) => ({ default: m.RecordPage })),
 );
 const ReadingsListPage = lazy(() =>
   import('@/features/readings/ReadingsListPage').then((m) => ({ default: m.ReadingsListPage })),
@@ -264,7 +264,7 @@ export function App() {
             path="/erfassen"
             element={
               <RecorderOnly>
-                <RecordReadingPage />
+                <RecordPage />
               </RecorderOnly>
             }
           />

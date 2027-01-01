@@ -7,7 +7,7 @@ import type { MeasuringPointRead, RegisterRead, RegisterStateRead } from '@/lib/
 import type { OverviewItem } from './monthTable';
 
 /** Aktive Register des eingebauten Zählers, wie sie auch `/dashboard` liefert. */
-const activeRegisters = (mp: MeasuringPointRead): RegisterRead[] =>
+export const activeRegisters = (mp: MeasuringPointRead): RegisterRead[] =>
   mp.physical_meters
     .filter((meter) => meter.removed_at === null)
     .flatMap((meter) => meter.registers.filter((r) => r.is_active));

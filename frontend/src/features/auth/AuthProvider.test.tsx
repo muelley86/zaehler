@@ -25,6 +25,7 @@ import {
   readReadingsListSnapshot,
   saveReadingsListSnapshot,
 } from '@/features/readings/readingsListCache';
+import { readDraft, writeDraft } from '@/features/recording/recordDraft';
 import { AuthProvider } from './AuthProvider';
 import { useAuth } from './auth-context';
 
@@ -254,6 +255,45 @@ describe('AuthProvider — logout()', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Abmelden' }));
 
     await waitFor(() => expect(clearOverview).toHaveBeenCalled());
+  });
+});
+
+describe('AuthProvider — gemerkte Eingaben', () => {
+  const TODAY = '2026-07-10';
+  const draft = { values: { 100: '12' }, time: { kind: 'now' as const }, note: '' };
+  const unauthorized = () =>
+    HttpResponse.json({ title: 'Unauthorized', status: 401 }, { status: 401 });
+
+  beforeEach(() => writeDraft(testMe.id, 1, draft, TODAY));
+  afterEach(() => sessionStorage.clear());
+
+  it('Abmelden löscht Entwürfe', async () => {
+    server.use(
+      http.get('/api/v1/auth/me', () => HttpResponse.json(testMe)),
+      http.post('/api/v1/auth/logout', () => new HttpResponse(null, { status: 204 })),
+    );
+    render(
+      <AuthProvider>
+        <LogoutProbe />
+      </AuthProvider>,
+    );
+    expect(await screen.findByText('user:katrin')).toBeInTheDocument();
+    expect(readDraft(testMe.id, 1, TODAY)).toEqual(draft);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Abmelden' }));
+
+    await waitFor(() => expect(readDraft(testMe.id, 1, TODAY)).toBeNull());
+  });
+
+  it('abgelaufene Sitzung lässt Entwürfe stehen', async () => {
+    server.use(http.get('/api/v1/auth/me', unauthorized));
+    render(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>,
+    );
+    expect(await screen.findByText('kein-user')).toBeInTheDocument();
+    expect(readDraft(testMe.id, 1, TODAY)).toEqual(draft);
   });
 });
 

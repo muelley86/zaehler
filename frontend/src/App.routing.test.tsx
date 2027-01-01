@@ -42,8 +42,8 @@ vi.mock('@/features/auth/auth-context', () => ({
 vi.mock('@/features/dashboard/DashboardPage', () => ({
   DashboardPage: () => <div>dashboard-seite</div>,
 }));
-vi.mock('@/features/readings/RecordReadingPage', () => ({
-  RecordReadingPage: () => <div>erfassen-seite</div>,
+vi.mock('@/features/recording/RecordPage', () => ({
+  RecordPage: () => <div>erfassen-seite</div>,
 }));
 vi.mock('@/features/readings/ReadingsListPage', () => ({
   ReadingsListPage: () => <div>erfassungen-seite</div>,

@@ -5,7 +5,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { server } from '@/tests/server';
 import { resetOfflineDbForTests } from './db';
-import { enqueueGroup, getGroupPhotos, listItems, withdrawItems } from './outbox';
+import {
+  acknowledgeConflict,
+  enqueueGroup,
+  getGroupPhotos,
+  listItems,
+  withdrawItems,
+} from './outbox';
 import * as outbox from './outbox';
 import { MAX_SERVER_ERRORS, getSyncPhase, runSync, subscribeTransferred } from './syncEngine';
 
@@ -123,6 +129,30 @@ describe('syncEngine.runSync', () => {
     expect(items.map((i) => i.status).sort()).toEqual(['conflict_warning', 'pending']);
     // Das zweite Item wurde NICHT versucht (kein Kaskaden-Konflikt).
     expect(items.find((i) => i.status === 'pending')?.attempts).toBe(0);
+  });
+
+  it('bestätigter Konflikt geht im nächsten Lauf mit acknowledge_warnings true', async () => {
+    const acknowledged: boolean[] = [];
+    server.use(
+      http.post('/api/v1/readings', async ({ request }) => {
+        const body = (await request.json()) as PostedBody;
+        acknowledged.push(body.acknowledge_warnings);
+        return body.acknowledge_warnings
+          ? HttpResponse.json({ id: 1 }, { status: 201 })
+          : HttpResponse.json(
+              { title: 'Plausibilität', status: 400, acknowledge_field: 'acknowledge_warnings' },
+              { status: 400 },
+            );
+      }),
+    );
+    const { itemIds } = await enqueueGroup({ userId: 1, readings: [READING], photos: [] });
+
+    expect(await runSync(1)).toMatchObject({ synced: 0, conflicts: 1 });
+    await acknowledgeConflict(itemIds[0] ?? '');
+    expect(await runSync(1)).toMatchObject({ synced: 1, conflicts: 0 });
+
+    expect(acknowledged).toEqual([false, true]);
+    expect(await listItems(1)).toHaveLength(0);
   });
 
   it('409 mit wertgleichem Bestand → Auto-Resolve inkl. Foto auf existing.id', async () => {

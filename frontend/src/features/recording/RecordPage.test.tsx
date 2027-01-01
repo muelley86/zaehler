@@ -12,23 +12,27 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { http, HttpResponse } from 'msw';
-import { describe, expect, it, vi } from 'vitest';
-import { render, fireEvent, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, render, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation, useNavigate, type Location } from 'react-router';
 
+import * as overviewStore from '@/features/overview/overviewStore';
+import { api } from '@/lib/api';
+import { nowForInput } from '@/lib/format';
 import { resetOfflineDbForTests } from '@/lib/offline/db';
 import { enqueueGroup, listItems } from '@/lib/offline/outbox';
+import { SYNCED_EVENT } from '@/lib/offline/syncEngine';
 import { renderWithRouter } from '@/tests/render';
 import { server } from '@/tests/server';
 
-import { RecordReadingPage } from './RecordReadingPage';
+import { RecordPage } from './RecordPage';
 
-const authState = vi.hoisted(() => ({ role: 'admin' }));
+const authState = vi.hoisted(() => ({ id: 1, role: 'admin' }));
 
 vi.mock('@/features/auth/auth-context', () => ({
   useAuth: () => ({
-    me: { id: 1, username: 'admin', role: authState.role, is_active: true },
+    me: { id: authState.id, username: 'admin', role: authState.role, is_active: true },
     loading: false,
     login: vi.fn(),
     logout: vi.fn(),
@@ -83,10 +87,13 @@ function _mockListEndpoints(mps: ReturnType<typeof _mp>[]) {
   );
 }
 
-describe('RecordReadingPage', () => {
+// Gemerkte Eingaben eines Tests dürfen nicht im nächsten auftauchen.
+beforeEach(() => sessionStorage.clear());
+
+describe('RecordPage', () => {
   it('zeigt empty-state, wenn es keine aktiven Register gibt', async () => {
     _mockListEndpoints([]);
-    renderWithRouter(<RecordReadingPage />);
+    renderWithRouter(<RecordPage />);
     expect(await screen.findByText(/Keine aktiven Register/)).toBeInTheDocument();
   });
 
@@ -108,14 +115,14 @@ describe('RecordReadingPage', () => {
       }),
     ]);
 
-    renderWithRouter(<RecordReadingPage />);
+    renderWithRouter(<RecordPage />);
     expect(await screen.findByText('Bezug HT')).toBeInTheDocument();
     expect(screen.getByText('Bezug NT')).toBeInTheDocument();
   });
 
   it('zeigt den Wandlerfaktor-Hinweis bei MPs mit transformer_factor', async () => {
     _mockListEndpoints([_mp({ transformer_factor: 50 })]);
-    renderWithRouter(<RecordReadingPage />);
+    renderWithRouter(<RecordPage />);
     expect(await screen.findByText(/Wandlerfaktor ×50/)).toBeInTheDocument();
   });
 
@@ -147,7 +154,7 @@ describe('RecordReadingPage', () => {
       ],
     });
     _mockListEndpoints([oilMP]);
-    renderWithRouter(<RecordReadingPage />);
+    renderWithRouter(<RecordPage />);
     // Pill „Lieferung" sichtbar
     expect(await screen.findByRole('button', { name: /^Lieferung$/i })).toBeInTheDocument();
     // Pill „Stände" auch
@@ -157,7 +164,7 @@ describe('RecordReadingPage', () => {
   it('Submit ohne Werte zeigt Inline-Fehler', async () => {
     _mockListEndpoints([_mp()]);
     const user = userEvent.setup();
-    renderWithRouter(<RecordReadingPage />);
+    renderWithRouter(<RecordPage />);
     await screen.findByText('Bezug');
     await user.click(screen.getByRole('button', { name: /Speichern/i }));
     await waitFor(() =>
@@ -167,7 +174,7 @@ describe('RecordReadingPage', () => {
 
   it('meldet Fehler in der Speichern-Leiste, damit sie auf dem Smartphone sichtbar sind', async () => {
     _mockListEndpoints([_mp()]);
-    renderWithRouter(<RecordReadingPage />);
+    renderWithRouter(<RecordPage />);
     const button = await screen.findByRole('button', { name: /Speichern/ });
     fireEvent.click(button);
 
@@ -197,7 +204,7 @@ describe('RecordReadingPage', () => {
         ],
       }),
     ]);
-    renderWithRouter(<RecordReadingPage />, { initialEntries: ['/erfassen?mp=2'] });
+    renderWithRouter(<RecordPage />, { initialEntries: ['/erfassen?mp=2'] });
     // MP 2 ist vorgewählt: Picker-Trigger zeigt Wasser, MP-1-Register "Bezug" fehlt.
     expect(await screen.findByRole('button', { name: 'Wasser' })).toBeInTheDocument();
     expect(screen.queryByText('Bezug')).not.toBeInTheDocument();
@@ -208,7 +215,7 @@ describe('RecordReadingPage', () => {
 
   it('zeigt Hinweis, wenn ?mp= auf eine unbekannte ID zeigt', async () => {
     _mockListEndpoints([_mp({ id: 1, name: 'Strom' })]);
-    renderWithRouter(<RecordReadingPage />, { initialEntries: ['/erfassen?mp=999'] });
+    renderWithRouter(<RecordPage />, { initialEntries: ['/erfassen?mp=999'] });
     expect(await screen.findByTestId('record-param-warning')).toHaveTextContent(/999/);
     // Default-MP greift trotzdem.
     expect(await screen.findByText('Bezug')).toBeInTheDocument();
@@ -257,7 +264,7 @@ describe('RecordReadingPage', () => {
     );
 
     const user = userEvent.setup();
-    renderWithRouter(<RecordReadingPage />);
+    renderWithRouter(<RecordPage />);
     await screen.findByText('Bezug');
 
     const input = screen.getByPlaceholderText(/leer = nicht erfassen/i);
@@ -295,7 +302,7 @@ describe('RecordReadingPage', () => {
   it('zeigt einen Platzhalter, wenn die Foto-Vorschau nicht dekodiert werden kann', async () => {
     _mockListEndpoints([_mp()]);
 
-    renderWithRouter(<RecordReadingPage />);
+    renderWithRouter(<RecordPage />);
     await screen.findByText('Bezug');
 
     const fileInput = screen.getByTestId('record-photo-camera-input');
@@ -369,7 +376,7 @@ describe('RecordReadingPage', () => {
     );
 
     const user = userEvent.setup();
-    renderWithRouter(<RecordReadingPage />);
+    renderWithRouter(<RecordPage />);
     await screen.findByText('Bezug');
     await user.type(screen.getByPlaceholderText(/leer = nicht erfassen/i), '123');
     const fileInput = screen.getByTestId('record-photo-camera-input');
@@ -411,7 +418,7 @@ describe('RecordReadingPage', () => {
     );
 
     const user = userEvent.setup();
-    renderWithRouter(<RecordReadingPage />);
+    renderWithRouter(<RecordPage />);
     await screen.findByText('Bezug');
     await user.type(screen.getByPlaceholderText(/leer = nicht erfassen/i), '123');
     const fileInput = screen.getByTestId('record-photo-camera-input');
@@ -466,7 +473,7 @@ describe('RecordReadingPage', () => {
     renderWithRouter(
       <>
         <ScanTrigger />
-        <RecordReadingPage />
+        <RecordPage />
       </>,
       { initialEntries: ['/erfassen'] },
     );
@@ -503,7 +510,7 @@ describe('RecordReadingPage', () => {
       const ui = (
         <>
           <Probe />
-          <RecordReadingPage />
+          <RecordPage />
         </>
       );
       const first = render(<MemoryRouter initialEntries={[start]}>{ui}</MemoryRouter>);
@@ -533,7 +540,7 @@ describe('RecordReadingPage', () => {
       _mockListEndpoints(points);
       render(
         <MemoryRouter initialEntries={[{ pathname: '/erfassen', state: { mpId: 99 } }]}>
-          <RecordReadingPage />
+          <RecordPage />
         </MemoryRouter>,
       );
       expect(await screen.findByRole('button', { name: 'Strom' })).toBeInTheDocument();
@@ -544,7 +551,7 @@ describe('RecordReadingPage', () => {
     authState.role = 'recorder';
     try {
       _mockListEndpoints([]);
-      renderWithRouter(<RecordReadingPage />);
+      renderWithRouter(<RecordPage />);
       expect(await screen.findByText(/Admin/)).toBeInTheDocument();
       expect(screen.queryByText(/Lege zuerst/)).not.toBeInTheDocument();
     } finally {
@@ -577,7 +584,7 @@ describe('RecordReadingPage', () => {
     );
 
     const user = userEvent.setup();
-    renderWithRouter(<RecordReadingPage />);
+    renderWithRouter(<RecordPage />);
     await screen.findByText('Bezug');
 
     await user.click(screen.getByRole('button', { name: 'Historischer Monatswert' }));
@@ -605,7 +612,7 @@ describe('RecordReadingPage', () => {
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
     };
     const user = userEvent.setup();
-    renderWithRouter(<RecordReadingPage />);
+    renderWithRouter(<RecordPage />);
     await screen.findByText('Bezug');
     await user.click(screen.getByRole('button', { name: 'Historischer Monatswert' }));
 
@@ -657,7 +664,7 @@ describe('RecordReadingPage', () => {
       }),
     );
     const user = userEvent.setup();
-    renderWithRouter(<RecordReadingPage />);
+    renderWithRouter(<RecordPage />);
     await screen.findByText('Bezug HT');
     const fields = screen.getAllByPlaceholderText(/leer = nicht erfassen/i);
     await user.type(fields[0]!, '10');
@@ -684,7 +691,7 @@ describe('RecordReadingPage', () => {
   });
 });
 
-describe('RecordReadingPage — Offline-Erfassung', () => {
+describe('RecordPage — Offline-Erfassung', () => {
   it('Netzfehler beim Speichern → Eintrag landet in der Offline-Queue, Toast, leeres Formular', async () => {
     globalThis.indexedDB = new IDBFactory();
     resetOfflineDbForTests();
@@ -692,7 +699,7 @@ describe('RecordReadingPage — Offline-Erfassung', () => {
     server.use(http.post('/api/v1/readings', () => HttpResponse.error()));
 
     const user = userEvent.setup();
-    renderWithRouter(<RecordReadingPage />);
+    renderWithRouter(<RecordPage />);
     await screen.findByText('Bezug');
 
     const input = screen.getByPlaceholderText(/leer = nicht erfassen/i);
@@ -748,7 +755,7 @@ describe('RecordReadingPage — Offline-Erfassung', () => {
     );
     await enqueueGroup({ userId: 1, readings: [PENDING_120], photos: [] });
 
-    renderWithRouter(<RecordReadingPage />);
+    renderWithRouter(<RecordPage />);
 
     const hint = await screen.findByText(/ausstehend/i);
     expect(hint.textContent).toMatch(/120/);
@@ -767,7 +774,7 @@ describe('RecordReadingPage — Offline-Erfassung', () => {
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
     try {
       const user = userEvent.setup();
-      renderWithRouter(<RecordReadingPage />);
+      renderWithRouter(<RecordPage />);
       // Erst warten, bis der Outbox-Overlay geladen ist.
       await screen.findByText(/ausstehend/i);
 
@@ -783,5 +790,242 @@ describe('RecordReadingPage — Offline-Erfassung', () => {
     } finally {
       confirmSpy.mockRestore();
     }
+  });
+});
+
+describe('RecordPage — gemerkte Eingaben', () => {
+  const TWO_REGISTERS = _mp({
+    physical_meters: [
+      {
+        id: 10,
+        serial_number: 'SN-1',
+        installed_at: '2024-01-01',
+        removed_at: null,
+        registers: [
+          { id: 100, obis_code: '1.8.1', label: 'Bezug HT', unit: 'kWh', ..._baseRegister },
+          { id: 101, obis_code: '1.8.2', label: 'Bezug NT', unit: 'kWh', ..._baseRegister },
+        ],
+      },
+    ],
+  });
+  const fields = () => screen.getAllByPlaceholderText(/leer = nicht erfassen/i);
+  const saveButton = () => screen.getByRole('button', { name: /^Speichern$/i });
+
+  async function open() {
+    const view = renderWithRouter(<RecordPage />);
+    await screen.findByText('Bezug HT');
+    return view;
+  }
+
+  function belowPrevious() {
+    return HttpResponse.json(
+      {
+        title: 'Plausibilität',
+        detail: 'Wert ist kleiner als der vorherige.',
+        status: 400,
+        acknowledge_field: 'acknowledge_warnings',
+      },
+      { status: 400 },
+    );
+  }
+
+  it('stellt getippte Werte nach dem Neuladen wieder her', async () => {
+    _mockListEndpoints([TWO_REGISTERS]);
+    const user = userEvent.setup();
+    const first = await open();
+    await user.type(fields()[0]!, '12,5');
+    await user.type(screen.getByLabelText(/Notiz/), 'Keller');
+    first.unmount();
+
+    await open();
+    expect(fields()[0]).toHaveValue('12,5');
+    expect(fields()[1]).toHaveValue('');
+    expect(screen.getByLabelText(/Notiz/)).toHaveValue('Keller');
+  });
+
+  it('löscht den Entwurf eines gespeicherten Registers', async () => {
+    _mockListEndpoints([TWO_REGISTERS]);
+    server.use(
+      http.post('/api/v1/readings', async ({ request }) => {
+        const { register_id } = (await request.json()) as { register_id: number };
+        return register_id === 101
+          ? HttpResponse.json({ title: 'NT abgelehnt', status: 409 }, { status: 409 })
+          : HttpResponse.json({ id: 1 }, { status: 201 });
+      }),
+    );
+    const user = userEvent.setup();
+    const first = await open();
+    await user.type(fields()[0]!, '10');
+    await user.type(fields()[1]!, '20');
+    await user.click(saveButton());
+    await screen.findByTestId('record-error');
+    first.unmount();
+
+    await open();
+    expect(fields()[0]).toHaveValue('');
+    expect(fields()[1]).toHaveValue('20');
+  });
+
+  it('vergisst einen gespeicherten Stand auch, wenn die Seite beim Foto-Hochladen verlassen wird', async () => {
+    _mockListEndpoints([TWO_REGISTERS]);
+    server.use(http.post('/api/v1/readings', () => HttpResponse.json({ id: 1 }, { status: 201 })));
+    // Hochladen, das nie fertig wird: So bleibt die Seite mitten in den Fotos stehen.
+    const upload = vi.spyOn(api, 'upload').mockReturnValue(new Promise(() => {}));
+    const user = userEvent.setup();
+    const first = await open();
+    await user.type(fields()[0]!, '10');
+    await user.upload(
+      screen.getByTestId('record-photo-gallery-input'),
+      new File(['x'], 'z.jpg', { type: 'image/jpeg' }),
+    );
+    await user.click(saveButton());
+    await waitFor(() => expect(upload).toHaveBeenCalled());
+    first.unmount();
+
+    await open();
+    expect(fields()[0]).toHaveValue('');
+    upload.mockRestore();
+  });
+
+  it('sendet nach der Rückfrage nur das bestätigte Register noch einmal', async () => {
+    _mockListEndpoints([TWO_REGISTERS]);
+    const posted: [number, boolean][] = [];
+    server.use(
+      http.post('/api/v1/readings', async ({ request }) => {
+        const body = (await request.json()) as {
+          register_id: number;
+          acknowledge_warnings: boolean;
+        };
+        posted.push([body.register_id, body.acknowledge_warnings]);
+        return body.register_id === 100 && !body.acknowledge_warnings
+          ? belowPrevious()
+          : HttpResponse.json({ id: body.register_id }, { status: 201 });
+      }),
+    );
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    try {
+      const user = userEvent.setup();
+      await open();
+      await user.type(fields()[0]!, '10');
+      await user.type(fields()[1]!, '20');
+      await user.click(saveButton());
+
+      expect(await screen.findByTestId('record-success')).toHaveTextContent('2 Stände gespeichert');
+      expect(confirmSpy).toHaveBeenCalledWith(
+        'Bezug HT (1.8.1): Wert ist kleiner als der vorherige.\n\nTrotzdem speichern?',
+      );
+      expect(posted).toEqual([
+        [100, false],
+        [101, false],
+        [100, true],
+      ]);
+    } finally {
+      confirmSpy.mockRestore();
+    }
+  });
+
+  it.each([
+    ['online', () => HttpResponse.json({ id: 1 }, { status: 201 })],
+    ['offline', () => HttpResponse.error()],
+  ])('lädt nach dem Speichern die Übersicht neu (%s)', async (_name, answer) => {
+    globalThis.indexedDB = new IDBFactory();
+    resetOfflineDbForTests();
+    _mockListEndpoints([TWO_REGISTERS]);
+    server.use(http.post('/api/v1/readings', answer));
+    const refresh = vi.spyOn(overviewStore, 'refreshOverview').mockResolvedValue();
+    try {
+      const user = userEvent.setup();
+      await open();
+      await user.type(fields()[0]!, '10');
+      await user.click(saveButton());
+      await screen.findByTestId('record-success');
+      expect(refresh).toHaveBeenCalledTimes(1);
+    } finally {
+      refresh.mockRestore();
+    }
+  });
+
+  it('behält ein nicht bestätigtes Register im Formular', async () => {
+    _mockListEndpoints([TWO_REGISTERS]);
+    server.use(http.post('/api/v1/readings', belowPrevious));
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    try {
+      const user = userEvent.setup();
+      await open();
+      await user.type(fields()[0]!, '10');
+      await user.click(saveButton());
+
+      expect(await screen.findByTestId('record-error')).toHaveTextContent('Nichts gespeichert.');
+      expect(fields()[0]).toHaveValue('10');
+    } finally {
+      confirmSpy.mockRestore();
+    }
+  });
+
+  it('getippter Wert übersteht das Nachladen nach der Synchronisation', async () => {
+    let loads = 0;
+    server.use(
+      http.get('/api/v1/measuring-points', () => HttpResponse.json([TWO_REGISTERS])),
+      http.get('/api/v1/measuring-points/:id/state', () => {
+        loads += 1;
+        return HttpResponse.json([]);
+      }),
+    );
+    const user = userEvent.setup();
+    await open();
+    await user.type(fields()[0]!, '10');
+    const before = loads;
+    act(() => void window.dispatchEvent(new Event(SYNCED_EVENT)));
+    await waitFor(() => expect(loads).toBeGreaterThan(before));
+    expect(fields()[0]).toHaveValue('10');
+  });
+
+  it('am nächsten Tag ist die Eingabe im offenen Tab verworfen', async () => {
+    _mockListEndpoints([TWO_REGISTERS]);
+    const user = userEvent.setup();
+    await open();
+    await user.type(fields()[0]!, '10');
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    vi.useFakeTimers({ toFake: ['Date'], now: tomorrow });
+    try {
+      fireEvent(document, new Event('visibilitychange'));
+      expect(fields()[0]).toHaveValue('');
+      expect(screen.getByLabelText(/Ablesedatum/)).toHaveValue(nowForInput());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('ein anderer Benutzer bekommt die Eingaben nicht, auch nicht in seinen Entwurf', async () => {
+    _mockListEndpoints([TWO_REGISTERS]);
+    const user = userEvent.setup();
+    const view = await open();
+    await user.type(fields()[0]!, '10');
+    authState.id = 2;
+    try {
+      view.rerender(<RecordPage />);
+      await waitFor(() => expect(fields()[0]).toHaveValue(''));
+      expect(sessionStorage.getItem('app.record.2')).toBeNull();
+      expect(sessionStorage.getItem('app.record.1')).toContain('"10"');
+    } finally {
+      authState.id = 1;
+    }
+  });
+
+  it('jede Messstelle behält ihre eigenen Eingaben', async () => {
+    _mockListEndpoints([
+      _mp({ id: 1, name: 'Strom' }),
+      { ...TWO_REGISTERS, id: 2, name: 'Scheune' },
+    ]);
+    const user = userEvent.setup();
+    renderWithRouter(<RecordPage />);
+    await screen.findByText('Bezug');
+    await user.type(fields()[0]!, '7');
+    await user.click(screen.getByRole('button', { name: 'Strom' }));
+    await user.click(await screen.findByRole('button', { name: 'Scheune' }));
+    expect(fields()[0]).toHaveValue('');
+    await user.click(screen.getByRole('button', { name: 'Scheune' }));
+    await user.click(await screen.findByRole('button', { name: 'Strom' }));
+    expect(fields()[0]).toHaveValue('7');
   });
 });
