@@ -6,6 +6,7 @@ import { isItemDue, latestReadingAt } from './dueOrder';
 import { VIRTUAL_LABEL, byName, groupByLocation, type OverviewItem } from './monthTable';
 import { PointRow, PointSection } from './PointRows';
 import type { RowTarget } from './rowLinks';
+import { useNow } from './useOverview';
 
 interface DueListProps {
   items: OverviewItem[];
@@ -14,7 +15,7 @@ interface DueListProps {
 }
 
 export function DueList({ items, virtualItems, rowHref }: DueListProps) {
-  const now = new Date();
+  const now = useNow();
   return (
     <div className="space-y-6">
       {groupByLocation(items).map((group) => (

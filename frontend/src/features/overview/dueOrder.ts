@@ -26,13 +26,14 @@ export function compareNames(a: string | null, b: string | null): number {
   return a.localeCompare(b, 'de');
 }
 
-export function dueInRoundOrder(items: OverviewItem[], now: Date): OverviewItem[] {
-  return items
-    .filter((item) => isItemDue(item, now))
-    .sort(
-      (a, b) =>
-        compareNames(a.main_location_name, b.main_location_name) ||
-        compareNames(a.location_name, b.location_name) ||
-        compareNames(a.name, b.name),
-    );
-}
+/** Nach Hauptstandort, Standort und Name. */
+export const inRoundOrder = (items: OverviewItem[]): OverviewItem[] =>
+  [...items].sort(
+    (a, b) =>
+      compareNames(a.main_location_name, b.main_location_name) ||
+      compareNames(a.location_name, b.location_name) ||
+      compareNames(a.name, b.name),
+  );
+
+export const dueInRoundOrder = (items: OverviewItem[], now: Date): OverviewItem[] =>
+  inRoundOrder(items.filter((item) => isItemDue(item, now)));

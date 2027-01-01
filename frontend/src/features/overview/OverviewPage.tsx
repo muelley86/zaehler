@@ -18,7 +18,7 @@ import type { DashboardVirtualMeasuringPoint } from '@/lib/types';
 import { useIsDesktop } from '@/lib/useMediaQuery';
 import { boolCodec, useStickyState } from '@/lib/useStickyState';
 
-import { DueHeader } from './DueHeader';
+import { DueHeader, RoundButtons } from './DueHeader';
 import { DueList } from './DueList';
 import { dueInRoundOrder } from './dueOrder';
 import { MonthPanel, MonthViewFrame } from './MonthPages';
@@ -26,6 +26,7 @@ import type { OverviewItem } from './monthTable';
 import { PartialHint, SelectionFilters, SelectionNotice } from './OverviewParts';
 import { readingsHref, recordHref } from './rowLinks';
 import { useMonthView, type MonthView, type ShownMonths } from './useMonthView';
+import { useNow } from './useOverview';
 import { useSelection, type Selection } from './useSelection';
 
 const NO_ITEMS: OverviewItem[] = [];
@@ -39,7 +40,7 @@ export function OverviewPage() {
     <div className="min-h-full bg-bg">
       <div className="space-y-5 p-4 pb-12 md:p-7">
         {/* Klebend läge der Titel über dem klebenden Kopf der Monatstabelle. */}
-        <LargeTitle title="Übersicht" sticky={false} />
+        <LargeTitle title="Übersicht" sticky={false} className="-mx-1" />
         <MonthViewFrame view={view}>
           {view.shown ? <OverviewContent view={view} shown={view.shown} filter={filter} /> : null}
         </MonthViewFrame>
@@ -60,9 +61,9 @@ function OverviewContent({ view, shown, filter }: OverviewContentProps) {
   const [dueOnly, setDueOnly] = useStickyState(DUE_ONLY_KEY, false, rememberFilters, boolCodec);
   const all = shown.overview.items ?? NO_ITEMS;
   const selection = useSelection(all, shown.overview.virtualItems, filter.filters);
-  const due = useMemo(() => dueInRoundOrder(selection.items, new Date()), [selection.items]);
+  const now = useNow();
+  const due = useMemo(() => dueInRoundOrder(selection.items, now), [selection.items, now]);
   const filtered = filter.activeCount > 0;
-  const ready = selection.state === 'ready';
 
   const dueSwitch = (
     <Pill active={dueOnly} onClick={() => setDueOnly((on) => !on)}>
@@ -71,9 +72,11 @@ function OverviewContent({ view, shown, filter }: OverviewContentProps) {
   );
   return (
     <>
-      {ready ? (
+      {selection.state === 'ready' ? (
         <DueHeader items={all} selected={selection.items} due={due} filtered={filtered} />
-      ) : null}
+      ) : (
+        <RoundButtons items={all} due={NO_ITEMS} />
+      )}
       {selection.state !== 'none' ? (
         <SelectionFilters
           filter={filter}
@@ -83,7 +86,7 @@ function OverviewContent({ view, shown, filter }: OverviewContentProps) {
       ) : null}
       {selection.state === 'ready' ? (
         <>
-          {shown.overview.partial ? <PartialHint /> : null}
+          {shown.overview.partial ? <PartialHint list={!isDesktop} /> : null}
           <Points
             {...{ view, shown, selection, filtered }}
             due={isDesktop && dueOnly ? due : null}

@@ -13,7 +13,7 @@ import { SYNCED_EVENT, subscribeTransferred } from '@/lib/offline/syncEngine';
 import type { DashboardResponse, DashboardVirtualMeasuringPoint, Me } from '@/lib/types';
 
 import type { OverviewItem } from './monthTable';
-import type { MonthWindow } from './monthWindow';
+import { dayKey, type MonthWindow } from './monthWindow';
 import { itemsFromSnapshot, mpIdByRegister } from './snapshotItems';
 
 type Range = Pick<MonthWindow, 'from' | 'to'>;
@@ -79,6 +79,8 @@ let transfers: Transfer[] = [];
 let overlay = NO_OVERLAY;
 let sequence = 0;
 let pendingSequence = 0;
+/** Zeitpunkt, zu dem alle Ansichten die Fälligkeit bestimmen. */
+let moment = new Date();
 
 const keyOf = ({ from, to }: Range): string => `${from}|${to}`;
 
@@ -96,6 +98,14 @@ export function subscribeOverview(listener: () => void): () => void {
 export const readEntry = (range: Range): OverviewEntry | undefined => entries.get(keyOf(range));
 
 export const readOverlay = (): Overlay => overlay;
+
+const isNewDay = (): boolean => dayKey(moment) !== dayKey(new Date());
+
+/** Bleibt dasselbe Objekt bis zur nächsten Antwort oder zum nächsten Tag. */
+export function readMoment(): Date {
+  if (isNewDay()) moment = new Date();
+  return moment;
+}
 
 function keepNewest(byMp: Map<number, string>, mpId: number, readingAt: string): void {
   const known = byMp.get(mpId);
@@ -221,6 +231,7 @@ export function loadOverview(range: Range, force = false): Promise<void> {
   const request = fetchEntry(range, previous, id).then((next) => {
     if (latest.get(key) !== id) return;
     inflight.delete(key);
+    moment = new Date();
     write(key, next);
   });
   inflight.set(key, request);
@@ -278,4 +289,8 @@ subscribeTransferred(({ userId, registerId, readingAt }) => {
 
 if (typeof window !== 'undefined') {
   window.addEventListener(SYNCED_EVENT, () => void refreshOverview());
+  // Über Nacht offen: Erst beim Hinsehen muss die Fälligkeit wieder stimmen.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && isNewDay()) emit();
+  });
 }

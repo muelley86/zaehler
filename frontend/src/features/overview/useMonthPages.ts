@@ -12,6 +12,7 @@ import {
   phonePage,
   type MonthWindow,
 } from './monthWindow';
+import { useNow } from './useOverview';
 
 export interface MonthPages {
   /** Geladen wird immer ein ganzes Fenster. */
@@ -28,7 +29,7 @@ export function useMonthPages(): MonthPages {
   const [wantedBack, setWantedBack] = useState(0);
   // Nach dem Drehen des Geräts auf die Seite, in der die gewählten Monate liegen.
   const back = wantedBack - (wantedBack % step);
-  const currentMonth = monthKey(new Date());
+  const currentMonth = monthKey(useNow());
 
   return useMemo(() => {
     const page =

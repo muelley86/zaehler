@@ -253,7 +253,7 @@ describe('Rollen', () => {
     mockDashboard({ items: ALL, partial: true });
     const first = renderOverview('recorder');
     expect(await screen.findByRole('note')).toHaveTextContent(
-      'Als Erfasser werden nur Messstellen mit Zugriff einbezogen — die Summen können unvollständig sein.',
+      'Du siehst nur Messstellen, auf die du Zugriff hast.',
     );
     first.unmount();
     act(() => clearOverview());

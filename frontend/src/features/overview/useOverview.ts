@@ -13,6 +13,7 @@ import {
   loadOverview,
   pendingFor,
   readEntry,
+  readMoment,
   readOverlay,
   subscribeOverview,
   watchOverview,
@@ -74,9 +75,12 @@ export function useOverview(range: MonthWindow, enabled = true): Overview {
   };
 }
 
+/** Gemeinsamer Zeitpunkt für Kopf, Liste, Tabelle und die Zahl in der Leiste. */
+export const useNow = (): Date => useSyncExternalStore(subscribeOverview, readMoment);
+
 /** Fällige Messstellen im laufenden Zwölf-Monats-Fenster, ungefiltert. */
 export function useDueCount(enabled: boolean): number {
-  const now = new Date();
+  const now = useNow();
   const { items } = useOverview(monthWindow(now), enabled);
   if (!enabled || items === null) return 0;
   return items.filter((item) => isItemDue(item, now)).length;

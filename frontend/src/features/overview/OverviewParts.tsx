@@ -11,8 +11,8 @@ import type { DashboardFiltersState } from '@/features/dashboard/useDashboardFil
 
 import type { Selection, SelectionState } from './useSelection';
 
-/** Wortlaut wie im Bericht: fehlende Rechte, nicht fehlende Ablesungen. */
-const PARTIAL_HINT =
+/** Über der Tabelle im Wortlaut des Berichts: fehlende Rechte, nicht fehlende Ablesungen. */
+const PARTIAL_SUMS =
   'Als Erfasser werden nur Messstellen mit Zugriff einbezogen — die Summen können unvollständig sein.';
 
 export function SelectionFilters({
@@ -54,13 +54,16 @@ export function LoadError({ message, onRetry }: { message: string; onRetry: () =
   );
 }
 
-export function PartialHint() {
+/** Die Liste am Handy zeigt keine Summen. */
+const PARTIAL_LIST = 'Du siehst nur Messstellen, auf die du Zugriff hast.';
+
+export function PartialHint({ list = false }: { list?: boolean }) {
   return (
     <div
       role="note"
       className="rounded-card border-hairline border-border bg-fill/60 px-4 py-3 text-caption text-secondary"
     >
-      {PARTIAL_HINT}
+      {list ? PARTIAL_LIST : PARTIAL_SUMS}
     </div>
   );
 }

@@ -29,14 +29,30 @@ interface RoundSource {
   items: OverviewItem[] | null;
 }
 
+/** Offene, von denen ein Teil gesichert ist: Am Rest wartet noch ein Wert. */
+export const halfSavedIn = (round: Round, userId: number | null): number[] =>
+  round.order.filter((mpId) => round.status[mpId] === 'open' && isHalfSaved({ userId, mpId }));
+
+interface Overview {
+  userId: number | null;
+  /** Ablesbare Messstellen. */
+  readable: number[];
+  items: OverviewItem[] | null;
+  now: Date;
+}
+
+/** Was vom Rundgang noch aussteht, für das Weitergehen und für „Rundgang fortsetzen“. */
+export function settleWithOverview(round: Round, { userId, readable, items, now }: Overview) {
+  const due = items?.filter((item) => isItemDue(item, now)).map(({ id }) => id);
+  // Halb Gespeichertes gilt in der Übersicht schon als abgelesen.
+  const waiting = due ? new Set([...due, ...halfSavedIn(round, userId)]) : null;
+  return settleRound(round, new Set(readable), waiting);
+}
+
 function settle(round: Round, { userId, points, items }: RoundSource): Round {
   if (points === null) return round;
-  const now = new Date();
-  const readable = new Set(points.filter(isMeasuringPointReadable).map(({ id }) => id));
-  // Halb Gespeichertes gilt als abgelesen, am Rest wartet aber noch ein Wert.
-  const halfSaved = round.order.filter((mpId) => isHalfSaved({ userId, mpId }));
-  const due = items?.filter((item) => isItemDue(item, now)).map(({ id }) => id);
-  return settleRound(round, readable, due ? new Set([...due, ...halfSaved]) : null);
+  const readable = points.filter(isMeasuringPointReadable).map(({ id }) => id);
+  return settleWithOverview(round, { userId, readable, items, now: new Date() });
 }
 
 /**
