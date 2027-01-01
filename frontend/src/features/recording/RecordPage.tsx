@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
+import type { NavigateOptions } from 'react-router';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 
 import { RECORD_PATH } from '@/components/shell/navItems';
@@ -90,38 +91,42 @@ function useRecordView() {
   return { data, items, flow, view, month: parseMonth(params.get('monat')) };
 }
 
-/** Wechsel der Messstelle durch Code, Zuordnung und die Knöpfe der Seite. */
-function useRecordNavigation(view: RecordView) {
+/**
+ * Wechsel der Messstelle durch Code, Zuordnung und die Knöpfe der Seite.
+ * `onLanded`: Ein Code führt zu einer Messstelle, gelesen, direkt oder eben zugeordnet.
+ */
+function useRecordNavigation(view: RecordView, onLanded: () => void) {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const location = useLocation();
   const state: unknown = location.state;
-  // Die neue Adresse wird erst später gerendert; bis dahin gilt der Code als anstehend.
+  // Die Adresse mit dem Code wird erst später gerendert; bis dahin gilt er schon als anstehend.
   const [leftKey, setLeftKey] = useState<string | null>(null);
   if (leftKey !== null && leftKey !== location.key) setLeftKey(null);
   // Aus der Liste kommt ein Schritt dazu, sonst ersetzt der neue Zähler den alten.
   const inList = view.kind === 'list';
   const step = inList ? { state: FROM_LIST } : { replace: true, state };
+  const land = (mpId: number, options: NavigateOptions) => {
+    onLanded();
+    void navigate(recordPath(mpId), options);
+  };
   return {
     leaving: leftKey === location.key,
     /** Der Token ist schon ein eigener Schritt im Verlauf oder hat ihn ersetzt. */
-    toResolved: (mpId: number) => void navigate(recordPath(mpId), { replace: true, state }),
+    toResolved: (mpId: number) => land(mpId, { replace: true, state }),
     toScanned: (scanned: ScannedQr) => {
-      setLeftKey(location.key);
       if (scanned.kind === 'mp') {
-        void navigate(recordPath(scanned.mp), step);
+        land(scanned.mp, step);
         return;
       }
+      setLeftKey(location.key);
       // Der Rest der Adresse bleibt: Scheitert der Code, geht es dort weiter.
       const next = new URLSearchParams(inList ? LIST_PARAMS : params);
       next.set('token', scanned.token);
       void navigate(`${RECORD_PATH}?${next.toString()}`, step);
     },
     /** Der freie Code ist jetzt zugeordnet. */
-    toAssigned: (mpId: number) => {
-      setLeftKey(location.key);
-      void navigate(recordPath(mpId), { replace: true, state });
-    },
+    toAssigned: (mpId: number) => land(mpId, { replace: true, state }),
     toList: () => void navigate(LIST_PATH, { replace: true }),
     /** Zurück zur Liste, an die alte Stelle, wenn sie im Verlauf davor liegt. */
     toOther: () => {
@@ -131,11 +136,22 @@ function useRecordNavigation(view: RecordView) {
   };
 }
 
+/** Hinweis zum letzten Code, sonst zur Adresse. */
+function warningOf(view: RecordView, qr: ReturnType<typeof useQrToken>, toList: () => void) {
+  const urlWarning = view.kind === 'list' ? view.warning : null;
+  const close = () => {
+    qr.dismiss();
+    if (urlWarning !== null) toList();
+  };
+  return { text: qr.warning ?? urlWarning, close };
+}
+
 /** Zustand der Seite und was die Knöpfe auslösen. */
 function useRecordPage(box: RefObject<HTMLElement | null>) {
   const { data, items, flow, view, month } = useRecordView();
-  const go = useRecordNavigation(view);
-  const qr = useQrToken({ onResolved: go.toResolved, onFailed: () => afterSave.onCodeFailed() });
+  const code = { ended: (landed: boolean) => afterSave.onCodeEnded(landed) };
+  const go = useRecordNavigation(view, () => code.ended(true));
+  const qr = useQrToken({ onResolved: go.toResolved, onFailed: () => code.ended(false) });
   const pending = qr.pending || go.leaving;
   const undoNotices = useUndoNotices(({ mpId }) => flow.reopen(mpId));
   const { expectFocus } = useArrival(pending ? 'code' : viewKeyOf(view), box);
@@ -170,13 +186,9 @@ function useRecordPage(box: RefObject<HTMLElement | null>) {
     qr.dismiss();
     go.toScanned(scanned);
   }
-  const urlWarning = view.kind === 'list' ? view.warning : null;
-  function closeWarning() {
-    qr.dismiss();
-    if (urlWarning !== null) go.toList();
-  }
+  const shown = warningOf(view, qr, go.toList);
   // Erst mit der neuen Adresse, zusammen mit dem freien Formular.
-  const warning = { text: pending ? null : (qr.warning ?? urlWarning), close: closeWarning };
+  const warning = { ...shown, text: pending ? null : shown.text };
   const handlers = { walk, handleSaved, handleScanned, cancelScan };
   return { data, items, flow, view, month, go, qr, pending, undoNotices, warning, ...handlers };
 }
@@ -224,7 +236,7 @@ export function RecordPage() {
         scannerOpen={scannerOpen}
         onScanned={page.handleScanned}
         onCloseScanner={closeScanner}
-        assignToken={data.points && !pending ? qr.assignToken : null}
+        assignToken={data.points ? qr.assignToken : null}
         recordable={recordable}
         onAssigned={go.toAssigned}
         onCloseAssign={qr.closeAssign}

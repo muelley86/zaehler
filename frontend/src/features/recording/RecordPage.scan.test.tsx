@@ -8,10 +8,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearOverview } from '@/features/overview/overviewStore';
 import type { ScannedQr } from '@/features/scanner/parseScannedUrl';
+import { api } from '@/lib/api';
 import { resetOfflineDbForTests } from '@/lib/offline/db';
 import { server } from '@/tests/server';
 
-import { resetRecordFormsForTests } from './formStore';
+import { isSaving, resetRecordFormsForTests, subscribeForms } from './formStore';
 import { readRound, startRound, writeRound } from './round';
 import {
   RECENT,
@@ -37,10 +38,24 @@ vi.mock('@/features/scanner/QrScanSheet', () => ({
       <>
         <button onClick={scan({ kind: 'token', token: 'K7MP3X9F' })}>scan-code</button>
         <button onClick={scan({ kind: 'mp', mp: 3 })}>scan-messstelle</button>
+        <button onClick={scan({ kind: 'mp', mp: 1 })}>scan-allgemein</button>
       </>
     );
   },
 }));
+// Das Modul des Zuordnungsdialogs lädt erst, wenn `sheet.loaded` erfüllt ist.
+const sheet = vi.hoisted(() => ({ loaded: Promise.resolve() }));
+vi.mock('@/features/scanner/TokenAssignSheet', async () => {
+  await sheet.loaded;
+  return {
+    TokenAssignSheet: (props: { onAssigned: (mpId: number) => void }) => (
+      <>
+        <button onClick={() => props.onAssigned(1)}>assign-allgemein</button>
+        <button onClick={() => props.onAssigned(9)}>assign-werkstatt</button>
+      </>
+    ),
+  };
+});
 
 const SAVE_ON = 'Speichern und weiter';
 const WAITING = 'QR-Code wird gelesen …';
@@ -52,6 +67,7 @@ const points = () => [
   point(9, 'Werkstatt', { last_reading_at: RECENT }),
 ];
 const warning = () => screen.queryByTestId('record-param-warning');
+const waiting = () => screen.queryByText(WAITING, { selector: 'p' });
 
 function held() {
   let answer = (_: Response) => {};
@@ -68,9 +84,59 @@ const holdToken = () => {
 const resolved = (mpId: number) =>
   HttpResponse.json({ measuring_point_id: mpId, can_assign: false });
 const unknown = () => HttpResponse.json({ title: 'x', status: 404 }, { status: 404 });
+const free = () => HttpResponse.json({ measuring_point_id: null, can_assign: true });
 const created = () => HttpResponse.json({ id: 1 }, { status: 201 });
 
+/** Alle Folgeschritte einer erfüllten Zusage sind gelaufen; hängt an keiner Frist. */
+const microtasksDone = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/**
+ * Schickt die Antwort auf den Code und kehrt zurück, wenn die Seite sie verarbeitet
+ * und React alles gerendert hat, was daraus folgt: Danach steht der Endzustand.
+ */
+async function codeHandled(answer: () => void) {
+  const { calls, results } = vi.mocked(api.get).mock;
+  const index = calls.map(([path]) => path.includes('/qr-tokens/')).lastIndexOf(true);
+  const read: unknown = results[index]?.value;
+  expect(read).toBeInstanceOf(Promise);
+  await act(async () => {
+    answer();
+    await Promise.resolve(read).catch(() => undefined);
+    await microtasksDone();
+  });
+}
+
+/** Dasselbe für die Antwort auf das Speichern von Messstelle 1. */
+async function saveHandled(answer: () => void) {
+  const key = { userId: 1, mpId: 1 };
+  expect(isSaving(key)).toBe(true);
+  await act(async () => {
+    answer();
+    await new Promise<void>((resolve) => {
+      const stop = subscribeForms(() => {
+        if (isSaving(key)) return;
+        stop();
+        resolve();
+      });
+    });
+  });
+}
+
+/** Am Desktop steht der Scanner neben dem Titel, am Handy in der Kopfzeile der App. */
+function desktop() {
+  vi.spyOn(window, 'matchMedia').mockImplementation((query) =>
+    Object.assign(new EventTarget(), {
+      matches: query.includes('min-width'),
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+    }),
+  );
+}
+
 beforeEach(() => {
+  vi.spyOn(api, 'get');
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(2027, 0, 1, 12) });
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   globalThis.indexedDB = new IDBFactory();
@@ -178,13 +244,34 @@ describe('Scan aus dem Formular', () => {
     const { user, post, token } = await saveThenScan();
     post.answer(created());
     await savedA();
-    token.answer(resolved(1));
-    await waitFor(() => expect(address()).toBe('/erfassen?mp=1'));
+    await codeHandled(() => token.answer(resolved(1)));
+    expect(address()).toBe('/erfassen?mp=1');
+    expect(field()).toBeVisible();
     server.use(http.get('/api/v1/qr-tokens/:token/resolve', unknown));
     await user.click(button(SCAN));
     await waitFor(() => expect(warning()).toBeInTheDocument());
     await waitFor(() => expect(address()).not.toContain('token='));
     expect(address()).toBe('/erfassen?mp=1');
+  });
+
+  it('der Code des gespeicherten Zählers, gelesen vor der Speicherantwort: Der Zähler bleibt offen', async () => {
+    const { post, token } = await saveThenScan();
+    await codeHandled(() => token.answer(resolved(1)));
+    await saveHandled(() => post.answer(created()));
+    expect(readRound(1)?.status[1]).toBe('saved');
+    expect(address()).toBe('/erfassen?mp=1');
+    expect(field()).toBeVisible();
+  });
+
+  it('direkter Code des Zählers, der gerade speichert: Der Zähler bleibt offen', async () => {
+    desktop();
+    const { user, post } = await startSave();
+    await user.click(button('QR-Code scannen'));
+    await user.click(await screen.findByText('scan-allgemein'));
+    await saveHandled(() => post.answer(created()));
+    expect(readRound(1)?.status[1]).toBe('saved');
+    expect(address()).toBe('/erfassen?mp=1');
+    expect(field()).toBeVisible();
   });
 
   it('endet das Speichern nach dem Fehlscan mit einem Fehler, gilt danach wieder der normale Ablauf', async () => {
@@ -239,18 +326,15 @@ describe('Scan aus dem Formular', () => {
 });
 
 describe('Antworten, während der Adresswechsel noch nicht gerendert ist', () => {
-  const waiting = () => screen.queryByText(WAITING, { selector: 'p' });
   const saveArrives = async (post: ReturnType<typeof held>) => {
     post.answer(created());
     await screen.findByTestId('undo-notice');
   };
-  const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)));
 
   it('Hinweis und freies Formular kommen gemeinsam', async () => {
     const { token, hold, release } = await saveThenScan();
     hold();
-    token.answer(unknown());
-    await settle();
+    await codeHandled(() => token.answer(unknown()));
     expect(warning() === null).toBe(waiting() !== null);
     release();
     await waitFor(() => expect(warning()).toBeInTheDocument());
@@ -260,8 +344,7 @@ describe('Antworten, während der Adresswechsel noch nicht gerendert ist', () =>
   it('gespeichert nach dem Fehlscan: geht mit Hinweis weiter', async () => {
     const { post, token, hold, release } = await saveThenScan();
     hold();
-    token.answer(unknown());
-    await settle();
+    await codeHandled(() => token.answer(unknown()));
     await saveArrives(post);
     release();
     await atPoint('Brunnen');
@@ -286,10 +369,8 @@ describe('Antworten, während der Adresswechsel noch nicht gerendert ist', () =>
     const { user, token, hold, release } = await saveThenScan();
     hold();
     await user.click(button('Abbrechen'));
-    token.answer(answer());
-    await settle();
+    await codeHandled(() => token.answer(answer()));
     release();
-    await settle();
     expect(address()).toBe('/erfassen?mp=1');
     expect(warning()).not.toBeInTheDocument();
   });
@@ -310,12 +391,10 @@ describe('Antworten, während der Adresswechsel noch nicht gerendert ist', () =>
   it('gespeichert, während der gelesene Code schon weiterleitet: der gescannte Zähler gewinnt', async () => {
     const { post, token, hold, release } = await saveThenScan();
     hold();
-    token.answer(resolved(9));
-    await settle();
+    await codeHandled(() => token.answer(resolved(9)));
     await saveArrives(post);
     release();
     await atPoint('Werkstatt');
-    await settle();
     expect(address()).toBe('/erfassen?mp=9');
   });
 
@@ -323,16 +402,7 @@ describe('Antworten, während der Adresswechsel noch nicht gerendert ist', () =>
     ['scan-code', 'Werkstatt'],
     ['scan-messstelle', 'Carport'],
   ])('gespeichert direkt nach dem Scan: der Scan wird nicht verdrängt (%s)', async (scan, name) => {
-    // Am Desktop steht der Scanner neben dem Titel, am Handy in der Kopfzeile der App.
-    vi.spyOn(window, 'matchMedia').mockImplementation((query) =>
-      Object.assign(new EventTarget(), {
-        matches: query.includes('min-width'),
-        media: query,
-        onchange: null,
-        addListener: () => {},
-        removeListener: () => {},
-      }),
-    );
+    desktop();
     const { user, post, token, hold, release } = await startSave();
     await user.click(button('QR-Code scannen'));
     const scanned = await screen.findByText(scan);
@@ -342,6 +412,64 @@ describe('Antworten, während der Adresswechsel noch nicht gerendert ist', () =>
     release();
     token.answer(resolved(9));
     await atPoint(name);
+  });
+});
+
+describe('Freier Code, den der Benutzer zuordnen darf', () => {
+  const dialog = () => screen.queryByText('assign-werkstatt');
+
+  let load = () => {};
+  afterEach(() => load());
+
+  // Zuerst: Das Modul wird nur beim ersten Öffnen geladen.
+  it('Adresse, Formular und Weitergehen warten nicht auf das Laden des Dialogs', async () => {
+    sheet.loaded = new Promise<void>((resolve) => {
+      load = resolve;
+    });
+    const { post, token } = await saveThenScan();
+    await codeHandled(() => token.answer(free()));
+    expect(address()).toBe('/erfassen?mp=1');
+    expect(waiting()).not.toBeInTheDocument();
+    expect(field()).toBeVisible();
+    expect(dialog()).not.toBeInTheDocument();
+    await saveHandled(() => post.answer(created()));
+    expect(address()).toBe('/erfassen?mp=2');
+    expect(dialog()).not.toBeInTheDocument();
+    load();
+    expect(await screen.findByText('assign-werkstatt')).toBeInTheDocument();
+  });
+
+  it('einem anderen Zähler zugeordnet, während A speichert: Der zugeordnete bleibt offen', async () => {
+    const { user, post, token } = await saveThenScan();
+    await codeHandled(() => token.answer(free()));
+    await user.click(await screen.findByText('assign-werkstatt'));
+    await atPoint('Werkstatt');
+    await saveHandled(() => post.answer(created()));
+    expect(readRound(1)?.status[1]).toBe('saved');
+    expect(address()).toBe('/erfassen?mp=9');
+    expect(dialog()).not.toBeInTheDocument();
+  });
+
+  it('A selbst zugeordnet, während A speichert: A bleibt offen', async () => {
+    const { user, post, token } = await saveThenScan();
+    await codeHandled(() => token.answer(free()));
+    await user.click(await screen.findByText('assign-allgemein'));
+    await waitFor(() => expect(dialog()).not.toBeInTheDocument());
+    await saveHandled(() => post.answer(created()));
+    expect(readRound(1)?.status[1]).toBe('saved');
+    expect(address()).toBe('/erfassen?mp=1');
+    expect(field()).toBeVisible();
+  });
+
+  it('zugeordnet nach gespeichertem A: Der zugeordnete Zähler bleibt offen', async () => {
+    const { user, post, token } = await saveThenScan();
+    post.answer(created());
+    await savedA();
+    await codeHandled(() => token.answer(free()));
+    expect(address()).toBe('/erfassen?mp=2'); // Der Code ist gescheitert: weiter wie nach einem Fehlscan.
+    await user.click(await screen.findByText('assign-allgemein'));
+    await atPoint('Allgemein');
+    expect(address()).toBe('/erfassen?mp=1');
   });
 });
 
