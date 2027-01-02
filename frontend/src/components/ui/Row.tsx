@@ -52,13 +52,13 @@ export function Row(props: RowProps) {
       <div className="min-w-0 flex-1">
         <div
           className={cx(
-            'truncate text-body font-medium',
+            'text-body font-medium break-words hyphens-auto',
             destructive ? 'text-danger' : 'text-label',
           )}
         >
           {label}
         </div>
-        {sublabel ? <div className="truncate text-caption text-tertiary">{sublabel}</div> : null}
+        {sublabel ? <div className="text-caption break-words text-tertiary">{sublabel}</div> : null}
       </div>
       {value !== undefined && value !== null ? (
         <div className="num shrink-0 text-body text-secondary">{value}</div>

@@ -255,6 +255,7 @@ export function BillingAssistantPage() {
           <>
             <InvoiceUpload
               circleId={circleId}
+              prominent
               onImported={rechnungImportiert}
               label={`Rechnung für ${monat} importieren (PDF)`}
             />

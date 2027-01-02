@@ -7,6 +7,8 @@ import { useIsDesktop } from '@/lib/useMediaQuery';
 import { cx } from './cx';
 
 const APP_NAME = 'Zählerstand';
+/** So viele Zeichen passen am schmalen Handy neben zwei Knöpfe. */
+const MAX_HEADER_TITLE = 18;
 
 /**
  * Seitentitel (h1 und Browser-Tab). Am Handy steht er in der Kopfzeile des
@@ -77,7 +79,19 @@ export function LargeTitle({
   if (!header?.title) return content;
   return (
     <>
-      {createPortal(<h1 className="truncate">{title}</h1>, header.title)}
+      {createPortal(
+        <h1
+          className={
+            // Lange Namen kleiner und zweizeilig statt abgeschnitten.
+            typeof title === 'string' && title.length > MAX_HEADER_TITLE
+              ? 'line-clamp-2 text-body leading-tight font-semibold hyphens-auto'
+              : 'truncate'
+          }
+        >
+          {title}
+        </h1>,
+        header.title,
+      )}
       {headerAction && header.action ? createPortal(headerAction, header.action) : null}
       {trailing || subtitle ? content : null}
     </>

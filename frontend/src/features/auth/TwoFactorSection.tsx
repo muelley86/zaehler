@@ -61,7 +61,6 @@ export function TwoFactorSection() {
 
   async function regenerateCodes(body: { current_password: string; code: string }) {
     const data = await api.post<BackupCodesResponse>('/auth/2fa/backup-codes/regenerate', body);
-    void refresh();
     setSheet({ kind: 'codes', codes: data.backup_codes });
   }
 
@@ -103,15 +102,20 @@ export function TwoFactorSection() {
         <SetupSheet
           data={sheet.data}
           onClose={() => setSheet({ kind: 'closed' })}
-          onActivated={(codes) => {
-            void refresh();
-            setSheet({ kind: 'codes', codes });
-          }}
+          onActivated={(codes) => setSheet({ kind: 'codes', codes })}
         />
       ) : null}
 
       {sheet.kind === 'codes' ? (
-        <BackupCodesSheet codes={sheet.codes} onClose={() => setSheet({ kind: 'closed' })} />
+        <BackupCodesSheet
+          codes={sheet.codes}
+          onClose={() => {
+            setSheet({ kind: 'closed' });
+            // Erst jetzt: Bei erzwungener Einrichtung baut der neue Stand die Seite ab, und die
+            // nur einmal gezeigten Codes wären weg.
+            void refresh();
+          }}
+        />
       ) : null}
 
       {sheet.kind === 'regenerate' ? (

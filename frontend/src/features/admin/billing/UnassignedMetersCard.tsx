@@ -55,8 +55,10 @@ export function UnassignedMetersCard({ tick = 0 }: { tick?: number }) {
           className="flex w-full items-center gap-1 text-left"
         >
           {open ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />}
-          Nicht abgerechnete Strom-Messstellen
-          {meters !== null ? <span className="num">· {meters.length}</span> : null}
+          <span>
+            Nicht abgerechnete Strom-Messstellen
+            {meters !== null ? <span className="num"> · {meters.length}</span> : null}
+          </span>
         </button>
       }
     >

@@ -164,7 +164,7 @@ export function BillingCircleDetailPage() {
             <div className="flex flex-wrap gap-2">
               <Link
                 to={`/admin/abrechnungskreise/${circleId}/assistent`}
-                className="inline-flex items-center rounded-full bg-primary-fill px-3 py-1.5 text-caption text-white"
+                className="inline-flex h-10 items-center rounded-pill bg-action px-3.5 text-body-sm font-semibold text-on-action hover:brightness-95 md:h-8 md:px-3 md:text-caption"
               >
                 Monat abrechnen
               </Link>

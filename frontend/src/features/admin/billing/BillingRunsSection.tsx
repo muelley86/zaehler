@@ -92,7 +92,7 @@ export function BillingRunsSection({ circleId }: { circleId: number }) {
           ) : null}
         </div>
         {error ? <div className="text-caption text-danger">{error}</div> : null}
-        <Button type="submit" variant="filled" disabled={busy || !monat}>
+        <Button type="submit" disabled={busy || !monat}>
           {busy ? 'Lege an…' : festgeschrieben ? 'Neue Version anlegen' : 'Entwurf anlegen'}
         </Button>
       </form>

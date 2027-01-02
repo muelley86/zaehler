@@ -143,8 +143,11 @@ function VmpCard({ vmp, onEdit }: { vmp: VirtualMeasuringPointRead; onEdit: () =
             <Sigma size={20} strokeWidth={2} />
           </div>
           <div className="min-w-0">
-            <div className="truncate text-headline tracking-tight text-label">
-              <Link to={`/verrechnung/${vmp.id}`} className="underline-offset-2 hover:underline">
+            <div className="text-headline break-words text-label">
+              <Link
+                to={`/verrechnung/${vmp.id}`}
+                className="-my-2 inline-block py-2 underline-offset-2 hover:underline"
+              >
                 {vmp.name}
               </Link>
             </div>

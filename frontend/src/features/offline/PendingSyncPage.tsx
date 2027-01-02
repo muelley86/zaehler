@@ -11,6 +11,7 @@ import { CheckCircle2, RefreshCw } from 'lucide-react';
 import { Button, EmptyState, LargeTitle, Section, Sheet, askConfirm } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
 import { refreshOverview } from '@/features/overview/overviewStore';
+import { ApiError } from '@/lib/api';
 import { formatDateTimeDe, formatDe } from '@/lib/format';
 import type { OutboxReading } from '@/lib/offline/db';
 import {
@@ -63,6 +64,18 @@ function serverComparison(item: OutboxReading): { label: string; value: string }
   return null;
 }
 
+const CHANGED_MEANWHILE =
+  'Der Abgleich hat den Eintrag inzwischen verändert. Bitte abbrechen und neu ansehen.';
+
+/** Was beim Verwerfen verloren geht, hängt davon ab, wie weit der Eintrag schon übertragen ist. */
+function discardText(item: OutboxReading): string {
+  const loss =
+    item.status === 'photos_pending'
+      ? 'Der Stand ist übertragen. Die restlichen Fotos gehen verloren.'
+      : 'Der Stand ist noch nicht übertragen und geht endgültig verloren.';
+  return `${item.mpName}, ${item.registerLabel}: ${loss}`;
+}
+
 export function PendingSyncPage() {
   const { me } = useAuth();
   const { isOnline, syncPhase, lastSyncAt, oldestPendingAt, runSyncNow } = useOnlineStatus();
@@ -93,10 +106,17 @@ export function PendingSyncPage() {
   async function handleDiscard(item: OutboxReading) {
     const discarded = await askConfirm({
       title: 'Erfassung verwerfen?',
-      text: `${item.mpName}, ${item.registerLabel}: Der Stand ist noch nicht übertragen und geht endgültig verloren.`,
+      text: discardText(item),
       confirmLabel: 'Verwerfen',
       destructive: true,
-      run: () => discardItem(item.id),
+      run: async () => {
+        // Der Abgleich läuft weiter, während die Frage offen ist.
+        const current = (await listItems(item.userId)).find((i) => i.id === item.id);
+        if (current?.status !== item.status) {
+          throw new ApiError({ type: 'about:blank', title: CHANGED_MEANWHILE, status: 409 });
+        }
+        await discardItem(item.id);
+      },
       errorText: 'Verwerfen fehlgeschlagen.',
     });
     if (!discarded) return;
@@ -127,6 +147,13 @@ export function PendingSyncPage() {
     <PageContainer>
       <LargeTitle
         title="Synchronisierung"
+        subtitle={
+          !isOnline
+            ? 'Offline — Einträge werden synchronisiert, sobald der Server erreichbar ist.'
+            : lastSyncAt
+              ? `Zuletzt synchronisiert: ${formatDateTimeDe(lastSyncAt.toISOString())}`
+              : undefined
+        }
         trailing={
           <Button
             variant="tinted"
@@ -140,15 +167,7 @@ export function PendingSyncPage() {
         }
       />
 
-      <div className="px-1 pb-3 text-caption text-tertiary">
-        {!isOnline
-          ? 'Offline — Einträge werden synchronisiert, sobald der Server erreichbar ist.'
-          : lastSyncAt
-            ? `Zuletzt synchronisiert: ${formatDateTimeDe(lastSyncAt.toISOString())}`
-            : null}
-      </div>
-
-      <div className="space-y-3 pb-3 empty:hidden">
+      <div className="space-y-3 pb-3 empty:pb-2 md:pt-3">
         {/* Bewusst NICHT ausblendbar: hier stehen offene Einträge auf dem Spiel. */}
         <IosInstallHintCard />
         <PendingAgeBanner oldestPendingAt={oldestPendingAt} />

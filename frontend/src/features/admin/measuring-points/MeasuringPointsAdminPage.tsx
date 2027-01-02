@@ -4,10 +4,10 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Gauge } from 'lucide-react';
 import { Link } from 'react-router';
 
-import { Button, Card, MultiSelectDropdown, Pill, TypeBadge } from '@/components/ui';
+import { Button, Card, EmptyState, MultiSelectDropdown, Pill, TypeBadge } from '@/components/ui';
 import type { DropdownOption } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { TYPE_LABELS, describeMeterType } from '@/lib/meterLabels';
@@ -327,6 +327,14 @@ export function MeasuringPointsAdminPage() {
       ) : null}
 
       <div className="space-y-3">
+        {points === null && !error ? <div className="text-tertiary">Lade…</div> : null}
+        {points?.length === 0 ? (
+          <EmptyState
+            icon={<Gauge size={28} />}
+            title="Noch keine Messstellen"
+            description="Jede Messstelle steht für einen Zähler im Haus."
+          />
+        ) : null}
         {filtered.length > 0 ? (
           <Card padded={false}>
             <ul className="divide-y divide-separator">

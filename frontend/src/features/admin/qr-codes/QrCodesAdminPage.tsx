@@ -436,7 +436,7 @@ export function QrCodesAdminPage() {
                 ? 'Keine zugeordneten QR-Codes'
                 : 'Noch keine QR-Codes'
           }
-          description={'Mit „Neue QR-Codes erzeugen" oben anlegen.'}
+          description="Auf Vorrat erzeugen, drucken und später den Messstellen zuordnen."
         />
       ) : (
         <>

@@ -18,10 +18,13 @@ export function InvoiceUpload({
   circleId,
   onImported,
   label = 'Monatsrechnung (PDF) importieren',
+  prominent = false,
 }: {
   circleId: number;
   onImported: (invoice: BillingInvoiceRead) => void;
   label?: string;
+  /** Als Haupthandlung der Seite zeigen (Assistent: der nächste Schritt). */
+  prominent?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -65,7 +68,7 @@ export function InvoiceUpload({
         className="hidden"
       />
       <Button
-        variant="filled"
+        variant={prominent ? 'filled' : 'tinted'}
         leftIcon={<Upload size={16} />}
         disabled={busy}
         onClick={() => inputRef.current?.click()}

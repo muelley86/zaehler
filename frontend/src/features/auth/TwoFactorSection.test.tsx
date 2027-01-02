@@ -12,6 +12,7 @@ import { renderWithRouter } from '@/tests/render';
 import { server } from '@/tests/server';
 import { TwoFactorSection } from './TwoFactorSection';
 
+const authState = vi.hoisted(() => ({ enabled: true }));
 const refresh = vi.fn().mockResolvedValue(undefined);
 
 vi.mock('@/features/auth/auth-context', () => ({
@@ -23,7 +24,7 @@ vi.mock('@/features/auth/auth-context', () => ({
       role: 'admin' as const,
       is_active: true,
       force_password_change: false,
-      totp_enabled: true,
+      totp_enabled: authState.enabled,
       can_assign_qr_tokens: false,
       can_billing: false,
       last_login_at: null,
@@ -35,6 +36,7 @@ vi.mock('@/features/auth/auth-context', () => ({
 afterEach(() => {
   vi.restoreAllMocks();
   refresh.mockClear();
+  authState.enabled = true;
 });
 
 describe('TwoFactorSection — Backup-Codes neu generieren', () => {
@@ -96,5 +98,33 @@ describe('TwoFactorSection — Backup-Codes neu generieren', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Neu generieren' }));
 
     expect(await screen.findByText('Der Code ist falsch.')).toBeInTheDocument();
+  });
+});
+
+describe('TwoFactorSection — Einrichten', () => {
+  it('lädt das Konto erst neu, wenn die nur einmal gezeigten Codes geschlossen sind', async () => {
+    authState.enabled = false;
+    server.use(
+      http.get('/api/v1/auth/2fa/status', () =>
+        HttpResponse.json({ enabled: false, backup_codes_remaining: 0 }),
+      ),
+      http.post('/api/v1/auth/2fa/setup', () =>
+        HttpResponse.json({ secret: 'ABC', otpauth_uri: 'x', qr_png_base64: '' }),
+      ),
+      http.post('/api/v1/auth/2fa/activate', () =>
+        HttpResponse.json({ backup_codes: ['aaaa-bbbb-cccc-dddd'] }),
+      ),
+    );
+    renderWithRouter(<TwoFactorSection />);
+    fireEvent.click(await screen.findByText('2FA jetzt einrichten'));
+    fireEvent.change(await screen.findByLabelText('6-stelliger Code aus der App'), {
+      target: { value: '123456' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Aktivieren' }));
+    expect(await screen.findByText('aaaa-bbbb-cccc-dddd')).toBeInTheDocument();
+    expect(refresh).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /Codes gespeichert/ }));
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 });

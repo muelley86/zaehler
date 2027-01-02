@@ -69,7 +69,7 @@ export function AdminHubPage() {
   return (
     <>
       <LargeTitle title="Verwaltung" />
-      <div className="grid items-start gap-5 xl:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2">
         {groupsFor(me).map(({ label, items }) => (
           <Section key={label} header={<h2>{label}</h2>}>
             <RowGroup>

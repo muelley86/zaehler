@@ -48,8 +48,9 @@ export function CollapsibleSection({
             className="flex w-full items-center gap-1 text-left"
           >
             {open ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />}
-            {title}
-            <StatusBadge state={state} />
+            <span>
+              {title} <StatusBadge state={state} />
+            </span>
           </button>
         </h2>
       }

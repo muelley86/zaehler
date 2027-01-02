@@ -251,7 +251,7 @@ function UserRow({
             checked={user.is_active}
             onChange={() => void toggleActive()}
             disabled={busy || isSelf}
-            ariaLabel={`Aktiv: ${user.is_active}`}
+            ariaLabel={`${user.username} aktiv`}
           />
           <span className="text-body-sm text-secondary">
             {user.is_active ? 'Aktiv' : 'Inaktiv'}
@@ -354,7 +354,7 @@ function UserListItem({
           checked={user.is_active}
           onChange={() => void toggleActive()}
           disabled={busy || isSelf}
-          ariaLabel={`Aktiv: ${user.is_active}`}
+          ariaLabel={`${user.username} aktiv`}
         />
       </div>
       <div className="mt-2 flex flex-wrap justify-end gap-1">
@@ -384,8 +384,9 @@ function UserListItem({
           leftIcon={<KeyRound size={14} />}
           onClick={() => void resetPassword()}
           disabled={busy}
+          aria-label="Passwort zurücksetzen"
         >
-          Passwort zurücksetzen
+          Passwort
         </Button>
       </div>
       {accessOpen ? (

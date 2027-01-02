@@ -127,3 +127,50 @@ it('nach dem Verwerfen zählt die Übersicht neu', async () => {
   expect(await listItems(1)).toHaveLength(0);
   vi.restoreAllMocks();
 });
+
+it('verwirft nicht, was der Abgleich inzwischen übertragen hat', async () => {
+  const refresh = vi.spyOn(overviewStore, 'refreshOverview').mockResolvedValue();
+  await enqueueGroup({
+    userId: 1,
+    readings: [
+      {
+        registerId: 1,
+        mpName: 'Keller',
+        registerLabel: 'Bezug',
+        registerUnit: 'kWh',
+        obisCode: '1.8.0',
+        value: '5',
+        readingAt: '2026-05-01T10:00:00Z',
+        note: null,
+      },
+    ],
+    photos: [],
+  });
+  renderWithRouter(
+    <AuthContext.Provider value={auth}>
+      <OnlineStatusContext.Provider
+        value={{
+          isOnline: true,
+          pendingCount: 1,
+          oldestPendingAt: null,
+          syncPhase: 'idle',
+          lastSyncAt: null,
+          runSyncNow: vi.fn(),
+        }}
+      >
+        <PendingSyncPage />
+      </OnlineStatusContext.Provider>
+    </AuthContext.Provider>,
+  );
+  fireEvent.click(await screen.findByTestId('pending-sync-item'));
+  fireEvent.click(await screen.findByRole('button', { name: 'Verwerfen' }));
+  await screen.findByRole('dialog', { name: 'Erfassung verwerfen?' });
+  const id = (await listItems(1))[0]?.id ?? '';
+  await updateItem(id, { status: 'photos_pending' });
+  await answerDialog('Erfassung verwerfen?', 'Verwerfen');
+
+  expect(await screen.findByText(/inzwischen verändert/)).toBeInTheDocument();
+  expect(await listItems(1)).toHaveLength(1);
+  expect(refresh).not.toHaveBeenCalled();
+  vi.restoreAllMocks();
+});
