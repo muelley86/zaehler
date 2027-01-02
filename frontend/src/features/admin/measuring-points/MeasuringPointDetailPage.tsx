@@ -1756,6 +1756,7 @@ function HeatingRegisterEditor({
   async function remove(id: number, label: string) {
     const deleted = await askConfirm({
       title: `Register „${label}“ löschen?`,
+      text: 'Das geht nur, solange keine Erfassungen oder Lieferungen daran hängen.',
       confirmLabel: 'Löschen',
       destructive: true,
       run: () => api.delete<void>(`/registers/${id}`),

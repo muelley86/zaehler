@@ -29,6 +29,8 @@ import type {
   MeasuringPointRead,
 } from '@/lib/types';
 
+import { DeleteAction } from '../_shared/DeleteAction';
+
 import { BillingRunsSection } from './BillingRunsSection';
 import { CircleFields } from './CircleFields';
 import { CollapsibleSection } from './CollapsibleSection';
@@ -95,21 +97,10 @@ export function BillingCircleDetailPage() {
       );
   }, []);
 
-  async function removeCircle() {
-    if (!circle) return;
-    const deleted = await askConfirm({
-      title: `Abrechnungskreis „${circle.code}“ löschen?`,
-      confirmLabel: 'Löschen',
-      destructive: true,
-      run: () => api.delete<void>(`/billing-circles/${circle.id}`),
-      errorText: 'Löschen fehlgeschlagen.',
-    });
-    if (deleted) void navigate('/admin/abrechnungskreise', { replace: true });
-  }
-
   async function removePosition(p: BillingPositionRead) {
     const deleted = await askConfirm({
       title: `Position „${p.label}“ löschen?`,
+      text: 'Messstelle und Zählerstände bleiben erhalten, ebenso festgeschriebene Abrechnungen. Entwürfe verlieren die Zeile beim nächsten Aktualisieren.',
       confirmLabel: 'Löschen',
       destructive: true,
       run: () => api.delete<void>(`/billing-circles/${circleId}/positions/${p.id}`),
@@ -171,9 +162,6 @@ export function BillingCircleDetailPage() {
               <Button variant="bordered" size="sm" onClick={() => setEditCircle(true)}>
                 Bearbeiten
               </Button>
-              <Button variant="danger" size="sm" onClick={() => void removeCircle()}>
-                Löschen
-              </Button>
             </div>
           ) : null
         }
@@ -233,14 +221,23 @@ export function BillingCircleDetailPage() {
 
       <Sheet open={editCircle} onClose={() => setEditCircle(false)} title="Kreis bearbeiten">
         {circle && editCircle ? (
-          <CircleEditForm
-            circle={circle}
-            onSaved={() => {
-              setEditCircle(false);
-              refresh();
-            }}
-            onCancel={() => setEditCircle(false)}
-          />
+          <>
+            <CircleEditForm
+              circle={circle}
+              onSaved={() => {
+                setEditCircle(false);
+                refresh();
+              }}
+              onCancel={() => setEditCircle(false)}
+            />
+            <DeleteAction
+              label="Abrechnungskreis löschen"
+              question={`Abrechnungskreis „${circle.code}“ löschen?`}
+              text="Das geht nur, solange er keine Positionen, Rechnungen oder Abrechnungsläufe hat. Messstellen und Zählerstände bleiben erhalten."
+              path={`/billing-circles/${circle.id}`}
+              onDeleted={() => void navigate('/admin/abrechnungskreise', { replace: true })}
+            />
+          </>
         ) : null}
       </Sheet>
       <Sheet

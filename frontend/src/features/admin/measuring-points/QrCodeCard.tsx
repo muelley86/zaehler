@@ -67,7 +67,7 @@ export function QrCodeCard({ mp }: QrCodeCardProps) {
         <div className="text-caption-bold text-tertiary">QR-Codes</div>
         <Link
           to="/admin/qr-codes"
-          className="inline-flex items-center gap-1 text-caption font-semibold text-primary-deep hover:underline"
+          className="inline-flex min-h-10 items-center gap-1 text-caption font-semibold text-primary-deep hover:underline md:min-h-0"
         >
           Verwaltung
           <ExternalLink size={12} />

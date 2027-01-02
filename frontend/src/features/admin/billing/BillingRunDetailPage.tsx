@@ -198,6 +198,7 @@ export function BillingRunDetailPage() {
   async function loeschen() {
     const deleted = await askConfirm({
       title: 'Entwurf löschen?',
+      text: 'Von Hand eingetragene Stände, Korrekturen und Zusatzkosten dieses Entwurfs gehen verloren. Rechnung und abgelesene Zählerstände bleiben erhalten.',
       confirmLabel: 'Löschen',
       destructive: true,
       run: () => api.delete<void>(base),
