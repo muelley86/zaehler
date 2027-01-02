@@ -394,7 +394,7 @@ function DueBadge({ lastReadingAt, now }: { lastReadingAt: string | null | undef
   const days = daysSince(lastReadingAt, now);
   return (
     <span className="shrink-0 rounded-full bg-warning/15 px-2 py-0.5 text-caption font-medium whitespace-nowrap text-warning">
-      {days === null ? 'nie abgelesen' : `fällig · ${days} Tage`}
+      {days === null ? 'nie abgelesen' : `fällig · ${days} ${days === 1 ? 'Tag' : 'Tage'}`}
     </span>
   );
 }

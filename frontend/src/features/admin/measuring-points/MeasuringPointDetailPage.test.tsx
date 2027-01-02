@@ -935,6 +935,22 @@ describe('MeasuringPointDetailPage Ableseintervall', () => {
     expect(screen.getByText('fällig – vor 20 Tagen abgelesen')).toBeInTheDocument();
   });
 
+  it.each([
+    [0.2, 'aktuell (in den letzten 24 Stunden abgelesen)'],
+    [1.2, 'aktuell (vor 1 Tag abgelesen)'],
+    [3.2, 'aktuell (vor 3 Tagen abgelesen)'],
+  ])('beschreibt eine Ablesung vor %s Tagen', async (days, text) => {
+    _mockMp({
+      ..._strom,
+      reading_interval_days: 14,
+      last_reading_at: new Date(Date.now() - days * 86_400_000).toISOString(),
+    });
+    renderWithRouter(<MeasuringPointDetailPage />, {
+      initialEntries: ['/admin/messstellen/1'],
+    });
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
   it('sendet ein geändertes Intervall per PATCH', async () => {
     let patchBody: Record<string, unknown> | null = null;
     _mockMp({ ..._strom, reading_interval_days: 35, last_reading_at: null });

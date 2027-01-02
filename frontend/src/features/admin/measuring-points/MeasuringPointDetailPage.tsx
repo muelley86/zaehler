@@ -563,17 +563,23 @@ function StammdatenReadView({
   );
 }
 
+/** `days` zählt volle 24 Stunden; 0 kann also auch gestern gewesen sein. */
+function readDaysAgo(days: number | null): string {
+  if (!days) return 'in den letzten 24 Stunden abgelesen';
+  return days === 1 ? 'vor 1 Tag abgelesen' : `vor ${days} Tagen abgelesen`;
+}
+
 /** Fälligkeit laut Ableseintervall (Regel: `lib/readingDue.ts`). */
 function ReadingDueStatus({ mp }: { mp: MeasuringPointRead }) {
   const now = new Date();
   if (!isMeasuringPointReadable(mp)) return <>—</>;
   const days = daysSince(mp.last_reading_at, now);
   if (!isMeasuringPointDue(mp, now)) {
-    return <>aktuell (vor {days} Tagen abgelesen)</>;
+    return <>aktuell ({readDaysAgo(days)})</>;
   }
   return (
     <span className="font-semibold text-warning">
-      {days === null ? 'fällig – nie abgelesen' : `fällig – vor ${days} Tagen abgelesen`}
+      {days === null ? 'fällig – nie abgelesen' : `fällig – ${readDaysAgo(days)}`}
     </span>
   );
 }

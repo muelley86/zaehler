@@ -41,7 +41,7 @@ export function LocationDetailPage() {
       afterRows={(loc) =>
         loc.latitude !== null && loc.longitude !== null ? (
           <Section header="Karte">
-            <div className="space-y-2 p-5 pt-0">
+            <div className="space-y-2 p-5">
               <LocationMap
                 latitude={loc.latitude}
                 longitude={loc.longitude}
