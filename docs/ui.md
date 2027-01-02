@@ -162,6 +162,8 @@
     eignet sich dafür nicht, er ist fest 100 % hoch.
   - **Bildschirmtastatur** (`useKeyboardInset`): setzt `data-keyboard="open"` und
     `--keyboard-inset`; die Tab-Leiste verschwindet, „Speichern“ sitzt über der Tastatur.
+    Gerechnet wird mit dem größeren Wert aus `innerHeight` und `clientHeight`: In der installierten App meldet iOS
+    `innerHeight` beim Aufklappen kurz zu klein. Safari zeigt das nicht, also immer auch vom Startbildschirm prüfen.
   - **Erfassungsliste** (`readingsListCache.ts`): Einträge und Filter stehen nach Zurück sofort
     wieder da. Nur im Arbeitsspeicher, geleert mit den übrigen Nutzer-Caches in `AuthProvider`.
 - **Tippflächen**: unter 768 px mindestens 40 px hoch (`min-h-10 … md:min-h-0`), auch Links in Tabellen und
