@@ -20,6 +20,7 @@ from meters.models import (
 from meters.services.consumption import (
     consumption_for_measuring_point,
     consumption_for_register,
+    rollover_span,
 )
 from meters.services.meter_replacement import install_first_meter, replace_meter
 
@@ -797,3 +798,41 @@ def test_public_facing_in_dev_mode_skips_abort(monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.setattr(cfg.settings, "public_facing", True)
     monkeypatch.setattr(cfg.settings, "cookie_secure", False)
     cfg.assert_secure_production_config()
+
+
+@pytest.mark.parametrize(
+    ("max_value", "alt", "neu", "ueberlaufpunkt"),
+    [
+        # Bis zum eingestellten Hoechstwert gilt dieser unveraendert.
+        ("99999.9", "99990", "5", "99999.9"),
+        ("200", "200", "5", "200"),
+        # Darueber hat der Zaehler mehr Stellen: naechste Zehnerpotenz.
+        ("99999.9", "99999.95", "5", "100000"),
+        ("99999.9", "100000", "5", "1000000"),
+        ("99999.9", "999990.5", "5", "1000000"),
+        # 0 schaltet die Ueberlauf-Rechnung ab.
+        ("0", "999990", "5", "0"),
+        # Kein Rueckgang, kein Ueberlauf.
+        ("99999.9", "120000", "120010", "0"),
+    ],
+)
+def test_rollover_span(max_value: str, alt: str, neu: str, ueberlaufpunkt: str) -> None:
+    span = rollover_span(Decimal(max_value), Decimal(alt), Decimal(neu))
+    assert span == Decimal(ueberlaufpunkt)
+
+
+def test_consumption_rollover_above_configured_max(db: Session) -> None:
+    mp = _make_point(db)
+    register = mp.physical_meters[0].registers[0]
+    for value, month in (("999990", 2), ("5", 3)):
+        db.add(
+            Reading(
+                register_id=register.id,
+                value=Decimal(value),
+                reading_at=datetime(2024, month, 1),
+                created_by_user_id=_ensure_user(db),
+            )
+        )
+    db.commit()
+    db.refresh(register)
+    assert consumption_for_register(register)[-1].consumption == Decimal("15")

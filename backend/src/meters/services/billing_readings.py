@@ -10,7 +10,7 @@ Staende wie am Display (Rohwert); kWh = (neu - alt) x Wandlerfaktor + Korrektur,
 Die Korrektur uebernimmt zwei Sonderfaelle automatisch (mit Bemerkung):
 - Zaehlertausch im Monat: Verbrauch der ausgebauten Geraete x deren Faktor; Stand alt/neu und
   Faktor gehoeren zum Geraet am Monatsende.
-- Ueberlauf eines Registers (neu < alt bei gesetztem ``max_value``): ``max_value`` x Faktor.
+- Ueberlauf eines Registers (neu < alt): Ueberlaufpunkt (``rollover_span``) x Faktor.
 Mehrere Bezugsregister eines Geraets (HT/NT) werden summiert. Interpolierte Staende werden auf
 drei Nachkommastellen gerundet - Stand neu eines Monats ist so exakt Stand alt des Folgemonats.
 """
@@ -43,7 +43,7 @@ from meters.schemas.billing_readings import (
     BillingStandRead,
 )
 from meters.services.billing_circle import positions_at
-from meters.services.consumption import direction_of
+from meters.services.consumption import direction_of, rollover_span
 from meters.services.report_meter_readings import RegisterSeries, register_series, value_at
 
 Art = Literal["abgelesen", "interpoliert", "nur_davor", "nur_danach"]
@@ -138,9 +138,8 @@ def _differenz(geraet: Geraet, alt: list[Decimal], neu: list[Decimal]) -> tuple[
     roh = sum((n - a for a, n in zip(alt, neu, strict=True)), Decimal("0"))
     ueberlauf = sum(
         (
-            reg.max_value
+            rollover_span(reg.max_value, a, n)
             for reg, a, n in zip(geraet.registers, alt, neu, strict=True)
-            if n < a and reg.max_value > 0
         ),
         Decimal("0"),
     )
