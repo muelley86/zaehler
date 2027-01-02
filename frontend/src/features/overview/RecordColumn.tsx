@@ -3,7 +3,7 @@
  * Ablesungen und der Verbrauch je Monat. Leser sehen Notizen statt des Formulars.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useState, type RefObject } from 'react';
 import { ChevronRight, QrCode } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 
@@ -22,6 +22,7 @@ import { MonthUsage } from './MonthUsage';
 import type { OverviewItem } from './monthTable';
 import { RecentReadings } from './RecentReadings';
 import type { ColumnSelection } from './useColumnSelection';
+import { useColumnScroll } from './useColumnScroll';
 import { useRecordColumn, type RecordColumnSource } from './useRecordColumn';
 
 interface RecordColumnProps extends RecordColumnSource, Omit<ColumnSelection, 'item'> {
@@ -37,23 +38,11 @@ interface RecordColumnProps extends RecordColumnSource, Omit<ColumnSelection, 'i
 const NO_REGISTER = 'Diese Messstelle hat kein aktives Register, es gibt nichts abzulesen.';
 
 /**
- * Klebt am Fenster. Ist die Spalte höher, läuft sie mit dem Dokument mit, bis ihr
- * Ende erreicht ist: Der obere Abstand wird dafür um den Überstand negativ.
+ * Klebt am Fenster und rollt für sich, die Höhe setzt `useColumnScroll`. Rechts und
+ * oben bleibt Platz für Fokusrahmen, unten für die klebende Speichern-Leiste.
  */
 const STICKY =
-  'sticky top-[min(1rem,calc(100dvh-var(--column-height,0px)))] self-start border-l-hairline border-separator pl-6';
-
-function usePublishedHeight(box: RefObject<HTMLElement | null>): void {
-  useLayoutEffect(() => {
-    const column = box.current;
-    if (!column) return;
-    const observer = new ResizeObserver(() =>
-      column.style.setProperty('--column-height', `${column.offsetHeight}px`),
-    );
-    observer.observe(column);
-    return () => observer.disconnect();
-  }, [box]);
-}
+  'sticky top-4 self-start overflow-y-auto overscroll-contain border-l-hairline border-separator pt-1 pr-2 pl-6 [scrollbar-width:thin] scroll-pb-[calc(var(--save-bar,5rem)+1rem)]';
 
 type Column = ReturnType<typeof useRecordColumn>;
 
@@ -62,7 +51,7 @@ export function RecordColumn(props: RecordColumnProps) {
   const isRecorder = canRecord(useAuth().me);
   const column = useRecordColumn(props);
   const { view, pending, qr } = column;
-  usePublishedHeight(box);
+  useColumnScroll(box, item.id);
   const { dismiss } = qr;
   useEffect(() => dismiss(), [picks, dismiss]);
 

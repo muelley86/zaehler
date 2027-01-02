@@ -50,8 +50,9 @@
       Halb gespeicherte zählen überall als fällig: im Kopf, in der Leiste, in Liste, Tabelle und Auswahl.
     - `/erfassen` führt ab 1200 px hierher (`RecordRoute.tsx`), darunter zieht eine angefangene Erfassung dorthin um
       (`useMoveToRecordPage.ts`). `keepForm` erhält dabei Fotos, Zeitpunkt und eine angefangene Lieferung.
-    - Die Spalte ist nie ein eigener Rollbereich. Ist sie höher als das Fenster, scrollt sie mit, bis ihr Ende
-      erreicht ist.
+    - Die Spalte ist ein eigener Rollbereich und endet immer im Fenster (`useColumnScroll.ts`), „Speichern“ klebt
+      an ihrem Ende. Scrollte sie mit dem Dokument, wären Feld und Warnung weiter unten in der Tabelle
+      unerreichbar. Jede Messstelle beginnt oben.
 - Auswertungen (`features/analysis/AnalysisPage.tsx`, Route `/auswertungen`): drei Ansichten, in der
   Adresse als `?ansicht=`. Ohne Angabe „Monate“, sonst `verbrauch` oder `bericht`. Nur die gezeigte
   Ansicht ist eingehängt und lädt.
@@ -128,12 +129,12 @@
   die Markierung „Abrechnung". Der Zugriffs-Knopf gilt nur für Erfasser.
 - Rahmen (`components/AppShell.tsx`, Teile unter `components/shell/`): unter 768 px Kopfzeile
   oben (`MobileHeader`) und Reiter unten (`TabBar`), darüber die Leiste links (`NavRail`, 104 px,
-  am Fenster fest). Die Einträge je Rolle stehen nur in `navItems.ts`. Die App-Version steht unter
-  „Mehr“. ⌘K bzw. Strg+K öffnet die Suche.
+  am Fenster fest). Die Einträge je Rolle stehen nur in `navItems.ts`. Die App-Version steht in
+  der Leiste unter dem Namen und unter „Mehr“. ⌘K bzw. Strg+K öffnet die Suche.
   - **Reiter**: Übersicht, Erfassungen, Erfassen, Auswertungen, Mehr. **Leiste**: Übersicht (mit der Zahl der
     Fälligen), Erfassen (nur unter 1200 px), Erfassungen, Auswertungen, Verwaltung bzw. Abrechnung, Suchen,
     bei offenen Einträgen Synchronisierung, unten Profil („Mehr“) und Abmelden.
-  - **Gescrollt wird immer das Dokument**, `<main>` ist nie Scroll-Container, sonst kleben Titel
+  - **Gescrollt wird immer das Dokument** (Ausnahme: die Spalte zum Erfassen ab 1200 px), `<main>` ist nie Scroll-Container, sonst kleben Titel
     und Leisten nicht. Klebende und feste Elemente richten sich nach `--app-header`,
     `--app-tabbar` und `--app-bottom` aus `index.css`, nie nach festen Pixelwerten.
   - **Nie `transform` oder `filter` an einem Vorfahren fester Leisten**: „Speichern“ säße sonst

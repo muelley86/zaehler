@@ -36,7 +36,7 @@ function usePublishedHeight() {
 /**
  * Speichern-Leiste samt Rückmeldung. Die Meldungen stehen bewusst hier und
  * nicht am Formularende: auf dem Smartphone klebt die Leiste im Sichtbereich,
- * das Formularende liegt weit darunter.
+ * das Formularende liegt weit darunter. In der Spalte der Übersicht (`aside`) klebt sie an deren Ende.
  */
 export function SaveBar(props: SaveBarProps) {
   const { label = 'Speichern', busy, disabled, error, held, warning, success } = props;
@@ -45,7 +45,7 @@ export function SaveBar(props: SaveBarProps) {
     <div
       ref={ref}
       data-testid="save-bar"
-      className="fixed right-0 bottom-(--app-bottom) left-0 z-20 space-y-2 border-t-hairline border-border bg-surface-high px-4 py-3 md:static md:bottom-auto md:border-0 md:bg-transparent md:p-0 md:pt-2"
+      className="fixed right-0 bottom-(--app-bottom) left-0 z-20 space-y-2 border-t-hairline border-border bg-surface-high px-4 py-3 md:static md:bottom-auto md:border-0 md:bg-transparent md:p-0 md:pt-2 [aside_&]:sticky [aside_&]:bottom-0 [aside_&]:bg-bg [aside_&]:pb-2"
     >
       <Message tone="danger" testId="record-error" text={error} />
       <Message tone="warning" testId="record-held" text={held} />

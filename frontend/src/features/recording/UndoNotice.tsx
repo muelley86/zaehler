@@ -79,7 +79,7 @@ export function UndoNotices({ notices, undo, dismiss }: UndoNoticesProps) {
       aria-atomic="false"
       className={cx(
         'fixed inset-x-4 bottom-[calc(var(--app-bottom)+var(--save-bar,5rem)+0.5rem)] z-20',
-        'space-y-2 md:sticky md:inset-x-auto md:bottom-4',
+        'space-y-2 md:sticky md:inset-x-auto md:bottom-4 [aside_&]:bottom-[calc(var(--save-bar,5rem)+0.5rem)]',
         notices.length > 0 && 'md:mt-3',
       )}
     >
