@@ -17,6 +17,7 @@ import type { ReadingTime } from './recordDraft';
 import { markSaved } from './round';
 import { NO_MESSAGES, storedMessage } from './saveMessages';
 import type { Messages, StoredReading } from './saveMessages';
+import { countSave, resetSaveCountsForTests } from './saveCounts';
 import { clearStored } from './savedMarks';
 import type { SaveWarning } from './saveReadings';
 
@@ -75,8 +76,6 @@ const left = new Set<string>();
 /** Laufende Speichervorgänge. */
 const runs = new Map<string, SaveRun & { userId: number }>();
 const listeners = new Set<() => void>();
-/** Begonnene Speichervorgänge je Formular, auch nachdem es verworfen wurde. */
-const saveCounts = new Map<string, number>();
 /** Laufende „Rückgängig“. */
 const guards = new Set<{ userId: number | null }>();
 
@@ -213,8 +212,6 @@ export function hasUnsaved(key: FormKey): boolean {
 
 export const isSaving = (key: FormKey): boolean => forms.get(idOf(key))?.saving ?? false;
 
-export const saveCount = (key: FormKey): number => saveCounts.get(idOf(key)) ?? 0;
-
 /** Ohne Ansicht hört niemand mehr auf das Ergebnis. */
 export const isWatched = (key: FormKey): boolean => watchers.has(idOf(key));
 
@@ -241,7 +238,7 @@ export function beginSave(key: FormKey & { userId: number }, sentInput: string):
   };
   const run = { userId: key.userId, isCurrent, update, finish };
   runs.set(id, run);
-  saveCounts.set(id, saveCount(key) + 1);
+  countSave(key);
   update(() => ({ saving: true, sentInput, messages: NO_MESSAGES }));
   return run;
 }
@@ -395,5 +392,6 @@ export function clearRecordForms(userId: number): void {
 
 export function resetRecordFormsForTests(): void {
   clearStored(null);
-  for (const entries of [forms, watchers, moving, left, runs, saveCounts, guards]) entries.clear();
+  resetSaveCountsForTests();
+  for (const entries of [forms, watchers, moving, left, runs, guards]) entries.clear();
 }

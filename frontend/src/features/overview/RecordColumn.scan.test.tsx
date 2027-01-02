@@ -15,6 +15,7 @@ import {
   field,
   mockServer,
   point,
+  withNight,
 } from '@/features/recording/roundTestSetup';
 import type { ScannedQr } from '@/features/scanner/parseScannedUrl';
 import { resetOfflineDbForTests } from '@/lib/offline/db';
@@ -183,6 +184,26 @@ describe('Code und Speichern zugleich', () => {
     await screen.findByTestId('undo-notice');
     await waitFor(() => expect(button(/^Speichern/)).toBeEnabled());
     expect(address()).toBe('/?mp=1');
+  });
+
+  it('Code des Zählers nach einer Warnung, Feld geleert: „Speichern und weiter“ geht weiter', async () => {
+    mockServer([withNight(point(1, 'Allgemein')), point(2, 'Brunnen')]);
+    const warn = { title: 'x', status: 400, acknowledge_field: 'acknowledge_warnings' };
+    const answers = [created(), HttpResponse.json(warn, { status: 400 })];
+    server.use(http.post('/api/v1/readings', () => answers.shift()));
+    const page = openOverview('/?mp=1');
+    await atPoint('Allgemein');
+    const night = () => screen.getByRole('textbox', { name: /^Nacht/ });
+    await page.user.type(field(), '5');
+    await page.user.type(night(), '6');
+    await page.user.click(button(SAVE_ON));
+    await screen.findByRole('button', { name: 'Trotzdem speichern' });
+    const token = await scan(page);
+    token.answer(resolved(1));
+    await atPoint('Allgemein');
+    await page.user.clear(night());
+    await page.user.click(button(SAVE_ON));
+    await atPoint('Brunnen');
   });
 
   it('„Rückgängig“, während der Code ansteht: danach bleibt der Zähler', async () => {

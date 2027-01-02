@@ -24,6 +24,7 @@ import {
   mockServer,
   openPage,
   point,
+  withNight,
 } from './roundTestSetup';
 
 vi.mock('@/features/auth/auth-context', () => ({
@@ -488,6 +489,92 @@ describe('Code für A aus einer anderen Ansicht, während A noch speichert', () 
     await waitFor(() => expect(field()).toBeVisible());
     await act(microtasksDone);
     expect(address()).toBe('/erfassen?mp=1');
+  });
+});
+
+describe('Code für A, während dort eine Warnung wartet', () => {
+  const warn = () =>
+    HttpResponse.json(
+      { title: 'x', detail: 'Zu klein.', status: 400, acknowledge_field: 'acknowledge_warnings' },
+      { status: 400 },
+    );
+  const night = () => screen.getByRole('textbox', { name: /^Nacht/ });
+
+  /** Bei A wird „Bezug“ gesichert, für „Nacht“ kommt eine Warnung; die Antworten stehen aus. */
+  async function startTwo() {
+    const [first, second] = [held(), held()];
+    const answers = [first.handler, second.handler];
+    const [a, ...others] = points();
+    mockServer([withNight(a!), ...others]);
+    server.use(http.post('/api/v1/readings', () => answers.shift()?.()));
+    const token = holdToken();
+    writeRound(1, startRound([1, 2, 3]));
+    const { user } = openPage();
+    await atPoint('Allgemein');
+    await user.type(field(), '5');
+    await user.type(night(), '6');
+    await user.click(button(SAVE_ON));
+    await waitFor(() => expect(first.handler).toHaveBeenCalled());
+    const warned = () =>
+      saveHandled(() => {
+        first.answer(created());
+        second.answer(warn());
+      });
+    return { user, token, warned };
+  }
+  async function scanned({ user, token }: Awaited<ReturnType<typeof startTwo>>, mpId?: number) {
+    await user.click(button(SCAN));
+    await waitFor(() => expect(token.handler).toHaveBeenCalled());
+    await codeHandled(() => token.answer(mpId === undefined ? unknown() : resolved(mpId)));
+  }
+
+  it.each([
+    ['nach der Warnung', false],
+    ['während des ersten Durchgangs', true],
+  ])('Code %s: bleibt dort, „Speichern und weiter“ geht weiter', async (_, early) => {
+    const page = await startTwo();
+    if (!early) await page.warned();
+    await scanned(page, 1);
+    if (early) await page.warned();
+    expect(await screen.findByText('Zu klein.')).toBeVisible();
+    expect(address()).toBe('/erfassen?mp=1');
+    await page.user.clear(night());
+    expect(address()).toBe('/erfassen?mp=1');
+    await page.user.click(button(SAVE_ON));
+    await atPoint('Brunnen');
+    expect(readRound(1)?.status[1]).toBe('saved');
+  });
+
+  it('auch das Verlassen der geleerten Felder geht weiter', async () => {
+    const page = await startTwo();
+    await page.warned();
+    await scanned(page, 1);
+    await page.user.click(night());
+    await page.user.clear(night());
+    await page.user.click(screen.getByRole('heading', { level: 2 }));
+    await atPoint('Brunnen');
+  });
+
+  it('Code für 9 während des ersten Durchgangs: Die Seite bleibt beim gescannten Zähler', async () => {
+    const page = await startTwo();
+    await scanned(page, 9);
+    await atPoint('Werkstatt');
+    await page.warned();
+    await act(microtasksDone);
+    expect(address()).toBe('/erfassen?mp=9');
+    expect(readRound(1)?.status[1]).toBe('open');
+  });
+
+  it('ein Fehlscan nach der Warnung wirkt nicht nach: weiter ohne Hinweis, mit Fokus', async () => {
+    const page = await startTwo();
+    await page.warned();
+    await scanned(page);
+    await waitFor(() => expect(warning()).toBeInTheDocument());
+    await page.user.clear(night());
+    await page.user.click(button(SAVE_ON));
+    await atPoint('Brunnen');
+    expect(warning()).not.toBeInTheDocument();
+    await waitFor(() => expect(field()).toHaveFocus());
   });
 });
 

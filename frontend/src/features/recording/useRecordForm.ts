@@ -5,7 +5,6 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import type { DeliveryInput } from './deliveryState';
 import {
   editForm,
-  finishIfDone,
   readForm,
   renewForm,
   subscribeForms,
@@ -16,6 +15,7 @@ import type { FormKey, FormState } from './formStore';
 import { MAX_PHOTOS } from './PhotoPicker';
 import type { ReadingTime } from './recordDraft';
 import { editDelivery, showMode, submitDelivery, takeDelivered } from './saveDelivery';
+import { finishUnsent } from './saveForm';
 import type { StoredReading } from './saveMessages';
 
 /**
@@ -32,7 +32,7 @@ function actionsFor(key: FormKey) {
       editForm(key, ({ photos }) => ({ photos: [...photos, ...files].slice(0, MAX_PHOTOS) })),
     removePhoto: (file: File) =>
       editForm(key, ({ photos }) => ({ photos: photos.filter((photo) => photo !== file) })),
-    finishIfDone: (registerIds: number[]) => finishIfDone(key, registerIds),
+    finishUnsent: (registerIds: number[]) => finishUnsent(key, registerIds),
     showMode: (mode: FormState['mode']) => showMode(key, mode),
     editDelivery: (change: Partial<DeliveryInput>) => editDelivery(key, change),
     submitDelivery: (registerId: number) => submitDelivery(key, registerId),

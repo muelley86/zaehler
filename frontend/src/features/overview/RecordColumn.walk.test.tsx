@@ -16,6 +16,7 @@ import {
   field,
   mockServer,
   point,
+  withNight,
 } from '@/features/recording/roundTestSetup';
 import { resetOfflineDbForTests } from '@/lib/offline/db';
 import { server } from '@/tests/server';
@@ -29,7 +30,6 @@ import {
   mockWidth,
   openOverview,
   row,
-  withNight,
 } from './columnTestSetup';
 import * as cells from './MonthTableCells';
 import { clearOverview } from './overviewStore';

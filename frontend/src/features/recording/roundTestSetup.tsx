@@ -36,6 +36,17 @@ export const point = (
   ...patch,
 });
 
+/** Messstelle mit einem zweiten Register „Nacht“. */
+export function withNight(mp: MeasuringPointRead): MeasuringPointRead {
+  return {
+    ...mp,
+    physical_meters: mp.physical_meters.map((meter) => ({
+      ...meter,
+      registers: meter.registers.flatMap((r) => [r, { ...r, id: r.id + 1, label: 'Nacht' }]),
+    })),
+  };
+}
+
 /** Server mit Gedächtnis: Gespeichertes ist abgelesen, Gelöschtes wieder fällig. */
 export function mockServer(initial: MeasuringPointRead[]) {
   const state = {

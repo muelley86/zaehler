@@ -68,7 +68,7 @@ function useFinishOnLeave(registers: RegisterRead[], actions: FormActions) {
       const stays = [relatedTarget, document.activeElement].some((element) =>
         within(element, `[data-register-fields], ${SUBMIT}`),
       );
-      if (!stays && !submitPressed.current) actions.finishIfDone(registers.map(({ id }) => id));
+      if (!stays && !submitPressed.current) actions.finishUnsent(registers.map(({ id }) => id));
     },
   };
 }

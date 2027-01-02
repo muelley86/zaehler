@@ -5,11 +5,12 @@ import { localInputToIso, parseDe } from '@/lib/format';
 import type { MeasuringPointRead, RegisterRead, RegisterStateRead } from '@/lib/types';
 
 import { beginSave, finishIfDone, readForm, renewForm, showMessages } from './formStore';
-import type { FormState, SaveRun } from './formStore';
+import type { FormKey, FormState, SaveRun } from './formStore';
 import { withoutStored } from './recordDraft';
 import { readingInput, readingTimeError } from './readingTime';
 import { NO_MESSAGES, messagesOf } from './saveMessages';
 import type { Messages, StoredReading } from './saveMessages';
+import { countSave } from './saveCounts';
 import { markStored } from './savedMarks';
 import { saveReadings } from './saveReadings';
 import type { ReadingEntry, SaveInput, SaveOutcome } from './saveReadings';
@@ -153,6 +154,16 @@ async function send(submit: FormSubmit, pass: Pass): Promise<void> {
   }
 }
 
+/**
+ * Der Benutzer schließt ab, ohne dass noch etwas zu senden ist. Das zählt als eigener
+ * Lauf: Ein Code aus dem Durchgang davor hält das Weitergehen nicht mehr auf.
+ */
+export function finishUnsent(key: FormKey, registerIds: number[]): boolean {
+  const isDone = finishIfDone(key, registerIds);
+  if (isDone) countSave(key);
+  return isDone;
+}
+
 /** „Speichern“: alle ausgefüllten Register, „jetzt“ ist dieser Augenblick. */
 export async function submitForm(submit: FormSubmit): Promise<void> {
   const key = keyOf(submit);
@@ -167,7 +178,7 @@ export async function submitForm(submit: FormSubmit): Promise<void> {
     return;
   }
   // Das zurückgehaltene Feld ist geleert: Das Übrige ist schon gesichert.
-  if (finishIfDone(key, registerIds)) return;
+  if (finishUnsent(key, registerIds)) return;
   const form = readForm(key);
   const entries = entriesOf(registers, form);
   if (typeof entries === 'string') {

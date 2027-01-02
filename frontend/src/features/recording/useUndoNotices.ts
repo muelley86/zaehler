@@ -9,8 +9,9 @@ import { useAuth } from '@/features/auth/auth-context';
 import { refreshOverview } from '@/features/overview/overviewStore';
 import { useLatestRef } from '@/lib/useLatestRef';
 
-import { forgetReport, saveCount, userGuard } from './formStore';
+import { forgetReport, userGuard } from './formStore';
 import type { SavedGroup } from './RecordPanel';
+import { saveCount } from './saveCounts';
 import { forgetStored } from './savedMarks';
 import { undoSave } from './undoSave';
 import type { UndoResult } from './undoSave';

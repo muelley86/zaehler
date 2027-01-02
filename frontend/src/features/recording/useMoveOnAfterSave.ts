@@ -5,8 +5,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/features/auth/auth-context';
 import { useLatestRef } from '@/lib/useLatestRef';
 
-import { saveCount } from './formStore';
 import type { RecordView } from './recordAddress';
+import { saveCount } from './saveCounts';
 
 /** Gespeichert, aber noch nicht weitergegangen. */
 interface Saved {
@@ -47,8 +47,8 @@ export function useMoveOnAfterSave({ view, isReopened, pending, moveOn }: Source
   }, [saved, pending, go]);
 
   /**
-   * Speicherläufe (`saveCount`), bei denen ein Code endete. Ein späteres Speichern
-   * hat eine andere Nummer: Aufräumen ist nicht nötig.
+   * Läufe (`saveCount`), bei denen ein Code endete. Ein späterer hat eine andere
+   * Nummer: Aufräumen ist nicht nötig.
    */
   const codeDuring = useRef(new Map<number, { run: number; landed: boolean }>());
   const mark = (id: number, landed: boolean) => {

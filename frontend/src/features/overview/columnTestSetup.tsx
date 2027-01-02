@@ -43,17 +43,6 @@ export function mockWidth(initial: number): { resize: (width: number) => void } 
   };
 }
 
-/** Messstelle mit einem zweiten Register „Nacht“. */
-export function withNight(mp: MeasuringPointRead): MeasuringPointRead {
-  return {
-    ...mp,
-    physical_meters: mp.physical_meters.map((meter) => ({
-      ...meter,
-      registers: meter.registers.flatMap((r) => [r, { ...r, id: r.id + 1, label: 'Nacht' }]),
-    })),
-  };
-}
-
 /** Messstelle, deren Register Lieferungen annimmt. */
 export function withDeliveries(mp: MeasuringPointRead): MeasuringPointRead {
   return {
