@@ -8,11 +8,10 @@ vom Admin aufgelöste Mapping (Register je Zeile) und legt die Readings an.
 from __future__ import annotations
 
 from datetime import date
-from decimal import Decimal
 
 from pydantic import BaseModel, Field
 
-from meters.schemas.common import DecimalStr
+from meters.schemas.common import DecimalStr, MeterValue
 
 # --- Preview (Antwort auf den Datei-Upload) -------------------------------
 
@@ -46,7 +45,7 @@ class ImportPreviewResponse(BaseModel):
 
 class ImportCommitCell(BaseModel):
     reading_date: date
-    value: Decimal = Field(ge=0)
+    value: MeterValue
 
 
 class ImportCommitRow(BaseModel):

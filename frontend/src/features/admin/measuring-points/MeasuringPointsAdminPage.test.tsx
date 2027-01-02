@@ -93,7 +93,7 @@ describe('MeasuringPointsAdminPage Wizard', () => {
     renderWithRouter(<MeasuringPointsAdminPage />);
 
     await user.click(await screen.findByRole('button', { name: /Messstelle anlegen/i }));
-    expect(await screen.findByText(/Welcher Messstellen-Typ\?/)).toBeInTheDocument();
+    expect(await screen.findByText('Was misst der Zähler?')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Strom/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Wasser/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Heizung/i })).toBeInTheDocument();
@@ -201,12 +201,9 @@ describe('MeasuringPointsAdminPage Wizard', () => {
       name: /Hauptzähler Strom/,
     });
     expect(link).toHaveAttribute('href', '/admin/messstellen/7');
-    // Der Name ist der sichtbare Text; der Löschen-Knopf steht neben dem Link.
+    // Der Name ist der sichtbare Text; gelöscht wird auf der Detailseite.
     expect(link).not.toHaveAttribute('aria-label');
-    expect(within(link).queryByRole('button')).not.toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: 'Messstelle Hauptzähler Strom löschen' }),
-    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /löschen/i })).not.toBeInTheDocument();
   });
 
   it('zeigt den Wandlerfaktor-Eingabefeld nur bei Strom', async () => {
@@ -221,7 +218,7 @@ describe('MeasuringPointsAdminPage Wizard', () => {
     // Zurück und Wasser wählen — Wandlerfaktor darf nicht erscheinen
     await user.click(screen.getByText(/Typ ändern/i));
     await user.click(await screen.findByRole('button', { name: /Wasser/i }));
-    const within_form = within(screen.getByRole('button', { name: /Anlegen/i }).closest('form')!);
+    const within_form = within(screen.getByRole('button', { name: 'Anlegen' }).closest('form')!);
     expect(within_form.queryByLabelText(/Wandlerfaktor/i)).not.toBeInTheDocument();
   });
 
@@ -641,13 +638,13 @@ describe('MeasuringPointsAdminPage Ableseintervall', () => {
     await user.type(screen.getByLabelText('Seriennummer'), 'W-1');
 
     await user.click(screen.getByRole('button', { name: 'Neuer Standort' }));
-    const dialog = await screen.findByRole('dialog');
+    const dialog = await screen.findByRole('dialog', { name: /Standort/ });
     await user.type(within(dialog).getByLabelText('Name'), 'Scheune');
     await user.click(within(dialog).getByRole('button', { name: 'Anlegen' }));
 
     // Sheet zu, neuer Standort gewählt, bisherige Eingaben erhalten — und das
     // Standort-Formular hat NICHT das Messstellen-Formular mit abgeschickt.
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByRole('dialog')).toHaveLength(1));
     expect(locationBody!['name']).toBe('Scheune');
     expect(screen.getByRole('option', { name: 'Scheune' })).toBeInTheDocument();
     expect(screen.getByLabelText('Standort')).toHaveValue('7');

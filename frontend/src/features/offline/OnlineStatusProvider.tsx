@@ -64,8 +64,7 @@ export function OnlineStatusProvider({ children }: { children: ReactNode }) {
   const [syncPhase, setSyncPhase] = useState<SyncPhase>(() => getSyncPhase());
   const [lastSyncAt, setLastSyncAt] = useState<Date | null>(null);
   const userIdRef = useLatestRef(userId);
-  // Leser erfassen nichts — der Offline-Stammdaten-Snapshot (eine Anfrage je
-  // Messstelle) waere fuer sie nutzlos.
+  // Leser erfassen nichts — der Offline-Stammdaten-Snapshot waere fuer sie nutzlos.
   const mayRecordRef = useLatestRef(canRecord(auth?.me ?? null));
   const schedulerRef = useRef<SyncScheduler | null>(null);
 

@@ -1,13 +1,15 @@
 import { CloudUpload, Gauge, LogOut, Search } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { NavLink } from 'react-router';
+import { NavLink, useLocation } from 'react-router';
 
 import { cx } from '@/components/ui/cx';
 import { useAuth } from '@/features/auth/auth-context';
+import { useDueCount } from '@/features/overview/useOverview';
 import { ROLE_LABELS } from '@/lib/roleLabels';
+import { useIsDesktop, useIsWide } from '@/lib/useMediaQuery';
 
 import { useTabTap } from './useScrollRestoration';
-import { MORE_PATH, RECORD_PATH, railItems } from './navItems';
+import { HOME_PATH, MORE_PATH, RECORD_PATH, railItems, replaceForm } from './navItems';
 
 const ITEM =
   'relative flex min-h-15 w-full shrink-0 flex-col items-center justify-center gap-1 rounded-pill px-1 py-1.5 text-center text-caption leading-4 font-semibold transition-colors';
@@ -36,7 +38,11 @@ export function NavRail({
   pendingBadge: string;
 }) {
   const { me } = useAuth();
+  const { pathname } = useLocation();
   const tapTab = useTabTap();
+  // Unter 768 px ist die Leiste nur versteckt und soll nichts laden.
+  const dueCount = useDueCount(useIsDesktop());
+  const isWide = useIsWide();
 
   return (
     <aside
@@ -47,6 +53,9 @@ export function NavRail({
       <div className="flex shrink-0 flex-col items-center gap-1 pb-3">
         <Gauge size={30} strokeWidth={2.25} className="text-action" aria-hidden />
         <span className="text-caption font-bold">Zählerstand</span>
+        <span data-testid="sidebar-version" className="num text-micro text-brand-muted">
+          v{__APP_VERSION__}
+        </span>
       </div>
 
       <nav
@@ -54,25 +63,38 @@ export function NavRail({
         aria-label="Hauptnavigation"
         className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto"
       >
-        {railItems(me).map(({ to, label, icon: Icon, end }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={end ?? false}
-            onClick={(e) => tapTab(to, e)}
-            className={itemClass}
-            {...(label === 'Abrechnung' ? { 'data-testid': 'sidebar-billing' } : {})}
-          >
-            {to === RECORD_PATH ? (
-              <RecordIcon>
-                <Icon size={22} strokeWidth={2.5} aria-hidden />
-              </RecordIcon>
-            ) : (
-              <Icon size={22} aria-hidden />
-            )}
-            {label}
-          </NavLink>
-        ))}
+        {railItems(me, isWide).map(({ to, label, icon: Icon, end }) => {
+          const due = to === HOME_PATH ? dueCount : 0;
+          return (
+            <NavLink
+              key={to}
+              to={to}
+              end={end ?? false}
+              onClick={(e) => tapTab(to, e)}
+              {...replaceForm(to, pathname)}
+              className={itemClass}
+              {...(label === 'Abrechnung' ? { 'data-testid': 'sidebar-billing' } : {})}
+            >
+              {to === RECORD_PATH ? (
+                <RecordIcon>
+                  <Icon size={22} strokeWidth={2.5} aria-hidden />
+                </RecordIcon>
+              ) : (
+                <Icon size={22} aria-hidden />
+              )}
+              {label}
+              {due > 0 ? (
+                <>
+                  <span className="sr-only">,</span>{' '}
+                  <span className="num absolute top-1 right-3 flex h-5 min-w-5 items-center justify-center rounded-full bg-action px-1 text-micro font-bold text-on-action ring-2 ring-brand">
+                    {due}
+                  </span>{' '}
+                  <span className="sr-only">fällig</span>
+                </>
+              ) : null}
+            </NavLink>
+          );
+        })}
 
         <button
           type="button"

@@ -2,6 +2,7 @@
 
 import { useNavigate } from 'react-router';
 
+import { askConfirm, showMessage } from '@/components/ui';
 import { useOnlineStatus } from '@/features/offline/offline-context';
 import { countOpen } from '@/lib/offline/outbox';
 import { useAuth } from './auth-context';
@@ -15,27 +16,35 @@ export function useLogoutFlow(): () => Promise<void> {
     if (!isOnline) {
       // Offline kann die Server-Session nicht invalidiert werden — und ein
       // rein lokaler Logout würde den Offline-Zugriff sinnlos zerstören.
-      window.alert('Abmelden ist offline nicht möglich.');
+      await showMessage({
+        title: 'Offline nicht möglich',
+        text: 'Abmelden braucht eine Verbindung zum Server.',
+      });
       return;
     }
     // Nicht synchronisierte Erfassungen würden beim Logout-Purge verworfen.
     const open = me ? await countOpen(me.id).catch(() => 0) : 0;
-    if (
-      open > 0 &&
-      !window.confirm(
-        `${open === 1 ? 'Eine nicht synchronisierte Erfassung' : `${open} nicht synchronisierte Erfassungen`} — trotzdem abmelden und verwerfen?`,
-      )
-    ) {
-      return;
+    if (open > 0) {
+      const confirmed = await askConfirm({
+        title: 'Abmelden und verwerfen?',
+        text:
+          open === 1
+            ? 'Eine Erfassung ist noch nicht übertragen. Beim Abmelden geht sie verloren.'
+            : `${open} Erfassungen sind noch nicht übertragen. Beim Abmelden gehen sie verloren.`,
+        confirmLabel: 'Abmelden und verwerfen',
+        destructive: true,
+      });
+      if (!confirmed) return;
     }
     try {
       await logout();
     } catch {
       // Server nicht erreichbar, obwohl der Browser "online" meldet (z. B.
       // Heimnetz-Server unterwegs): Session ist nicht widerrufen.
-      window.alert(
-        'Abmelden fehlgeschlagen — Server nicht erreichbar. Bitte später erneut versuchen.',
-      );
+      await showMessage({
+        title: 'Abmelden fehlgeschlagen',
+        text: 'Der Server ist nicht erreichbar. Bitte später erneut versuchen.',
+      });
       return;
     }
     void navigate('/login', { replace: true });

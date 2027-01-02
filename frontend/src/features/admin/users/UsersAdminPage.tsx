@@ -1,20 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { FormEvent } from 'react';
-import { KeyRound, ListChecks, Pencil, Plus } from 'lucide-react';
+import { KeyRound, ListChecks, Pencil } from 'lucide-react';
 
 import { useAuth } from '@/features/auth/auth-context';
-import {
-  Button,
-  Card,
-  EmptyState,
-  LargeTitle,
-  Pill,
-  Section,
-  Select,
-  Switch,
-  TextField,
-} from '@/components/ui';
-import { ApiError, api, errorMessage } from '@/lib/api';
+import { Button, Card, EmptyState, Pill, Switch } from '@/components/ui';
+import { api, errorMessage } from '@/lib/api';
 import { formatDateTimeDe } from '@/lib/format';
 import { ROLE_LABELS } from '@/lib/roleLabels';
 import { useFilterPrefs } from '@/features/prefs/filter-prefs-context';
@@ -22,8 +11,11 @@ import { enumCodec, useStickyState } from '@/lib/useStickyState';
 import type { Me, UserRead, UserRole } from '@/lib/types';
 import { cx } from '@/components/ui/cx';
 
+import { CreateTitle } from '../_shared/CreateTitle';
+import { CreateUserForm } from './CreateUserForm';
 import { UserAccessSheet } from './UserAccessSheet';
 import { UserEditSheet } from './UserEditSheet';
+import { useUserActions } from './useUserActions';
 
 type Filter = 'all' | UserRole | 'inactive';
 
@@ -80,14 +72,22 @@ export function UsersAdminPage() {
 
   return (
     <>
-      <LargeTitle title="Benutzer" />
+      <CreateTitle title="Benutzer" createLabel="Benutzer anlegen">
+        {(close) => (
+          <CreateUserForm
+            onCreated={() => {
+              close();
+              refresh();
+            }}
+            onCancel={close}
+          />
+        )}
+      </CreateTitle>
       {error ? (
         <div className="rounded-card border-hairline border-danger/40 bg-danger/10 p-3 text-danger">
           {error}
         </div>
       ) : null}
-
-      <CreateUserForm onCreated={refresh} />
 
       <div className="flex flex-wrap items-center gap-1.5">
         <Pill active={filter === 'all'} onClick={() => setFilter('all')}>
@@ -202,30 +202,9 @@ function UserRow({
   onChanged: () => void;
 }) {
   const isSelf = me?.id === user.id;
-  const [busy, setBusy] = useState(false);
+  const { busy, toggleActive, resetPassword } = useUserActions(user, onChanged);
   const [accessOpen, setAccessOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
-
-  async function toggleActive() {
-    setBusy(true);
-    try {
-      await api.patch(`/users/${user.id}`, { is_active: !user.is_active });
-      onChanged();
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function resetPassword() {
-    const pw = window.prompt(`Neues Passwort für ${user.username} (≥ 12 Zeichen):`);
-    if (!pw || pw.length < 12) return;
-    setBusy(true);
-    try {
-      await api.post(`/users/${user.id}/reset-password`, { new_password: pw });
-      onChanged();
-    } finally {
-      setBusy(false);
-    }
-  }
 
   // Access-Editor nur für Recorder anbieten — Admin hat impliziten Vollzugriff,
   // der Backend-Endpoint lehnt den PUT ohnehin mit 422 ab.
@@ -272,7 +251,7 @@ function UserRow({
             checked={user.is_active}
             onChange={() => void toggleActive()}
             disabled={busy || isSelf}
-            ariaLabel={`Aktiv: ${user.is_active}`}
+            ariaLabel={`${user.username} aktiv`}
           />
           <span className="text-body-sm text-secondary">
             {user.is_active ? 'Aktiv' : 'Inaktiv'}
@@ -336,29 +315,10 @@ function UserListItem({
   onChanged: () => void;
 }) {
   const isSelf = me?.id === user.id;
-  const [busy, setBusy] = useState(false);
+  const { busy, toggleActive, resetPassword } = useUserActions(user, onChanged);
   const [accessOpen, setAccessOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
-  async function toggleActive() {
-    setBusy(true);
-    try {
-      await api.patch(`/users/${user.id}`, { is_active: !user.is_active });
-      onChanged();
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function resetPassword() {
-    const pw = window.prompt(`Neues Passwort für ${user.username} (≥ 12 Zeichen):`);
-    if (!pw || pw.length < 12) return;
-    setBusy(true);
-    try {
-      await api.post(`/users/${user.id}/reset-password`, { new_password: pw });
-      onChanged();
-    } finally {
-      setBusy(false);
-    }
-  }
+
   const showAccessButton = user.role === 'recorder' && user.is_active;
   return (
     <li className={cx('px-5 py-3.5', !user.is_active && 'opacity-60')}>
@@ -394,10 +354,10 @@ function UserListItem({
           checked={user.is_active}
           onChange={() => void toggleActive()}
           disabled={busy || isSelf}
-          ariaLabel={`Aktiv: ${user.is_active}`}
+          ariaLabel={`${user.username} aktiv`}
         />
       </div>
-      <div className="mt-2 flex flex-wrap justify-end gap-1">
+      <div className="mt-2 -ml-3.5 flex flex-wrap gap-x-1 pl-12">
         <Button
           variant="plain"
           size="sm"
@@ -435,91 +395,5 @@ function UserListItem({
         <UserEditSheet user={user} me={me} onClose={() => setEditOpen(false)} onSaved={onChanged} />
       ) : null}
     </li>
-  );
-}
-
-function CreateUserForm({ onCreated }: { onCreated: () => void }) {
-  const [open, setOpen] = useState(false);
-  const [username, setUsername] = useState('');
-  const [email, setEmail] = useState('');
-  const [role, setRole] = useState<UserRole>('recorder');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
-    try {
-      await api.post('/users', {
-        username,
-        email: email || null,
-        role,
-        initial_password: password,
-      });
-      setUsername('');
-      setEmail('');
-      setPassword('');
-      setOpen(false);
-      onCreated();
-    } catch (err) {
-      if (err instanceof ApiError) setError(err.problem.detail ?? err.problem.title);
-      else setError('Anlegen fehlgeschlagen.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <Section header="Neuer Benutzer">
-      {!open ? (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="flex w-full items-center gap-2 px-5 py-3.5 text-left text-body font-semibold text-primary-deep transition-colors hover:bg-fill/40"
-        >
-          <Plus size={16} strokeWidth={2.5} />
-          Benutzer anlegen
-        </button>
-      ) : (
-        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3 p-5">
-          <TextField
-            label="Benutzername"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            required
-          />
-          <TextField
-            label="E-Mail (optional)"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-          <Select label="Rolle" value={role} onChange={(e) => setRole(e.target.value as UserRole)}>
-            <option value="recorder">recorder</option>
-            <option value="reader">reader</option>
-            <option value="admin">admin</option>
-          </Select>
-          <TextField
-            label="Initial-Passwort"
-            hint="mindestens 12 Zeichen"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            minLength={12}
-            required
-            error={error}
-          />
-          <div className="flex gap-2">
-            <Button type="submit" variant="filled" fullWidth disabled={busy}>
-              {busy ? 'Speichere…' : 'Anlegen'}
-            </Button>
-            <Button type="button" variant="bordered" onClick={() => setOpen(false)}>
-              Abbrechen
-            </Button>
-          </div>
-        </form>
-      )}
-    </Section>
   );
 }

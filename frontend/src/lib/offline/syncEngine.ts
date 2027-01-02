@@ -8,6 +8,7 @@
  * Retries nach Netzfehlern plant `syncScheduler.ts` (Backoff 30 s → 5 min).
  *
  * Ablauf-Garantien:
+ * - Vor jedem POST beansprucht `claimItem` den Eintrag: Zurückgenommenes wird nicht gesendet.
  * - Strikt sequenziell, sortiert nach readingAt: die Server-Plausibilität
  *   prüft gegen DB-Nachbarn, Out-of-order-Replay ergäbe Phantom-Warnungen.
  * - Nach einer Plausibilitätswarnung werden WEITERE pending-Items desselben
@@ -26,7 +27,7 @@
 import { ApiError, NetworkError, api, isPlausibilityWarning } from '@/lib/api';
 import type { ReadingRead } from '@/lib/types';
 import type { OutboxReading } from './db';
-import { completeItem, getGroupPhotos, listItems, updateItem } from './outbox';
+import { claimItem, completeItem, getGroupPhotos, listItems, updateItem } from './outbox';
 
 export type SyncPhase = 'idle' | 'syncing' | 'auth_required' | 'offline';
 
@@ -38,6 +39,17 @@ export interface SyncResult {
 
 /** Wird nach jedem erfolgreichen Sync-Lauf mit synced > 0 gefeuert. */
 export const SYNCED_EVENT = 'zaehler:synced';
+
+type TransferListener = (item: OutboxReading) => void;
+const transferListeners = new Set<TransferListener>();
+
+/** Je Eintrag, dessen Stand beim Server liegt, noch bevor er aus der Warteschlange fällt. */
+export function subscribeTransferred(listener: TransferListener): () => void {
+  transferListeners.add(listener);
+  return () => {
+    transferListeners.delete(listener);
+  };
+}
 
 type SyncPhaseListener = (phase: SyncPhase) => void;
 const phaseListeners = new Set<SyncPhaseListener>();
@@ -85,7 +97,8 @@ async function noteServerError(item: OutboxReading, err: ApiError): Promise<bool
 
 /** Ein pending-Item POSTen; Ergebnis bestimmt Status/Abbruch. */
 async function postReading(item: OutboxReading): Promise<StepOutcome & { serverId?: number }> {
-  await updateItem(item.id, { attempts: item.attempts + 1 });
+  // Inzwischen zurückgenommen (auch aus einem anderen Tab): ohne serverId überspringt der Lauf.
+  if (!(await claimItem(item.id))) return { synced: false, conflict: false };
   try {
     const created = await api.post<ReadingRead>('/readings', {
       register_id: item.registerId,
@@ -213,6 +226,7 @@ async function runSyncLocked(userId: number): Promise<SyncResult> {
         });
       }
       if (serverId === null) continue;
+      for (const listener of transferListeners) listener(item);
 
       // Ein Eintrag im Status „pending“ hat eben erfolgreich gesendet: Zählung beginnt neu.
       const forPhotos = item.status === 'pending' ? { ...item, serverErrors: 0 } : item;

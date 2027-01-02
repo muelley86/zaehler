@@ -99,6 +99,12 @@ export interface RegisterStateRead {
   current_value: string | null;
 }
 
+/** Eintrag von `GET /measuring-points/states`. */
+export interface MeasuringPointStatesRead {
+  measuring_point_id: number;
+  registers: RegisterStateRead[];
+}
+
 export interface PhysicalMeterRead {
   id: number;
   serial_number: string;
@@ -1196,13 +1202,4 @@ export interface RestoreCommitResponse {
   relogin_required: boolean;
   restored: RestoreCounts;
   message: string;
-}
-
-/** Kachel-IDs des Dashboards — Spiegel von `schemas/dashboard_layout.py::DashboardTileId`. */
-export type DashboardTileId = 'kpi' | 'due' | 'insights' | 'top';
-
-/** `GET/PUT /auth/me/dashboard-layout`: Reihenfolge + eingeklappte Kacheln je Benutzer. */
-export interface DashboardLayout {
-  order: DashboardTileId[];
-  collapsed: DashboardTileId[];
 }

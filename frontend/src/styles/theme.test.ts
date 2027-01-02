@@ -75,6 +75,11 @@ describe.each<Theme>(['light', 'dark'])('Farben %s', (theme) => {
     },
   );
 
+  it.each([0, 0.5, 1])('Monatswert ist auf %s Tönung der Monatstabelle lesbar', (share) => {
+    const ground = tint(color('primary-soft'), color('bg'), share);
+    expect(contrast(color('label'), ground)).toBeGreaterThanOrEqual(MIN_CONTRAST);
+  });
+
   it.each(WHITE_ON)('weiße Schrift ist auf %s lesbar', (bg) => {
     expect(contrast([1, 1, 1], color(bg))).toBeGreaterThanOrEqual(MIN_CONTRAST);
   });
@@ -85,6 +90,15 @@ describe.each<Theme>(['light', 'dark'])('Farben %s', (theme) => {
     ['brand-muted', 'brand'],
   ])('%s ist auf %s lesbar', (fg, bg) => {
     expect(contrast(color(fg), color(bg))).toBeGreaterThanOrEqual(MIN_CONTRAST);
+  });
+});
+
+describe('Fokusrahmen', () => {
+  it('fehlt nur bei Überschriften, die allein ein Skript fokussiert', () => {
+    expect(css).toMatch(
+      /:is\(h1, h2, h3\)\[tabindex='-1'\]:focus-visible \{\s*outline: none;\s*\}/,
+    );
+    expect(css).toMatch(/\*:focus-visible \{\s*outline: 2px solid var\(--primary\);/);
   });
 });
 

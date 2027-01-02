@@ -76,6 +76,11 @@ export const stringCodec: StickyCodec<string> = {
   deserialize: (raw) => raw,
 };
 
+export const boolCodec: StickyCodec<boolean> = {
+  serialize: (b) => (b ? '1' : '0'),
+  deserialize: (raw) => raw === '1',
+};
+
 /**
  * Codec fuer String-Union-Enums (z. B. `'day' | 'month'`). Speichert den Wert
  * roh; beim Lesen verwirft ein Fremd-/Altwert den Eintrag (wirft → Default-

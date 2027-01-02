@@ -46,6 +46,11 @@ export interface OutboxReading {
   serverId: number | null; // nach erfolgreichem POST
   uploadedPhotoIds: string[]; // Crash-sicherer Foto-Dedupe beim Retry
   attempts: number;
+  /**
+   * Beim Erfassen schon gesendet, die Antwort ging verloren: Der Stand kann am
+   * Server liegen. Fehlt bei nie gesendeten und bei Einträgen älterer Versionen.
+   */
+  maybeArrived?: boolean;
   /** Serverfehler (5xx/429) in Folge; fehlt bei Einträgen älterer Versionen. */
   serverErrors?: number;
   lastError: string | null;

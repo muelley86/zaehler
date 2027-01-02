@@ -7,25 +7,41 @@ Ablese-Datum; jede Zelle = Zählerstand.
 ``build_preview`` parst die Datei und matcht MP-Namen automatisch (der Admin
 korrigiert/ergänzt im Frontend). ``commit_readings`` legt die Readings für das
 aufgelöste Mapping an — idempotent (bestehende ``(register_id, reading_at)``
-werden übersprungen), Plausibilität wird nicht hart geblockt.
+mit gleichem Wert werden übersprungen, abweichende gemeldet), Plausibilität wird
+nicht hart geblockt. Stände von vor einem Zählerwechsel gehen an den alten Zähler.
 """
 
 from __future__ import annotations
 
+import calendar
 import csv
 import io
 import re
 import zipfile
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
 
 from openpyxl import load_workbook
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from meters.core.config import settings
-from meters.models import AuditAction, AuditEntityType, MeasuringPoint, Reading, Register
+from meters.models import (
+    AuditAction,
+    AuditEntityType,
+    MeasuringPoint,
+    MeterType,
+    PhysicalMeter,
+    Reading,
+    Register,
+)
+from meters.schemas.common import (
+    EARLIEST_DATE,
+    MAX_METER_VALUE,
+    format_decimal_de,
+    today_local,
+)
 from meters.schemas.import_readings import (
     ImportCell,
     ImportCommitResponse,
@@ -37,6 +53,8 @@ from meters.schemas.import_readings import (
 from meters.services.audit import record
 
 _DATE_FORMATS = ("%d.%m.%Y", "%Y-%m-%d", "%d.%m.%y", "%d/%m/%Y", "%m/%Y", "%Y-%m")
+# Nur ein Monat in der Überschrift meint den Stand am Monatsende.
+_MONTH_FORMATS = ("%m/%Y", "%Y-%m")
 
 # Obergrenzen fuer die Grid-Groesse. Das Upload-Limit in ``api/v1/imports.py``
 # gilt fuer das *komprimierte* xlsx — eine ``sheet1.xml`` aus repetitivem XML
@@ -61,9 +79,13 @@ def _parse_text_date(text: str) -> date | None:
     text = text.strip()
     for fmt in _DATE_FORMATS:
         try:
-            return datetime.strptime(text, fmt).date()
+            parsed = datetime.strptime(text, fmt).date()
         except ValueError:
             continue
+        if fmt in _MONTH_FORMATS:
+            last_day = calendar.monthrange(parsed.year, parsed.month)[1]
+            return parsed.replace(day=last_day)
+        return parsed
     return None
 
 
@@ -164,7 +186,11 @@ def _rows_from_xlsx(content: bytes) -> list[list[object]]:
 
 
 def _rows_from_csv(content: bytes) -> list[list[object]]:
-    text = content.decode("utf-8-sig")
+    try:
+        text = content.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        # Excel unter Windows speichert „CSV (Trennzeichen-getrennt)“ so.
+        text = content.decode("cp1252", errors="replace")
     sample = text[:4096]
     delimiter = ";" if sample.count(";") >= sample.count(",") else ","
     reader = csv.reader(io.StringIO(text), delimiter=delimiter)
@@ -198,6 +224,14 @@ def _name_lookup(db: Session) -> dict[str, int]:
     for key in duplicates:
         lookup.pop(key, None)
     return lookup
+
+
+def _date_problem(reading_date: date) -> str | None:
+    if reading_date > today_local():
+        return "Datum liegt in der Zukunft"
+    if reading_date < EARLIEST_DATE:
+        return "Kein plausibles Jahr"
+    return None
 
 
 def build_preview(db: Session, *, filename: str, content: bytes) -> ImportPreviewResponse:
@@ -237,6 +271,10 @@ def build_preview(db: Session, *, filename: str, content: bytes) -> ImportPrevie
                 value = Decimal(raw_text) if is_number else _parse_decimal(raw_text)
                 if value < 0:
                     raise ValueError(f"negativer Stand: {raw_text!r}")
+                if value >= MAX_METER_VALUE:
+                    raise ValueError(f"Stand zu groß: {raw_text!r}")
+                if (problem := _date_problem(col_date)) is not None:
+                    raise ValueError(problem)
                 cells.append(ImportCell(reading_date=col_date, raw=raw_text, value=value))
             except ValueError as exc:
                 cells.append(ImportCell(reading_date=col_date, raw=raw_text, error=str(exc)))
@@ -257,6 +295,88 @@ def reading_at_for_date(reading_date: date) -> datetime:
     return local_eod.astimezone(UTC).replace(tzinfo=None)
 
 
+def _same_kind(old: Register, new: Register) -> bool:
+    """Bei Heizungen ist der Code nur eine laufende Nummer, dort zaehlt auch der Name."""
+    if (old.obis_code, old.unit) != (new.obis_code, new.unit):
+        return False
+    is_heating = new.physical_meter.measuring_point.type is MeterType.HEATING
+    return not is_heating or old.label.casefold() == new.label.casefold()
+
+
+def _register_at(register: Register, reading_date: date) -> Register | str:
+    """Register des am Ablesetag eingebauten Zaehlers oder der Grund, warum es keins gibt.
+
+    Gewaehlt wird immer ein Register des heutigen Zaehlers. Ein Stand von vor dem
+    Zaehlerwechsel gehoert zum Vorgaenger, sonst gaelte der Ruecksprung als Ueberlauf."""
+    meters = sorted(
+        register.physical_meter.measuring_point.physical_meters, key=lambda m: m.installed_at
+    )
+    if any(m.removed_at == reading_date for m in meters) or any(
+        m.installed_at == reading_date for m in meters[1:]
+    ):
+        return "Tag eines Zählerwechsels: nicht eindeutig, bitte von Hand erfassen"
+    # Vor dem ersten Einbau gilt der erste Zaehler: Historie wird oft nachgetragen.
+    meter = next((m for m in reversed(meters) if m.installed_at <= reading_date), meters[0])
+    if meter.removed_at is not None and meter.removed_at < reading_date:
+        return "An diesem Tag war kein Zähler eingebaut"
+    if meter.id == register.physical_meter_id:
+        return register
+    for candidate in meter.registers:
+        if _same_kind(candidate, register):
+            return candidate
+    return f"Der damalige Zähler {meter.serial_number} hat kein passendes Register"
+
+
+def _target_register(register: Register | None, reading_date: date) -> Register | str:
+    if register is None or not register.is_active:
+        return "Register nicht gefunden oder inaktiv"
+    return _date_problem(reading_date) or _register_at(register, reading_date)
+
+
+def _existing_values(
+    db: Session, intended: list[tuple[int, int, date, Decimal]]
+) -> dict[tuple[int, datetime], Decimal]:
+    """Schon gespeicherte Staende zu den Tagen der Datei und deren Monatsersten, am
+    gewaehlten wie am Zielregister (siehe ``_legacy_problem``)."""
+    register_ids = {i for chosen, target, _, _ in intended for i in (chosen, target)}
+    days = {d for _, _, day, _ in intended for d in (day, day.replace(day=1))}
+    rows = db.execute(
+        select(Reading.register_id, Reading.reading_at, Reading.value).where(
+            Reading.register_id.in_(register_ids),
+            Reading.reading_at.in_({reading_at_for_date(d) for d in days}),
+        )
+    )
+    return {(r.register_id, r.reading_at): r.value for r in rows}
+
+
+def _legacy_problem(
+    stored: dict[tuple[int, datetime], Decimal],
+    *,
+    chosen: Register,
+    target_id: int,
+    day: date,
+    value: Decimal,
+) -> str | None:
+    """Reste frueherer Importe, neben denen derselbe Stand doppelt zaehlte: am heutigen
+    statt am damaligen Zaehler, oder am Monatsersten statt am Monatsletzten."""
+    if chosen.id != target_id and (chosen.id, reading_at_for_date(day)) in stored:
+        meters = chosen.physical_meter.measuring_point.physical_meters
+        owner = next(m for m in meters if any(r.id == target_id for r in m.registers))
+        return (
+            f"Für diesen Tag hängt schon ein Stand am Zähler "
+            f"{chosen.physical_meter.serial_number}, er gehört aber zu {owner.serial_number}. "
+            "Bitte den falschen Stand löschen und erneut importieren"
+        )
+    first = day.replace(day=1)
+    is_month_end = (day + timedelta(days=1)).day == 1
+    if is_month_end and stored.get((target_id, reading_at_for_date(first))) == value:
+        return (
+            f"Derselbe Stand liegt schon am {first:%d.%m.%Y}, wohl aus einem früheren Import. "
+            "Bitte dort löschen und erneut importieren"
+        )
+    return None
+
+
 def commit_readings(
     db: Session,
     *,
@@ -268,62 +388,78 @@ def commit_readings(
     registers = {
         r.id: r
         for r in db.scalars(
-            select(Register).where(Register.id.in_({row.register_id for row in rows}))
+            select(Register)
+            .where(Register.id.in_({row.register_id for row in rows}))
+            .options(
+                selectinload(Register.physical_meter)
+                .selectinload(PhysicalMeter.measuring_point)
+                .selectinload(MeasuringPoint.physical_meters)
+                .selectinload(PhysicalMeter.registers)
+            )
         )
     }
 
     failed: list[ImportFailure] = []
-    intended: list[tuple[int, datetime, Decimal]] = []
+    # (gewaehltes Register, Zielregister, Ablesetag, Stand)
+    intended: list[tuple[int, int, date, Decimal]] = []
     for row in rows:
-        reg = registers.get(row.register_id)
         for cell in row.cells:
-            if reg is None or not reg.is_active:
+            target = _target_register(registers.get(row.register_id), cell.reading_date)
+            if isinstance(target, str):
                 failed.append(
                     ImportFailure(
                         register_id=row.register_id,
                         reading_date=cell.reading_date,
-                        reason="Register nicht gefunden oder inaktiv",
+                        reason=target,
                     )
                 )
-                continue
-            intended.append((row.register_id, reading_at_for_date(cell.reading_date), cell.value))
+            else:
+                intended.append((row.register_id, target.id, cell.reading_date, cell.value))
 
-    # Innerhalb der Datei doppelte (Register, Zeitpunkt) -> nur einmal anlegen.
-    seen: set[tuple[int, datetime]] = set()
-    deduped: list[tuple[int, datetime, Decimal]] = []
+    # Gleicher Stand schon da (DB oder Datei): überspringen. Abweichender Stand: melden.
+    stored = _existing_values(db, intended) if intended else {}
+    known = dict(stored)
     skipped = 0
-    for reg_id, reading_at, value in intended:
-        key = (reg_id, reading_at)
-        if key in seen:
-            skipped += 1
-            continue
-        seen.add(key)
-        deduped.append((reg_id, reading_at, value))
-
-    # Bereits in der DB vorhandene (Register, Zeitpunkt) überspringen.
-    existing: set[tuple[int, datetime]] = set()
-    if deduped:
-        reg_ids = {it[0] for it in deduped}
-        ats = {it[1] for it in deduped}
-        existing = {
-            (r.register_id, r.reading_at)
-            for r in db.execute(
-                select(Reading.register_id, Reading.reading_at).where(
-                    Reading.register_id.in_(reg_ids), Reading.reading_at.in_(ats)
+    to_add: list[Reading] = []
+    for chosen_id, register_id, day, value in intended:
+        key = (register_id, reading_at_for_date(day))
+        present = known.get(key)
+        problem = (
+            _legacy_problem(
+                stored,
+                chosen=registers[chosen_id],
+                target_id=register_id,
+                day=day,
+                value=value,
+            )
+            if present is None
+            else None
+        )
+        if problem is not None:
+            failed.append(ImportFailure(register_id=chosen_id, reading_date=day, reason=problem))
+        elif present is None:
+            known[key] = value
+            to_add.append(
+                Reading(
+                    register_id=register_id,
+                    value=value,
+                    reading_at=key[1],
+                    created_by_user_id=user_id,
                 )
             )
-        }
-
-    to_add: list[Reading] = []
-    for reg_id, reading_at, value in deduped:
-        if (reg_id, reading_at) in existing:
+        elif present == value:
             skipped += 1
-            continue
-        to_add.append(
-            Reading(
-                register_id=reg_id, value=value, reading_at=reading_at, created_by_user_id=user_id
+        else:
+            failed.append(
+                ImportFailure(
+                    register_id=chosen_id,
+                    reading_date=day,
+                    reason=(
+                        f"Abweichender Stand {format_decimal_de(present)} ist schon vorhanden, "
+                        f"{format_decimal_de(value)} nicht übernommen"
+                    ),
+                )
             )
-        )
     db.add_all(to_add)
     db.flush()
 

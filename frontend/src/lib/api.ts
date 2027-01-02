@@ -9,7 +9,7 @@
 import { reportUnauthorized } from './authEvents';
 import { FROM_CACHE_HEADER } from './offline/apiCache';
 import { reportOffline, reportOnline } from './offline/connectivity';
-import { problemTitleDe } from './problemTitles';
+import { problemDetailDe, problemTitleDe } from './problemTitles';
 import type { ProblemDetails } from './types';
 
 const API_BASE = '/api/v1';
@@ -23,10 +23,11 @@ export class ApiError extends Error {
 
   constructor(problem: ProblemDetails) {
     const title = problemTitleDe(problem.title);
-    super(problem.detail ?? title);
+    const detail = problem.detail && problemDetailDe(problem.detail);
+    super(detail ?? title);
     this.name = 'ApiError';
     this.status = problem.status;
-    this.problem = { ...problem, title };
+    this.problem = { ...problem, title, ...(detail ? { detail } : {}) };
   }
 }
 

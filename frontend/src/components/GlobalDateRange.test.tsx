@@ -62,3 +62,20 @@ describe('GlobalDateRange', () => {
     expect(screen.getByRole('button', { name: 'Einen Monat zurück' }).className).toContain('h-11');
   });
 });
+
+it('übernimmt beim Eintippen kein unfertiges Jahr', () => {
+  renderWithRouter(<GlobalDateRange />);
+  fireEvent.click(screen.getByRole('button', { name: /31\.12\.26/ }));
+  const von = screen.getByLabelText('von');
+
+  fireEvent.change(von, { target: { value: '0202-03-01' } });
+  expect(von).toHaveValue('0202-03-01');
+  expect(screen.getByText('01.01.–31.12.26')).toBeInTheDocument();
+
+  fireEvent.change(von, { target: { value: '2026-03-01' } });
+  expect(screen.getByText('01.03.–31.12.26')).toBeInTheDocument();
+
+  fireEvent.change(von, { target: { value: '0002-03-01' } });
+  fireEvent.blur(von);
+  expect(von).toHaveValue('2026-03-01');
+});

@@ -10,6 +10,9 @@ sehen nur zugeordnete Messstellen, fremde antworten mit 404. „Admin“ und
 Alle Endpoints unter `/api/v1`. Fehler im RFC-7807-Format
 (`application/problem+json`). Decimal-Werte als String.
 
+Zeiträume (`from_at`, `to_at`) liegen zwischen 1900 und 2199, Ein- und Ausbau sowie
+Ablesungen ab 1900 und nicht in der Zukunft, Stände unter 10¹²; sonst 422.
+
 ## Auth
 
 - `POST /auth/login`
@@ -21,7 +24,7 @@ Alle Endpoints unter `/api/v1`. Fehler im RFC-7807-Format
 - `POST /auth/2fa/disable` und `POST /auth/2fa/backup-codes/regenerate` —
   beide mit Re-Auth-Body `{current_password, code}` (`code` = TOTP oder
   Backup-Code, Pflicht bei aktivem 2FA); falsch → 400
-- `GET /auth/me/dashboard-layout` — Kachel-Layout des angemeldeten Users
+- `GET /auth/me/dashboard-layout` — Kachel-Layout des angemeldeten Users, vom Frontend nicht mehr genutzt
   (`{order, collapsed}` mit IDs `kpi|due|insights|top`); ohne gespeichertes
   Layout der Standard, beim Lesen tolerant normalisiert
 - `PUT /auth/me/dashboard-layout` — speichert das Layout (unbekannte/doppelte
@@ -52,6 +55,9 @@ Alle Endpoints unter `/api/v1`. Fehler im RFC-7807-Format
   letzten Erfassungen. Unplausibel → 400 mit Klartext; mit
   `acknowledge_warnings: true` wird trotzdem getauscht.
 - `GET /measuring-points/{id}/state` — letzter Stand je aktivem Register
+- `GET /measuring-points/states` — dasselbe für alle zugänglichen Messstellen auf
+  einmal (`[{measuring_point_id, registers}]`), für das Offline-Abbild. Messstellen
+  ohne aktives Register fehlen
 - `GET /measuring-points/{id}/consumption` — Verbrauchsreihe
 - `GET /measuring-points/{id}/users` (Admin) — zugeordnete Erfasser
 - Zeitlich gültige Zuordnungen (Admin): `owners`, `suppliers`, `mieters`,
@@ -99,8 +105,10 @@ Verrechnete Messstellen (Summe/Differenz echter Messstellen).
 
 ## Dashboard
 
+Liefert die Daten für Übersicht, „Auswertungen ▸ Monate“ und „Auswertungen ▸ Verbrauch“.
+
 - `GET /dashboard?granularity=day|week|month|year&from_at=YYYY-MM-DD&to_at=YYYY-MM-DD`
-  — ein Request für die ganze Dashboard-Seite. Je zugänglicher Messstelle:
+  — ein Request für alle Messstellen. Je zugänglicher Messstelle:
   Stammdaten-Minimum (Name, Typ, Standort, Hauptstandort, Eigentümer,
   Kostenstelle), aktive Register, `last_reading_at`, Verbrauchsreihe
   (`consumption[]`, Buckets der gewählten Granularität) und `totals[]`
@@ -119,9 +127,10 @@ Verrechnete Messstellen (Summe/Differenz echter Messstellen).
   Die Reihe liest bei `granularity=month|year` und ganzen Monaten die Tabelle
   `monthly_consumption`, sonst die Roh-Ablesungen; `totals[]` rechnen mit
   Zeitraum immer aus den Roh-Ablesungen.
-  `from_at > to_at` → 422. Die Dashboard-UI sendet seit v2.72 fest
-  `granularity=month` (sie zeigt keine Verbrauchsreihe mehr; `totals[]` sind
-  granularitätsunabhängig) — die anderen Werte bleiben für API-Clients gültig.
+  `from_at > to_at` → 422. Die Oberfläche sendet immer `granularity=month`:
+  Monatstabelle und Verbrauch-Hinweis beim Erfassen lesen `consumption[]` eines
+  Zwölf-Monats-Fensters, „Verbrauch“ liest `totals[]` und `consumption[]` des
+  gewählten Zeitraums. Die anderen Werte bleiben für API-Clients gültig.
 
 ## Reports
 
@@ -224,7 +233,7 @@ fachliche Ablauf steht in `docs/features.md`.
 
 ## Audit (Admin)
 
-- `GET /audit-log`
+- `GET /audit-log?limit=&before_id=` (neueste zuerst; `before_id` = letzte ID der vorigen Seite)
 
 ## Health
 

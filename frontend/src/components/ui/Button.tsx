@@ -2,7 +2,7 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react';
 
 import { cx } from './cx';
 
-type Variant = 'filled' | 'tinted' | 'plain' | 'destructive' | 'bordered';
+type Variant = 'filled' | 'tinted' | 'plain' | 'destructive' | 'danger' | 'bordered';
 type Size = 'sm' | 'md' | 'lg';
 
 interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'className'> {
@@ -29,6 +29,8 @@ const variantClasses: Record<Variant, string> = {
   tinted: 'text-label bg-fill hover:bg-fill-strong',
   plain: 'text-primary-deep hover:bg-fill',
   destructive: 'text-white bg-danger-fill hover:brightness-110',
+  /** Führt erst zur Rückfrage; `destructive` ist der Knopf, der wirklich löscht. */
+  danger: 'text-danger bg-fill hover:bg-danger/10',
   bordered: 'text-label bg-fill border-hairline border-border-strong hover:bg-fill-strong',
 };
 

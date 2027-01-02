@@ -5,7 +5,7 @@
  *
  * AbortSignal-Strip: MSW/undici unter jsdom akzeptiert die jsdom-
  * AbortSignal-Instanz nicht zuverlässig — wir strippen sie über einen
- * `api.get`-Spy (Muster `useDashboardData.test.tsx`).
+ * `api.getWithMeta`-Spy (Muster `useDashboardData.test.tsx`).
  */
 
 import { delay, http, HttpResponse } from 'msw';
@@ -46,8 +46,8 @@ function input(queryA: string, queryB: string | null = null): ReportRunInput {
 }
 
 beforeEach(() => {
-  const real = api.get;
-  vi.spyOn(api, 'get').mockImplementation(<T,>(path: string) => real<T>(path));
+  const real = api.getWithMeta;
+  vi.spyOn(api, 'getWithMeta').mockImplementation(<T,>(path: string) => real<T>(path));
 });
 
 afterEach(() => {
@@ -61,7 +61,7 @@ describe('useReportQuery', () => {
     expect(result.current.run).toBeNull();
     expect(result.current.loading).toBe(false);
     expect(result.current.stale).toBe(false);
-    expect(api.get).not.toHaveBeenCalled();
+    expect(api.getWithMeta).not.toHaveBeenCalled();
   });
 
   it('execute() lädt Haupt- und Vergleichsquery und setzt run', async () => {
@@ -145,5 +145,21 @@ describe('useReportQuery', () => {
     await waitFor(() => expect(result.current.error).not.toBeNull());
     expect(result.current.loading).toBe(false);
     expect(result.current.run?.result.rows[0]?.group_label).toBe('A');
+  });
+
+  it('meldet, wenn eine der Antworten aus dem Cache stammt', async () => {
+    server.use(
+      http.get('/api/v1/reports/aggregate', ({ request }) =>
+        HttpResponse.json(body('Halle'), {
+          headers: request.url.includes('b=1')
+            ? { 'x-zaehler-from-cache': '1', date: 'Thu, 31 Dec 2026 10:00:00 GMT' }
+            : {},
+        }),
+      ),
+    );
+    const { result } = renderHook(() => useReportQuery(input('a=1', 'b=1')));
+    act(() => result.current.execute());
+    await waitFor(() => expect(result.current.run).not.toBeNull());
+    expect(result.current.run?.cachedAt?.toISOString()).toBe('2026-12-31T10:00:00.000Z');
   });
 });

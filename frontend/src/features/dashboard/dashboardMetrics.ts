@@ -12,7 +12,6 @@ import type {
   MeterType,
 } from '@/lib/types';
 import { TYPE_LABELS, TYPE_ORDER } from '@/lib/meterLabels';
-import { daysSince, isReadingDue } from '@/lib/readingDue';
 
 /** Addiert einen optionalen Decimal-String zu einer laufenden Summe; `null`/NaN tragen nicht bei. */
 function addContribution(sum: number, addend: string | null): number {
@@ -214,14 +213,6 @@ function compareKpiTiles(a: KpiTile, b: KpiTile): number {
 
 export const DEVIATION_PCT = 30;
 
-export interface StaleInsight {
-  kind: 'stale';
-  mpId: number;
-  name: string;
-  lastReadingAt: string | null;
-  daysSince: number | null;
-}
-
 export interface DeviationInsight {
   kind: 'deviation';
   mpId: number;
@@ -231,35 +222,6 @@ export interface DeviationInsight {
   current: number;
   previous: number;
   deltaPct: number;
-}
-
-/**
- * Fällige Messstellen (siehe `lib/readingDue.ts`) — nie abgelesene zuerst, dann die ältesten.
- * Referenzzeitpunkt ist `now`, nicht das Ende des gewählten Zeitraums.
- */
-export function selectStaleInsights(items: DashboardMeasuringPoint[], now: Date): StaleInsight[] {
-  return (
-    items
-      // Ohne aktive Register (kein Zähler eingebaut) nichts abzulesen → nie fällig,
-      // wie `isMeasuringPointDue` in Liste und Detailseite.
-      .filter(
-        (item) =>
-          item.registers.length > 0 &&
-          isReadingDue(item.last_reading_at, item.reading_interval_days, now),
-      )
-      .map((item) => ({
-        kind: 'stale' as const,
-        mpId: item.id,
-        name: item.name,
-        lastReadingAt: item.last_reading_at,
-        daysSince: daysSince(item.last_reading_at, now),
-      }))
-      .sort((a, b) => {
-        if (a.daysSince === null) return b.daysSince === null ? 0 : -1;
-        if (b.daysSince === null) return 1;
-        return b.daysSince - a.daysSince;
-      })
-  );
 }
 
 /** Gleiche Form wie `KpiBucket` ohne `type` — Abweichungs-Buckets sind je Item schon typisiert. */

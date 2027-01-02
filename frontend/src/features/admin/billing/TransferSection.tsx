@@ -7,34 +7,38 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Check, Copy } from 'lucide-react';
 
-import { Button, Section, TextField } from '@/components/ui';
+import { Button, Section, TextField, askConfirm, cx } from '@/components/ui';
 import { api } from '@/lib/api';
 import { formatDateDe, formatDe } from '@/lib/format';
+import { useCopy } from '@/lib/useCopy';
 import type { BillingRunStatus, BillingTransferRecipient, BillingTransferView } from '@/lib/types';
 
 import { errorText } from './circleForm';
 import { eur } from './runFormat';
 
-/** Wert in der Zwischenablage ablegen; ohne Clipboard-API (alte Browser) still nichts tun. */
-async function kopieren(wert: string): Promise<void> {
-  try {
-    await navigator.clipboard?.writeText(wert);
-  } catch {
-    /* Zwischenablage nicht verfügbar – der Wert steht sichtbar in der Tabelle */
-  }
-}
-
 function KopierZelle({ wert, label }: { wert: string; label: string }) {
+  const { state, copy } = useCopy();
+  const Icon = state === 'copied' ? Check : Copy;
   return (
     <button
       type="button"
-      onClick={() => void kopieren(wert)}
+      onClick={() => void copy(wert)}
       aria-label={`${label} kopieren`}
       title="In die Zwischenablage kopieren"
-      className="group inline-flex items-center gap-1 tabular-nums hover:text-primary-deep"
+      className="group inline-flex min-h-10 items-center gap-1.5 text-left tabular-nums hover:text-primary-deep md:min-h-0"
     >
       {wert}
-      <Copy size={11} className="opacity-0 group-hover:opacity-70" />
+      <Icon
+        size={12}
+        aria-hidden
+        className={cx(
+          'shrink-0 md:group-hover:opacity-70',
+          state === 'copied' ? 'text-success' : 'opacity-70 md:opacity-0',
+        )}
+      />
+      <span role="status" className={state === 'failed' ? 'text-danger' : 'sr-only'}>
+        {state === 'copied' ? 'Kopiert' : state === 'failed' ? 'nicht kopiert' : ''}
+      </span>
     </button>
   );
 }
@@ -79,7 +83,11 @@ export function TransferSection({
     <Section header="Übertragung nach Agrarmonitor">
       <div className="space-y-4 p-5">
         <p className="text-caption text-secondary">{view.kopfsatz}</p>
-        {error ? <div className="text-caption text-danger">{error}</div> : null}
+        {error ? (
+          <div role="alert" className="text-caption text-danger">
+            {error}
+          </div>
+        ) : null}
         {view.empfaenger.map((e) => (
           <Recipient
             key={e.owner_name}
@@ -131,16 +139,18 @@ function Recipient({
   }
 
   async function zuruecknehmen() {
-    if (!transfer || !window.confirm('Markierung „übertragen“ zurücknehmen?')) return;
-    setBusy(true);
+    if (!transfer) return;
     onError(null);
-    try {
-      onChanged(await api.delete<BillingTransferView>(`${base}/transfers/${transfer.id}`));
-    } catch (err) {
-      onError(errorText(err, 'Konnte die Markierung nicht zurücknehmen.'));
-    } finally {
-      setBusy(false);
-    }
+    let next: BillingTransferView | null = null;
+    await askConfirm({
+      title: 'Markierung „übertragen“ zurücknehmen?',
+      confirmLabel: 'Zurücknehmen',
+      run: async () => {
+        next = await api.delete<BillingTransferView>(`${base}/transfers/${transfer.id}`);
+      },
+      errorText: 'Konnte die Markierung nicht zurücknehmen.',
+    });
+    if (next) onChanged(next);
   }
 
   return (

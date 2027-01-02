@@ -7,7 +7,6 @@ Komponenten-Messstellen haben (siehe ``services.virtual_measuring_point``).
 
 from __future__ import annotations
 
-from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter, Query, Request, status
@@ -36,6 +35,7 @@ from meters.schemas import (
     VirtualMpComponentIn,
     VirtualMpComponentRead,
 )
+from meters.schemas.common import RangeDate
 from meters.services.audit import record
 from meters.services.location_queries import ensure_location_exists
 from meters.services.virtual_measuring_point import (
@@ -319,8 +319,8 @@ def virtual_consumption(
     db: DbDep,
     user: CurrentUser,
     granularity: Literal["day", "week", "month", "year"] | None = Query(None),
-    from_at: date | None = Query(None),
-    to_at: date | None = Query(None),
+    from_at: RangeDate | None = Query(None),
+    to_at: RangeDate | None = Query(None),
 ) -> list[ConsumptionPoint]:
     """Netto-Verbrauchsreihe. Ohne ``granularity`` wird auf ``day``
     zurueckgefallen — Roh-Intervalle verschiedener Zaehler sind nicht
@@ -351,8 +351,8 @@ def virtual_breakdown(
     vmp_id: int,
     db: DbDep,
     user: CurrentUser,
-    from_at: date | None = Query(None),
-    to_at: date | None = Query(None),
+    from_at: RangeDate | None = Query(None),
+    to_at: RangeDate | None = Query(None),
 ) -> VirtualMpBreakdownResponse:
     """Audit-Aufschluesselung der Verrechnung: je Komponente die Gesamt-Summe
     im Zeitraum (Rohwert + vorzeichenbehafteter Beitrag) plus Netto je

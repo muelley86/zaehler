@@ -2,8 +2,8 @@
  * Helper für parallelen Aufruf einer Async-Funktion mit Concurrency-Limit.
  *
  * Wird benutzt, wenn das Frontend mehrere voneinander unabhaengige
- * API-Calls absetzen muss (z. B. ``GET /measuring-points/{id}/state``
- * je MP, oder ``GET /qr-tokens/{token}/qr`` beim Bulk-Druck). Ein
+ * API-Calls absetzen muss (z. B. ``GET /qr-tokens/{token}/qr`` beim
+ * Bulk-Druck). Ein
  * ungebremstes ``Promise.all`` schiebt sonst alle Requests gleichzeitig
  * an den Backend-Server und saugt dort SQLAlchemy-Pool sowie uvicorn-
  * Threadpool leer — der naechste User-Klick haengt 2-3 Minuten bis

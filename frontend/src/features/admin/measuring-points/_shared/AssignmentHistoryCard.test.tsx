@@ -190,3 +190,15 @@ describe('AssignmentHistoryCard — Mieter im Wechsel-Sheet anlegen', () => {
     expect(screen.getByRole('button', { name: 'Eigentümer wechseln' })).toBeDisabled();
   });
 });
+
+it('meldet einen Netzfehler, statt „keine Zuordnung“ zu behaupten', async () => {
+  server.use(
+    http.get('/api/v1/measuring-points/1/owners', () => HttpResponse.error()),
+    http.get('/api/v1/owners', () => HttpResponse.json([])),
+  );
+  renderWithRouter(
+    <AssignmentHistoryCard mp={MP} onChanged={vi.fn()} config={OWNER_ASSIGNMENT_CONFIG} />,
+  );
+  expect(await screen.findByText(/konnte nicht geladen werden|nicht erreichbar/i)).toBeVisible();
+  expect(screen.queryByText(OWNER_ASSIGNMENT_CONFIG.labels.emptyText)).not.toBeInTheDocument();
+});

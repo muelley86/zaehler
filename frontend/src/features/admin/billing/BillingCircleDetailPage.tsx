@@ -17,6 +17,7 @@ import {
   Sheet,
   SingleSelectDropdown,
   TextField,
+  askConfirm,
 } from '@/components/ui';
 import { api } from '@/lib/api';
 import type {
@@ -95,23 +96,26 @@ export function BillingCircleDetailPage() {
   }, []);
 
   async function removeCircle() {
-    if (!circle || !window.confirm(`Abrechnungskreis "${circle.code}" wirklich löschen?`)) return;
-    try {
-      await api.delete(`/billing-circles/${circle.id}`);
-      void navigate('/admin/abrechnungskreise', { replace: true });
-    } catch (err) {
-      setError(errorText(err, 'Löschen fehlgeschlagen.'));
-    }
+    if (!circle) return;
+    const deleted = await askConfirm({
+      title: `Abrechnungskreis „${circle.code}“ löschen?`,
+      confirmLabel: 'Löschen',
+      destructive: true,
+      run: () => api.delete<void>(`/billing-circles/${circle.id}`),
+      errorText: 'Löschen fehlgeschlagen.',
+    });
+    if (deleted) void navigate('/admin/abrechnungskreise', { replace: true });
   }
 
   async function removePosition(p: BillingPositionRead) {
-    if (!window.confirm(`Position "${p.label}" wirklich löschen?`)) return;
-    try {
-      await api.delete(`/billing-circles/${circleId}/positions/${p.id}`);
-      refresh();
-    } catch (err) {
-      setError(errorText(err, 'Löschen fehlgeschlagen.'));
-    }
+    const deleted = await askConfirm({
+      title: `Position „${p.label}“ löschen?`,
+      confirmLabel: 'Löschen',
+      destructive: true,
+      run: () => api.delete<void>(`/billing-circles/${circleId}/positions/${p.id}`),
+      errorText: 'Löschen fehlgeschlagen.',
+    });
+    if (deleted) refresh();
   }
 
   function reorderPositions(ids: number[]) {
@@ -160,14 +164,14 @@ export function BillingCircleDetailPage() {
             <div className="flex flex-wrap gap-2">
               <Link
                 to={`/admin/abrechnungskreise/${circleId}/assistent`}
-                className="inline-flex items-center rounded-full bg-primary-fill px-3 py-1.5 text-caption text-white"
+                className="inline-flex h-10 items-center rounded-pill bg-action px-3.5 text-body-sm font-semibold text-on-action hover:brightness-95 md:h-8 md:px-3 md:text-caption"
               >
                 Monat abrechnen
               </Link>
               <Button variant="bordered" size="sm" onClick={() => setEditCircle(true)}>
                 Bearbeiten
               </Button>
-              <Button variant="bordered" size="sm" onClick={() => void removeCircle()}>
+              <Button variant="danger" size="sm" onClick={() => void removeCircle()}>
                 Löschen
               </Button>
             </div>
@@ -295,7 +299,11 @@ function CircleEditForm({
   return (
     <form onSubmit={(e) => void save(e)} className="space-y-3">
       <CircleFields state={state} onChange={setState} />
-      {error ? <div className="text-caption text-danger">{error}</div> : null}
+      {error ? (
+        <div role="alert" className="text-caption text-danger">
+          {error}
+        </div>
+      ) : null}
       <div className="flex gap-2">
         <Button type="submit" variant="filled" disabled={busy} fullWidth>
           {busy ? 'Speichere…' : 'Speichern'}
@@ -493,7 +501,11 @@ function PositionForm({
           hint="Erster Tag, an dem die Position nicht mehr gilt. Zählt der Monat noch mit: der 1. des Folgemonats."
         />
       </div>
-      {error ? <div className="text-caption text-danger">{error}</div> : null}
+      {error ? (
+        <div role="alert" className="text-caption text-danger">
+          {error}
+        </div>
+      ) : null}
       <div className="flex gap-2">
         <Button type="submit" variant="filled" disabled={busy} fullWidth>
           {busy ? 'Speichere…' : 'Speichern'}
@@ -547,7 +559,11 @@ function CheckSection({ circleId, tick }: { circleId: number; tick: number }) {
           onChange={(e) => setStichtag(e.target.value)}
           hint="In der Regel der Monatsletzte des Abrechnungsmonats."
         />
-        {error ? <div className="text-caption text-danger">{error}</div> : null}
+        {error ? (
+          <div role="alert" className="text-caption text-danger">
+            {error}
+          </div>
+        ) : null}
         {report ? (
           <>
             {report.findings.length === 0 ? (

@@ -101,7 +101,11 @@ export function StammdatenImportCard({ onApplied }: { onApplied: () => void }) {
             className="block w-full text-caption"
           />
         </label>
-        {error ? <div className="text-caption text-danger">{error}</div> : null}
+        {error ? (
+          <div role="alert" className="text-caption text-danger">
+            {error}
+          </div>
+        ) : null}
         {report ? (
           <>
             <div className="text-body text-label">

@@ -123,7 +123,8 @@ describe('ReadingsListPage — Filter merken', () => {
     mockEndpoints();
 
     renderWithRouter(<ReadingsListPage />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Zählerart' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Filter' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Zählerart' }));
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Wasser' }));
 
     await waitFor(() =>
@@ -135,7 +136,8 @@ describe('ReadingsListPage — Filter merken', () => {
     mockEndpoints();
 
     renderWithRouter(<ReadingsListPage />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Zählerart' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Filter' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Zählerart' }));
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Wasser' }));
 
     // Kurz warten, damit ein etwaiger Persist-Effekt liefe — und dann pruefen,

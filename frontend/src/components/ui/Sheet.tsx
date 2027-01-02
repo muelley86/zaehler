@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 import { cx } from './cx';
+import { useDialogLayer } from './dialogLayers';
 import { useScrollLock } from './useScrollLock';
 import { useSheetDrag } from './useSheetDrag';
 
@@ -22,6 +23,7 @@ export function Sheet({
   onClose,
   title,
   dismissible = true,
+  describedBy,
   children,
 }: {
   open: boolean;
@@ -29,6 +31,8 @@ export function Sheet({
   title?: ReactNode;
   /** `false`: kein Schließen aus Versehen (Escape, Hintergrund, Wegziehen), nur per Knopf. */
   dismissible?: boolean;
+  /** Id des Textes, den Vorleseprogramme beim Öffnen mit vorlesen. */
+  describedBy?: string | undefined;
   children: ReactNode;
 }) {
   const titleId = useId();
@@ -36,17 +40,22 @@ export function Sheet({
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const dragHandlers = useSheetDrag(panelRef, onClose);
 
+  const isTopLayer = useDialogLayer(open);
+
   useEffect(() => {
     if (!open || !dismissible) return;
     function onKey(e: KeyboardEvent) {
       // Ignoriert bereits konsumierte Escapes — z. B. ein offenes
       // Dropdown-Popover, das per capture-Listener zuerst dran ist und
       // sich selbst schließt, statt gleich das ganze Sheet zuzumachen.
-      if (e.key === 'Escape' && !e.defaultPrevented) onClose();
+      if (e.key !== 'Escape' || e.defaultPrevented || !isTopLayer()) return;
+      // Der Dialog darunter soll dasselbe Escape nicht auch noch bekommen.
+      e.preventDefault();
+      onClose();
     }
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [open, onClose, dismissible]);
+  }, [open, onClose, dismissible, isTopLayer]);
 
   // Fokus-Management: beim Öffnen den zuletzt fokussierten Opener merken
   // und den Fokus ins Panel holen (erstes fokussierbares Element, sonst der
@@ -65,7 +74,9 @@ export function Sheet({
       if (active !== opener && active !== null && active !== document.body) return;
       const panel = panelRef.current;
       const focusable = panel ? getFocusableElements(panel) : [];
-      const target = focusable[0] ?? closeButtonRef.current;
+      // Statt `autoFocus`: das griffe, bevor der Opener gemerkt ist.
+      const preferred = panel?.querySelector<HTMLElement>('[data-autofocus]');
+      const target = preferred ?? focusable[0] ?? closeButtonRef.current;
       target?.focus();
     });
     return () => {
@@ -122,6 +133,7 @@ export function Sheet({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        aria-describedby={describedBy}
         onKeyDown={handlePanelKeyDown}
         className={cx(
           'sheet-panel relative z-10 w-full max-w-lg border-hairline border-border bg-surface-high',

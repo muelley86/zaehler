@@ -7,7 +7,7 @@
  * hören über `subscribeOutbox` auf Änderungen (Badge-Zähler etc.).
  */
 
-import type { OutboxPhoto, OutboxReading, OutboxStatus } from './db';
+import type { OfflineDB, OutboxPhoto, OutboxReading, OutboxStatus } from './db';
 import { getOfflineDb } from './db';
 
 const OPEN_STATUSES: readonly OutboxStatus[] = [
@@ -43,6 +43,8 @@ export interface EnqueueReadingInput {
   value: string;
   readingAt: string;
   note: string | null;
+  /** Siehe `OutboxReading`. */
+  maybeArrived?: boolean;
 }
 
 export interface EnqueuePhotoInput {
@@ -54,6 +56,8 @@ export interface EnqueuePhotoInput {
 export interface EnqueueResult {
   /** true, wenn Fotos wegen Speicher-Quota NICHT gesichert werden konnten. */
   photosDropped: boolean;
+  /** Kennungen der angelegten Items, Reihenfolge wie `readings`. */
+  itemIds: string[];
 }
 
 /**
@@ -69,6 +73,7 @@ export async function enqueueGroup(input: {
   const db = await getOfflineDb();
   const groupId = crypto.randomUUID();
   const createdAt = new Date().toISOString();
+  const itemIds: string[] = [];
 
   const tx = db.transaction('outbox-readings', 'readwrite');
   for (const reading of input.readings) {
@@ -90,10 +95,12 @@ export async function enqueueGroup(input: {
       serverId: null,
       uploadedPhotoIds: [],
       attempts: 0,
+      ...(reading.maybeArrived ? { maybeArrived: true } : {}),
       lastError: null,
       createdAt,
     };
     await tx.store.put(item);
+    itemIds.push(item.id);
   }
   await tx.done;
 
@@ -121,7 +128,7 @@ export async function enqueueGroup(input: {
   }
 
   notifyChanged();
-  return { photosDropped };
+  return { photosDropped, itemIds };
 }
 
 /** Alle Items des Users, sortiert nach readingAt asc, dann createdAt asc. */
@@ -208,27 +215,86 @@ export async function updateItem(
   notifyChanged();
 }
 
-/**
- * Item erfolgreich abgeschlossen: löschen; war es das letzte der Gruppe,
- * werden auch die Gruppen-Fotos entsorgt (GC).
- */
-export async function completeItem(id: string): Promise<void> {
-  const db = await getOfflineDb();
-  const item = await db.get('outbox-readings', id);
-  if (!item) return;
-  await db.delete('outbox-readings', id);
+/** Eine Transaktion über Einträge und Fotos; darin nur auf IndexedDB warten. */
+function removalTransaction(db: OfflineDB) {
+  return db.transaction(['outbox-readings', 'outbox-photos'], 'readwrite');
+}
 
-  const remaining = await db.getAll('outbox-readings');
-  const groupStillUsed = remaining.some((r) => r.groupId === item.groupId);
-  if (!groupStillUsed) {
-    const photos = await db.getAllFromIndex('outbox-photos', 'by-groupId', item.groupId);
-    const tx = db.transaction('outbox-photos', 'readwrite');
-    for (const photo of photos) {
-      await tx.store.delete(photo.id);
-    }
-    await tx.done;
+/** Items löschen; Fotos gehen erst, wenn kein Item ihrer Gruppe mehr da ist (GC). */
+async function removeItems(
+  tx: ReturnType<typeof removalTransaction>,
+  items: OutboxReading[],
+): Promise<void> {
+  const readings = tx.objectStore('outbox-readings');
+  for (const item of items) await readings.delete(item.id);
+
+  const usedGroups = new Set((await readings.getAll()).map((item) => item.groupId));
+  const photos = tx.objectStore('outbox-photos');
+  for (const groupId of new Set(items.map((item) => item.groupId))) {
+    if (usedGroups.has(groupId)) continue;
+    const photoIds = await photos.index('by-groupId').getAllKeys(groupId);
+    for (const photoId of photoIds) await photos.delete(photoId);
   }
-  notifyChanged();
+}
+
+/** Item erfolgreich abgeschlossen: löschen samt verwaister Fotos. */
+export async function completeItem(id: string): Promise<void> {
+  const tx = removalTransaction(await getOfflineDb());
+  const item = await tx.objectStore('outbox-readings').get(id);
+  if (item) await removeItems(tx, [item]);
+  await tx.done;
+  if (item) notifyChanged();
+}
+
+export interface WithdrawResult {
+  withdrawn: string[];
+  /** Davon beim Erfassen schon gesendet: Der Stand kann am Server liegen. */
+  maybeArrived: string[];
+  tooLate: string[];
+  /** Davon noch in der Warteschlange und nicht als angekommen bekannt. */
+  waiting: string[];
+}
+
+/**
+ * Nimmt Items zurück, die noch kein Sync gesendet hat (pending, attempts 0).
+ * `tooLate` sind alle übrigen: Schon ein gescheiterter Versuch kann beim Server
+ * angekommen sein. Lesen und Löschen in einer Transaktion, sonst sendet ein Sync
+ * dazwischen.
+ */
+export async function withdrawItems(ids: string[]): Promise<WithdrawResult> {
+  const tx = removalTransaction(await getOfflineDb());
+  const unsent: OutboxReading[] = [];
+  const tooLate: string[] = [];
+  const waiting: string[] = [];
+  for (const id of ids) {
+    const item = await tx.objectStore('outbox-readings').get(id);
+    if (item?.status === 'pending' && item.attempts === 0) {
+      unsent.push(item);
+      continue;
+    }
+    tooLate.push(id);
+    if (item?.serverId === null) waiting.push(id);
+  }
+  await removeItems(tx, unsent);
+  await tx.done;
+  if (unsent.length > 0) notifyChanged();
+  const maybeArrived = unsent.filter((item) => item.maybeArrived).map((item) => item.id);
+  return { withdrawn: unsent.map((item) => item.id), maybeArrived, tooLate, waiting };
+}
+
+/**
+ * Zählt den Sendeversuch; false, wenn der Eintrag weg oder nicht mehr sendbar
+ * ist. Lesen und Schreiben in einer Transaktion (siehe `withdrawItems`).
+ */
+export async function claimItem(id: string): Promise<boolean> {
+  const db = await getOfflineDb();
+  const tx = db.transaction('outbox-readings', 'readwrite');
+  const item = await tx.store.get(id);
+  const claimed = item?.status === 'pending';
+  if (claimed) await tx.store.put({ ...item, attempts: item.attempts + 1 });
+  await tx.done;
+  if (claimed) notifyChanged();
+  return claimed;
 }
 
 /** Konflikt bestätigt: erneut versuchen, diesmal mit acknowledge_warnings. */

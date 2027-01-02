@@ -153,7 +153,9 @@ describe('OnlineStatusProvider oldestPendingAt', () => {
 
     // Fake timers ab Mount, sonst liefe der Scheduler-Timeout in Echtzeit;
     // shouldAdvanceTime lässt waitFor/msw parallel normal weiterlaufen.
-    vi.useFakeTimers({ shouldAdvanceTime: true });
+    // setImmediate bleibt echt: darüber taktet fake-indexeddb seine Transaktionen,
+    // gefälscht schlössen sie sich zwischen Lesen und Schreiben.
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
     const timeoutSpy = vi.spyOn(globalThis, 'setTimeout');
     try {
       render(

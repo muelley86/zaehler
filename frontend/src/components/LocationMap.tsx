@@ -14,10 +14,8 @@
  * Alle drei Quellen sind kostenfrei nutzbar; Attribution wird vom TileLayer
  * automatisch eingeblendet (OSM ODbL, Esri-Lizenzbedingungen).
  *
- * Vite-Marker-Icon-Fix: Leaflets Default-Icons referenzieren PNGs mit
- * relativen URLs, die durch Vites Bundling brechen. Wir importieren die
- * drei Asset-URLs explizit und überschreiben einmalig die Default-Icon-
- * Optionen.
+ * Eigenes Symbol statt `L.Icon.Default`: Das setzt vor jede Adresse den Pfad aus dem Leaflet-CSS
+ * und macht die von Vite gelieferten Adressen damit ungültig.
  */
 
 import { useEffect, useState } from 'react';
@@ -29,16 +27,14 @@ import iconUrl from 'leaflet/dist/images/marker-icon.png';
 import shadowUrl from 'leaflet/dist/images/marker-shadow.png';
 import { cx } from '@/components/ui/cx';
 
-let defaultIconFixed = false;
-function ensureDefaultIcon(): void {
-  if (defaultIconFixed) return;
-  L.Icon.Default.mergeOptions({
-    iconRetinaUrl,
-    iconUrl,
-    shadowUrl,
-  });
-  defaultIconFixed = true;
-}
+const MARKER_ICON = L.icon({
+  iconUrl,
+  iconRetinaUrl,
+  shadowUrl,
+  iconSize: [25, 41],
+  iconAnchor: [12, 41],
+  shadowSize: [41, 41],
+});
 
 type LayerId = 'osm' | 'satellite' | 'hybrid';
 
@@ -74,7 +70,6 @@ export function LocationMap({
   onChange,
   zoom,
 }: Props) {
-  ensureDefaultIcon();
   const initialZoom = zoom ?? (interactive ? 13 : 16);
   // View-Controls (Zoom/Pan) sind im Edit- ODER Zoom-Modus aktiv; Marker-
   // Bearbeitung (Drag/Click) bleibt dem Edit-Modus vorbehalten.
@@ -137,7 +132,7 @@ function LayerSwitcher({ value, onChange }: { value: LayerId; onChange: (l: Laye
           aria-checked={value === o.id}
           onClick={() => onChange(o.id)}
           className={cx(
-            'rounded-pill px-2.5 py-1 text-caption font-semibold transition-colors',
+            'min-h-10 rounded-pill px-3 py-1 text-caption font-semibold transition-colors md:min-h-0 md:px-2.5',
             value === o.id
               ? 'bg-primary-soft text-primary-deep'
               : 'text-secondary hover:bg-fill hover:text-label',
@@ -163,6 +158,8 @@ function DraggableMarker({
 }) {
   return (
     <Marker
+      icon={MARKER_ICON}
+      alt="Standort"
       position={[latitude, longitude]}
       draggable={interactive}
       eventHandlers={

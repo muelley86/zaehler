@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, Field
 
-from meters.schemas.common import APIModel, DecimalStr
+from meters.schemas.common import APIModel, DecimalStr, MeterDate
 
 
 class RegisterRead(APIModel):
@@ -37,8 +37,8 @@ class PhysicalMeterRead(APIModel):
 
 class PhysicalMeterUpdate(BaseModel):
     serial_number: str | None = Field(default=None, min_length=1, max_length=64)
-    installed_at: date | None = None
-    removed_at: date | None = None
+    installed_at: MeterDate | None = None
+    removed_at: MeterDate | None = None
     clear_removed_at: bool = False
     # Wandlerfaktor des Geraets (nur Strom); Aenderung rechnet die Monatswerte des Geraets neu.
     transformer_factor: int | None = Field(default=None, gt=0, le=10000)

@@ -15,7 +15,7 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Plus, StickyNote, Trash2 } from 'lucide-react';
 
-import { Button, Card } from '@/components/ui';
+import { Button, Card, askConfirm } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { useAuth } from '@/features/auth/auth-context';
 import { canRecord } from '@/lib/permissions';
@@ -28,9 +28,12 @@ export const NOTE_MAX_LENGTH = 500;
 interface MeasuringPointNotesProps {
   mpId: number;
   variant: 'card' | 'compact';
+  /** Eingebettet ist „Speichern“ die Haupthandlung, nicht die Notiz. */
+  addVariant?: 'filled' | 'tinted';
 }
 
-export function MeasuringPointNotes({ mpId, variant }: MeasuringPointNotesProps) {
+export function MeasuringPointNotes(props: MeasuringPointNotesProps) {
+  const { mpId, variant, addVariant = variant === 'compact' ? 'tinted' : 'filled' } = props;
   const { me } = useAuth();
   const [notes, setNotes] = useState<MeasuringPointNoteRead[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -82,14 +85,16 @@ export function MeasuringPointNotes({ mpId, variant }: MeasuringPointNotesProps)
   }
 
   async function remove(note: MeasuringPointNoteRead) {
-    if (!window.confirm('Notiz wirklich löschen?')) return;
     setActionError(null);
-    try {
-      await api.delete(`/measuring-point-notes/${note.id}`);
-      setNotes((prev) => (prev ?? []).filter((n) => n.id !== note.id));
-    } catch (err) {
-      setActionError(errorMessage(err, 'Notiz konnte nicht gelöscht werden.'));
-    }
+    const deleted = await askConfirm({
+      title: 'Notiz löschen?',
+      text: note.text,
+      confirmLabel: 'Löschen',
+      destructive: true,
+      run: () => api.delete<void>(`/measuring-point-notes/${note.id}`),
+      errorText: 'Notiz konnte nicht gelöscht werden.',
+    });
+    if (deleted) setNotes((prev) => (prev ?? []).filter((n) => n.id !== note.id));
   }
 
   const canDelete = (note: MeasuringPointNoteRead) =>
@@ -170,7 +175,7 @@ export function MeasuringPointNotes({ mpId, variant }: MeasuringPointNotesProps)
               Abbrechen
             </Button>
           ) : null}
-          <Button type="submit" variant="filled" size="sm" disabled={busy || !text.trim()}>
+          <Button type="submit" variant={addVariant} size="sm" disabled={busy || !text.trim()}>
             {busy ? 'Speichere…' : 'Notiz hinzufügen'}
           </Button>
         </div>

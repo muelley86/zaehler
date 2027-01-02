@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Trash2 } from 'lucide-react';
 
-import { Button, Sheet, TextField } from '@/components/ui';
+import { Button, Sheet, TextField, askConfirm } from '@/components/ui';
 import { ApiError, api, errorMessage } from '@/lib/api';
 import { formatDateTimeDe, formatDe, localInputToIso, nowForInput, parseDe } from '@/lib/format';
 import type { DeliveryRead, RegisterRead } from '@/lib/types';
@@ -59,14 +59,16 @@ export function DeliveriesSheet({
     }
   }
 
-  async function remove(id: number) {
-    if (!window.confirm('Lieferung wirklich löschen?')) return;
-    try {
-      await api.delete(`/deliveries/${id}`);
-      setTick((t) => t + 1);
-    } catch (err) {
-      setError(errorMessage(err, 'Löschen fehlgeschlagen.'));
-    }
+  async function remove(delivery: DeliveryRead) {
+    const deleted = await askConfirm({
+      title: 'Lieferung löschen?',
+      text: `${formatDe(delivery.amount)} ${register.unit} vom ${formatDateTimeDe(delivery.delivery_at)}`,
+      confirmLabel: 'Löschen',
+      destructive: true,
+      run: () => api.delete<void>(`/deliveries/${delivery.id}`),
+      errorText: 'Löschen fehlgeschlagen.',
+    });
+    if (deleted) setTick((t) => t + 1);
   }
 
   const totalRefilled = items.reduce((acc, d) => acc + Number(d.amount), 0);
@@ -138,7 +140,7 @@ export function DeliveriesSheet({
                   </div>
                   <button
                     type="button"
-                    onClick={() => void remove(d.id)}
+                    onClick={() => void remove(d)}
                     aria-label="Löschen"
                     className="flex h-10 w-10 items-center justify-center rounded-full text-danger transition-colors hover:bg-danger/10 md:h-8 md:w-8"
                   >

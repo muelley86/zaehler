@@ -233,6 +233,26 @@ def test_state_includes_deliveries_after_last_reading(admin_client: TestClient) 
     assert state["current_value"] == "3500"
 
 
+def test_states_of_all_points_match_the_single_endpoint(admin_client: TestClient) -> None:
+    mp = _create_oil(admin_client)
+    tank_id = _tank_register(mp)["id"]
+    admin_client.post(
+        "/api/v1/readings",
+        json={"register_id": tank_id, "value": "2000", "reading_at": "2024-02-01T12:00:00"},
+    )
+    admin_client.post(
+        f"/api/v1/registers/{tank_id}/deliveries",
+        json={"delivery_at": "2024-02-15T12:00:00", "amount": "1500"},
+    )
+
+    resp = admin_client.get("/api/v1/measuring-points/states")
+
+    assert resp.status_code == 200, resp.text
+    single = admin_client.get(f"/api/v1/measuring-points/{mp['id']}/state").json()
+    assert "3500" in {register["current_value"] for register in single}
+    assert resp.json() == [{"measuring_point_id": mp["id"], "registers": single}]
+
+
 def test_state_after_new_reading_resets_refilled_since(admin_client: TestClient) -> None:
     mp = _create_oil(admin_client)
     tank = _tank_register(mp)

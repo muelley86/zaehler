@@ -21,7 +21,14 @@ import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
 
-import { Button, Section, Sheet, SingleSelectDropdown, TextField } from '@/components/ui';
+import {
+  Button,
+  Section,
+  Sheet,
+  SingleSelectDropdown,
+  TextField,
+  askConfirm,
+} from '@/components/ui';
 import { MieterCreateForm } from '@/features/admin/mieters/MieterFormFields';
 import { ApiError, api, errorMessage } from '@/lib/api';
 import { formatDateDe, todayIso } from '@/lib/format';
@@ -63,7 +70,7 @@ export interface AssignmentHistoryConfig<TAssignment, TMaster> {
     selectRequired: string;
     changeSubmitLabel: string;
     changeErrorText: string;
-    /** Praefix der Loesch-Bestaetigung: `<noun> "<name>" wirklich loeschen?` */
+    /** Anfang der Rückfrage: „<noun> „<name>“ löschen?“ */
     deleteConfirmNoun: string;
     /** aria-labels der Zeilen-Buttons (bei Mieter/Lieferant entity-spezifisch). */
     editAriaLabel: string;
@@ -245,7 +252,11 @@ function AssignmentPeriodForm<TAssignment, TMaster>({
         value={validTo}
         onChange={(e) => setValidTo(e.target.value)}
       />
-      {error ? <div className="text-caption text-danger">{error}</div> : null}
+      {error ? (
+        <div role="alert" className="text-caption text-danger">
+          {error}
+        </div>
+      ) : null}
       <div className="flex gap-2">
         <Button type="submit" variant="filled" disabled={busy} fullWidth>
           {busy ? 'Speichere…' : 'Speichern'}
@@ -329,7 +340,11 @@ function ChangeAssignmentForm<TAssignment, TMaster>({
         onChange={(e) => setValidFrom(e.target.value)}
         required
       />
-      {error ? <div className="text-caption text-danger">{error}</div> : null}
+      {error ? (
+        <div role="alert" className="text-caption text-danger">
+          {error}
+        </div>
+      ) : null}
       <div className="flex gap-2">
         <Button type="submit" variant="filled" disabled={busy} fullWidth>
           {busy ? 'Speichere…' : config.labels.changeSubmitLabel}
@@ -365,11 +380,12 @@ export function AssignmentHistoryCard<TAssignment, TMaster>({
     api
       .get<TAssignment[]>(`/measuring-points/${mp.id}/${config.resource}`)
       .then((d) => {
-        if (!cancelled) setHistory(d);
+        if (cancelled) return;
+        setHistory(d);
+        setError(null);
       })
       .catch((err: unknown) => {
-        if (!cancelled && err instanceof ApiError)
-          setError(err.problem.detail ?? err.problem.title);
+        if (!cancelled) setError(errorMessage(err, 'Zuordnung konnte nicht geladen werden.'));
       });
     api
       .get<TMaster[]>(`/${config.masterResource}`)
@@ -404,15 +420,17 @@ export function AssignmentHistoryCard<TAssignment, TMaster>({
 
   async function removePeriod(a: TAssignment) {
     const label = config.getAssignmentName(a) ?? 'unbekannt';
-    if (!window.confirm(`${config.labels.deleteConfirmNoun} "${label}" wirklich löschen?`)) return;
-    try {
-      await api.delete(
-        `/measuring-points/${mp.id}/${config.resource}/${config.getAssignmentId(a)}`,
-      );
-      refresh();
-    } catch (err) {
-      window.alert(errorMessage(err, 'Löschen fehlgeschlagen.'));
-    }
+    const deleted = await askConfirm({
+      title: `${config.labels.deleteConfirmNoun} „${label}“ löschen?`,
+      confirmLabel: 'Löschen',
+      destructive: true,
+      run: () =>
+        api.delete<void>(
+          `/measuring-points/${mp.id}/${config.resource}/${config.getAssignmentId(a)}`,
+        ),
+      errorText: 'Löschen fehlgeschlagen.',
+    });
+    if (deleted) refresh();
   }
 
   return (

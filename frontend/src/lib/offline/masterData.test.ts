@@ -14,6 +14,8 @@ import {
 
 const MP = { id: 42, name: 'Hauptzähler Strom' };
 const STATE = { register_id: 12, current_value: '12345.6' };
+const STATES_URL = '/api/v1/measuring-points/states';
+const STATES = [{ measuring_point_id: 42, registers: [STATE] }];
 
 beforeEach(() => {
   globalThis.indexedDB = new IDBFactory();
@@ -24,7 +26,7 @@ describe('masterData — aktiver Stammdaten-Snapshot', () => {
   it('refresh schreibt points + statesByMpId + fetchedAt', async () => {
     server.use(
       http.get('/api/v1/measuring-points', () => HttpResponse.json([MP])),
-      http.get('/api/v1/measuring-points/42/state', () => HttpResponse.json([STATE])),
+      http.get(STATES_URL, () => HttpResponse.json(STATES)),
     );
 
     await refreshMasterDataSnapshot(1);
@@ -39,7 +41,7 @@ describe('masterData — aktiver Stammdaten-Snapshot', () => {
   it('load liefert nur den Snapshot des passenden Users', async () => {
     server.use(
       http.get('/api/v1/measuring-points', () => HttpResponse.json([MP])),
-      http.get('/api/v1/measuring-points/42/state', () => HttpResponse.json([STATE])),
+      http.get(STATES_URL, () => HttpResponse.json(STATES)),
     );
     await refreshMasterDataSnapshot(1);
 
@@ -53,7 +55,7 @@ describe('masterData — aktiver Stammdaten-Snapshot', () => {
         fetches += 1;
         return HttpResponse.json([MP]);
       }),
-      http.get('/api/v1/measuring-points/42/state', () => HttpResponse.json([STATE])),
+      http.get(STATES_URL, () => HttpResponse.json(STATES)),
     );
 
     // Kein Snapshot vorhanden → lädt.
@@ -72,7 +74,7 @@ describe('masterData — aktiver Stammdaten-Snapshot', () => {
   it('Antwort aus dem Browser-Cache macht den Snapshot nicht frischer', async () => {
     server.use(
       http.get('/api/v1/measuring-points', () => HttpResponse.json([MP])),
-      http.get('/api/v1/measuring-points/42/state', () => HttpResponse.json([STATE])),
+      http.get(STATES_URL, () => HttpResponse.json(STATES)),
     );
     await refreshMasterDataSnapshot(1);
     const before = await loadMasterDataSnapshot(1);
@@ -90,7 +92,7 @@ describe('masterData — aktiver Stammdaten-Snapshot', () => {
   it('Netzfehler beim Refresh wird geschluckt — alter Snapshot bleibt', async () => {
     server.use(
       http.get('/api/v1/measuring-points', () => HttpResponse.json([MP])),
-      http.get('/api/v1/measuring-points/42/state', () => HttpResponse.json([STATE])),
+      http.get(STATES_URL, () => HttpResponse.json(STATES)),
     );
     await refreshMasterDataSnapshot(1);
 
@@ -101,37 +103,44 @@ describe('masterData — aktiver Stammdaten-Snapshot', () => {
     expect(snapshot?.points).toEqual([MP]);
   });
 
-  it('Netzabbruch beim Nachladen der Stände behält den vollständigen alten Snapshot', async () => {
+  it.each([
+    ['Netzabbruch', () => HttpResponse.error()],
+    ['Serverfehler', () => HttpResponse.json({ title: 'Fehler', status: 500 }, { status: 500 })],
+    ['Browser-Cache', () => HttpResponse.json([], { headers: { [FROM_CACHE_HEADER]: '1' } })],
+  ])(
+    '%s beim Nachladen der Stände behält den vollständigen alten Snapshot',
+    async (_name, answer) => {
+      server.use(
+        http.get('/api/v1/measuring-points', () => HttpResponse.json([MP])),
+        http.get(STATES_URL, () => HttpResponse.json(STATES)),
+      );
+      await refreshMasterDataSnapshot(1);
+      const before = await loadMasterDataSnapshot(1);
+
+      server.use(http.get(STATES_URL, answer));
+      await refreshMasterDataSnapshot(1);
+
+      expect(await loadMasterDataSnapshot(1)).toEqual(before);
+    },
+  );
+
+  it('holt die Stände aller Messstellen mit einer einzigen Anfrage', async () => {
+    const points = Array.from({ length: 200 }, (_, i) => ({ id: i + 1, name: `Zähler ${i + 1}` }));
+    let requests = 0;
     server.use(
-      http.get('/api/v1/measuring-points', () => HttpResponse.json([MP])),
-      http.get('/api/v1/measuring-points/42/state', () => HttpResponse.json([STATE])),
+      http.get('/api/v1/measuring-points', () => HttpResponse.json(points)),
+      http.get('/api/v1/measuring-points/*', () => {
+        requests += 1;
+        return HttpResponse.json([{ measuring_point_id: 1, registers: [STATE] }]);
+      }),
     );
-    await refreshMasterDataSnapshot(1);
-    const before = await loadMasterDataSnapshot(1);
 
-    server.use(http.get('/api/v1/measuring-points/42/state', () => HttpResponse.error()));
     await refreshMasterDataSnapshot(1);
 
-    expect(await loadMasterDataSnapshot(1)).toEqual(before);
-  });
-
-  it('Serverfehler einer Messstelle: deren letzter Stand bleibt, der Rest wird erneuert', async () => {
-    server.use(
-      http.get('/api/v1/measuring-points', () => HttpResponse.json([MP])),
-      http.get('/api/v1/measuring-points/42/state', () => HttpResponse.json([STATE])),
-    );
-    await refreshMasterDataSnapshot(1);
-
-    const other = { register_id: 13, current_value: '1' };
-    server.use(
-      http.get('/api/v1/measuring-points', () => HttpResponse.json([MP, { id: 43, name: 'Neu' }])),
-      http.get('/api/v1/measuring-points/42/state', () =>
-        HttpResponse.json({ title: 'Fehler', status: 500 }, { status: 500 }),
-      ),
-      http.get('/api/v1/measuring-points/43/state', () => HttpResponse.json([other])),
-    );
-    await refreshMasterDataSnapshot(1);
-
-    expect((await loadMasterDataSnapshot(1))?.statesByMpId).toEqual({ 42: [STATE], 43: [other] });
+    expect(requests).toBe(1);
+    const states = (await loadMasterDataSnapshot(1))?.statesByMpId;
+    expect(states?.[1]).toEqual([STATE]);
+    // Ohne aktives Register liefert der Server keinen Eintrag.
+    expect(states?.[200]).toEqual([]);
   });
 });

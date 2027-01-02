@@ -4,7 +4,9 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
+
+import { useLocation, useNavigationType } from 'react-router';
 
 import { renderWithRouter } from '@/tests/render';
 
@@ -71,20 +73,21 @@ describe('AppShell', () => {
 
   it('meldet einen gescheiterten Logout statt nichts zu tun', async () => {
     logout.mockRejectedValueOnce(new Error('Netzwerkfehler'));
-    const alert = vi.spyOn(window, 'alert').mockImplementation(() => undefined);
     renderShell();
 
     fireEvent.click(screen.getByTestId('sidebar-logout'));
 
-    await waitFor(() =>
-      expect(alert).toHaveBeenCalledWith(expect.stringContaining('Abmelden fehlgeschlagen')),
-    );
-    alert.mockRestore();
+    expect(
+      await screen.findByRole('dialog', { name: 'Abmelden fehlgeschlagen' }),
+    ).toBeInTheDocument();
   });
 
-  it('zeigt die Version weder in der Kopfzeile noch in der Leiste', () => {
+  it('zeigt die Version nur in der Leiste, unter dem Namen der App', () => {
     renderShell();
-    expect(screen.queryByText(new RegExp(`v${__APP_VERSION__}`))).not.toBeInTheDocument();
+    const version = screen.getByText(`v${__APP_VERSION__}`);
+    expect(version).toHaveAttribute('data-testid', 'sidebar-version');
+    expect(screen.getByTestId('app-sidebar')).toContainElement(version);
+    expect(version.previousElementSibling).toHaveTextContent('Zählerstand');
   });
 
   it('zeigt fünf Reiter, einem Leser vier', () => {
@@ -120,6 +123,26 @@ describe('AppShell', () => {
     fireEvent.keyDown(document.body, { key: 'k', metaKey: true });
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
   });
+
+  it.each(['app-tabbar', 'sidebar-nav'])(
+    '„Erfassen“ ersetzt das offene Formular, statt den Verlauf zu verlängern (%s)',
+    (bar) => {
+      const visited: string[] = [];
+      function Probe() {
+        const { pathname, search } = useLocation();
+        visited.push(`${useNavigationType()} ${pathname}${search}`);
+        return null;
+      }
+      renderWithRouter(
+        <AppShell>
+          <Probe />
+        </AppShell>,
+        { initialEntries: ['/erfassen?mp=2'] },
+      );
+      fireEvent.click(within(screen.getByTestId(bar)).getByRole('link', { name: 'Erfassen' }));
+      expect(visited.at(-1)).toBe('REPLACE /erfassen');
+    },
+  );
 
   it('zeigt Zurück auf Unterseiten, nicht auf Hauptseiten', () => {
     const { unmount } = renderShell('/admin/messstellen');

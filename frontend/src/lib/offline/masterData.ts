@@ -9,13 +9,10 @@
  * Stand bleibt dann einfach stehen.
  */
 
-import { NetworkError, api } from '@/lib/api';
-import { mapWithConcurrency } from '@/lib/concurrency';
-import type { MeasuringPointRead, RegisterStateRead } from '@/lib/types';
+import { api } from '@/lib/api';
+import type { MeasuringPointRead, MeasuringPointStatesRead } from '@/lib/types';
 import type { MasterDataSnapshot } from './db';
 import { getOfflineDb } from './db';
-
-const STATE_FETCH_CONCURRENCY = 5;
 
 /**
  * Snapshot neu aufbauen (best-effort, fire-and-forget-tauglich).
@@ -23,26 +20,20 @@ const STATE_FETCH_CONCURRENCY = 5;
  */
 export async function refreshMasterDataSnapshot(userId: number): Promise<void> {
   try {
-    const previous = await loadMasterDataSnapshot(userId);
     const { data: points, fromCache } =
       await api.getWithMeta<MeasuringPointRead[]>('/measuring-points');
     // Alte Daten nicht mit neuem Datum abspeichern.
     if (fromCache) return;
-    const stateLists = await mapWithConcurrency(
-      points,
-      (mp) =>
-        api.get<RegisterStateRead[]>(`/measuring-points/${mp.id}/state`).catch((err: unknown) => {
-          // Netz weg: abbrechen, damit der vollständige alte Stand (samt
-          // seinem Datum) stehen bleibt statt eines halben neuen.
-          if (previous && err instanceof NetworkError) throw err;
-          return previous?.statesByMpId[mp.id] ?? [];
-        }),
-      STATE_FETCH_CONCURRENCY,
+    // Scheitert die zweite Anfrage, bleibt der vollständige alte Stand (samt
+    // seinem Datum) stehen statt eines halben neuen.
+    const states = await api.getWithMeta<MeasuringPointStatesRead[]>('/measuring-points/states');
+    if (states.fromCache) return;
+    const registersByMpId = new Map(
+      states.data.map((entry) => [entry.measuring_point_id, entry.registers]),
     );
-    const statesByMpId: Record<number, RegisterStateRead[]> = {};
-    points.forEach((mp, index) => {
-      statesByMpId[mp.id] = stateLists[index] ?? [];
-    });
+    const statesByMpId = Object.fromEntries(
+      points.map((mp) => [mp.id, registersByMpId.get(mp.id) ?? []]),
+    );
 
     const snapshot: MasterDataSnapshot = {
       userId,

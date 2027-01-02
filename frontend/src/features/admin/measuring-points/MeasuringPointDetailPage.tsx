@@ -47,6 +47,7 @@ import {
   Switch,
   TextField,
   TypeBadge,
+  askConfirm,
 } from '@/components/ui';
 import { LocationMapSheet } from '@/components/LocationMapSheet';
 import { useAuth } from '@/features/auth/auth-context';
@@ -54,7 +55,14 @@ import { MeasuringPointNotes } from '@/features/measuring-point-notes/MeasuringP
 import { useFilterPrefs } from '@/features/prefs/filter-prefs-context';
 import { LocationSelectField } from '@/features/admin/locations/LocationSelectField';
 import { ApiError, api, errorMessage, isPlausibilityWarning } from '@/lib/api';
-import { formatDateTickDe, formatDateTimeDe, formatDe, parseDe, todayIso } from '@/lib/format';
+import {
+  formatDateDe,
+  formatDateTickDe,
+  formatDateTimeDe,
+  formatDe,
+  parseDe,
+  todayIso,
+} from '@/lib/format';
 import {
   DEFAULT_READING_INTERVAL_DAYS,
   daysSince,
@@ -71,10 +79,12 @@ import type {
   RegisterRead,
   RegisterStateRead,
 } from '@/lib/types';
+import { DeleteAction } from '../_shared/DeleteAction';
 import { HEATING_UNITS } from '@/lib/types';
 import { describeMeterType } from '@/lib/meterLabels';
 import { cx } from '@/components/ui/cx';
 import { DeliveriesSheet } from './DeliveriesSheet';
+import { newMeterObisCodes } from './newMeterRegisters';
 import { MpAccessCard } from './MpAccessCard';
 import { QrCodeCard } from './QrCodeCard';
 import {
@@ -90,8 +100,13 @@ import { KostenstelleHistoryCard } from './_shared/KostenstelleHistoryCard';
 // Object-Referenz pro Render sieht.
 const CHART_MARGIN = { top: 10, right: 16, bottom: 8, left: 8 } as const;
 
+/** Je Messstelle eine eigene Seite: So bleibt beim Wechsel nichts von der vorigen stehen. */
 export function MeasuringPointDetailPage() {
   const { id } = useParams<{ id: string }>();
+  return <MeasuringPointDetail key={id} id={id} />;
+}
+
+function MeasuringPointDetail({ id }: { id: string | undefined }) {
   const navigate = useNavigate();
   const mpId = id ? Number(id) : NaN;
 
@@ -103,6 +118,7 @@ export function MeasuringPointDetailPage() {
   const location =
     mp?.location_id != null && loadedLocation?.id === mp.location_id ? loadedLocation : null;
   const [consumption, setConsumption] = useState<ConsumptionPoint[]>([]);
+  const [consumptionError, setConsumptionError] = useState<string | null>(null);
   const [states, setStates] = useState<RegisterStateRead[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
@@ -173,10 +189,15 @@ export function MeasuringPointDetailPage() {
     api
       .get<ConsumptionPoint[]>(`/measuring-points/${mpId}/consumption${qs ? `?${qs}` : ''}`)
       .then((data) => {
-        if (!cancelled) setConsumption(data);
+        if (cancelled) return;
+        setConsumption(data);
+        setConsumptionError(null);
       })
-      .catch(() => {
-        /* nicht kritisch */
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        // Die alte Kurve stünde sonst unter dem neuen Zeitraum.
+        setConsumption([]);
+        setConsumptionError(errorMessage(err, 'Verbrauch konnte nicht geladen werden.'));
       });
     return () => {
       cancelled = true;
@@ -251,7 +272,7 @@ export function MeasuringPointDetailPage() {
 
       <KostenstelleHistoryCard mp={mp} onChanged={refreshMp} />
 
-      <ConsumptionChart consumption={consumption} mp={mp} />
+      <ConsumptionChart consumption={consumption} error={consumptionError} mp={mp} />
 
       <RegisterTable mp={mp} states={states} onChanged={refresh} />
 
@@ -269,6 +290,14 @@ export function MeasuringPointDetailPage() {
           name={location.name}
         />
       ) : null}
+
+      <DeleteAction
+        label="Messstelle löschen"
+        question={`Messstelle „${mp.name}“ löschen?`}
+        text="Notizen und Zuordnungen gehen mit verloren, und sie fällt aus verrechneten Messstellen heraus. Mit Erfassungen, Lieferungen oder einer Abrechnungsposition lässt sie sich nicht löschen."
+        path={`/measuring-points/${mp.id}`}
+        onDeleted={() => void navigate('/admin/messstellen', { replace: true })}
+      />
     </>
   );
 }
@@ -466,7 +495,7 @@ function StammdatenReadView({
               <button
                 type="button"
                 onClick={onMapOpen}
-                className="inline-flex items-center gap-1.5 rounded-pill bg-primary-soft px-2 py-0.5 font-semibold text-primary-deep transition-colors hover:bg-primary/20"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-pill bg-primary-soft px-3 py-0.5 font-semibold text-primary-deep transition-colors hover:bg-primary/20 md:min-h-0 md:px-2"
               >
                 <MapIcon size={14} />
                 {mp.location_name}
@@ -491,7 +520,7 @@ function StammdatenReadView({
           mp.main_location_name ? (
             <Link
               to="/admin/hauptstandorte"
-              className="font-semibold text-primary-deep underline-offset-2 hover:underline"
+              className="-my-2 inline-flex min-h-10 items-center font-semibold text-primary-deep underline-offset-2 hover:underline md:my-0 md:min-h-0"
             >
               {mp.main_location_name}
             </Link>
@@ -553,17 +582,23 @@ function StammdatenReadView({
   );
 }
 
+/** `days` zählt volle 24 Stunden; 0 kann also auch gestern gewesen sein. */
+function readDaysAgo(days: number | null): string {
+  if (!days) return 'in den letzten 24 Stunden abgelesen';
+  return days === 1 ? 'vor 1 Tag abgelesen' : `vor ${days} Tagen abgelesen`;
+}
+
 /** Fälligkeit laut Ableseintervall (Regel: `lib/readingDue.ts`). */
 function ReadingDueStatus({ mp }: { mp: MeasuringPointRead }) {
   const now = new Date();
   if (!isMeasuringPointReadable(mp)) return <>—</>;
   const days = daysSince(mp.last_reading_at, now);
   if (!isMeasuringPointDue(mp, now)) {
-    return <>aktuell (vor {days} Tagen abgelesen)</>;
+    return <>aktuell ({readDaysAgo(days)})</>;
   }
   return (
     <span className="font-semibold text-warning">
-      {days === null ? 'fällig – nie abgelesen' : `fällig – vor ${days} Tagen abgelesen`}
+      {days === null ? 'fällig – nie abgelesen' : `fällig – ${readDaysAgo(days)}`}
     </span>
   );
 }
@@ -917,7 +952,8 @@ function PhysicalMeterRow({
           )}
         </div>
         <div className="num mt-0.5 text-caption text-tertiary">
-          {meter.installed_at} – {meter.removed_at ?? 'aktiv'}
+          {formatDateDe(meter.installed_at)} –{' '}
+          {meter.removed_at ? formatDateDe(meter.removed_at) : 'aktiv'}
           <span className="ml-2 text-tertiary">
             · {meter.registers.length} {meter.registers.length === 1 ? 'Register' : 'Register'}
           </span>
@@ -966,10 +1002,13 @@ function PhysicalMeterEditForm({
     try {
       const body: Record<string, unknown> = {
         serial_number: serial,
-        installed_at: installedAt,
-        removed_at: removedAt || null,
-        clear_removed_at: removedAt === '',
       };
+      // Nur Geändertes: Ein unverändertes Datum muss die heutigen Regeln nicht erfüllen.
+      if (installedAt !== meter.installed_at) body['installed_at'] = installedAt;
+      if (removedAt !== (meter.removed_at ?? '')) {
+        if (removedAt === '') body['clear_removed_at'] = true;
+        else body['removed_at'] = removedAt;
+      }
       if (isElectricity) {
         const parsed = parseTransformerFactor(factor);
         if (parsed === null) body['clear_transformer_factor'] = true;
@@ -1047,6 +1086,7 @@ function ReplaceMeterForm({
 }) {
   const active = mp.physical_meters.find((m) => m.removed_at === null);
   const obis = active?.registers.filter((r) => r.is_active).map((r) => r.obis_code) ?? [];
+  const newObis = newMeterObisCodes(mp, obis);
   const today = todayIso();
 
   const [removedAt, setRemovedAt] = useState(today);
@@ -1060,7 +1100,7 @@ function ReplaceMeterForm({
     Object.fromEntries(obis.map((c) => [c, ''])),
   );
   const [initial, setInitial] = useState<Record<string, string>>(() =>
-    Object.fromEntries(obis.map((c) => [c, '0'])),
+    Object.fromEntries(newObis.map((c) => [c, '0'])),
   );
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -1074,6 +1114,8 @@ function ReplaceMeterForm({
       const initialParsed: Record<string, string> = {};
       for (const code of obis) {
         finalParsed[code] = parseDe(final[code] ?? '');
+      }
+      for (const code of newObis) {
         initialParsed[code] = parseDe(initial[code] ?? '0');
       }
       const body: Record<string, unknown> = {
@@ -1092,7 +1134,12 @@ function ReplaceMeterForm({
       } catch (err) {
         if (!(err instanceof ApiError) || !isPlausibilityWarning(err)) throw err;
         const detail = err.problem.detail ?? err.problem.title;
-        if (!window.confirm(`${detail}\n\nTrotzdem tauschen?`)) return;
+        const confirmed = await askConfirm({
+          title: 'Trotzdem tauschen?',
+          text: detail,
+          confirmLabel: 'Trotzdem tauschen',
+        });
+        if (!confirmed) return;
         await api.post(url, { ...body, acknowledge_warnings: true });
       }
       onReplaced();
@@ -1111,12 +1158,14 @@ function ReplaceMeterForm({
       <TextField
         label="Ausgebaut am"
         type="date"
+        max={today}
         value={removedAt}
         onChange={(e) => setRemovedAt(e.target.value)}
       />
       <TextField
         label="Eingebaut am"
         type="date"
+        max={today}
         value={installedAt}
         onChange={(e) => setInstalledAt(e.target.value)}
       />
@@ -1156,7 +1205,7 @@ function ReplaceMeterForm({
       <div>
         <div className="mb-2 text-caption-bold text-tertiary">Anfangsstände (neu)</div>
         <div className="space-y-2">
-          {obis.map((code) => (
+          {newObis.map((code) => (
             <TextField
               key={`i-${code}`}
               label={code}
@@ -1247,9 +1296,11 @@ function averagePerPeriod({ total, counts }: ConsumptionTotal): number {
 
 function ConsumptionChart({
   consumption,
+  error,
   mp,
 }: {
   consumption: ConsumptionPoint[];
+  error: string | null;
   mp: MeasuringPointRead;
 }) {
   const theme = useChartTheme();
@@ -1284,7 +1335,7 @@ function ConsumptionChart({
     return m;
   }, [mp.physical_meters]);
 
-  // Stabile Recharts-Props (siehe DashboardPage für Begründung).
+  // Stabil, sonst zeichnet Recharts bei jeder Eingabe daneben neu.
   const tooltipContentStyle = useMemo(
     () => ({
       backgroundColor: theme.tooltipBg,
@@ -1321,10 +1372,16 @@ function ConsumptionChart({
       <Section header="Verbrauchskurve">
         <div className="space-y-3 p-5 text-caption text-tertiary">
           <GlobalDateRange />
-          <p>
-            Im gewählten Zeitraum gibt es keine Verbrauchsdaten. Jedes Register braucht dafür
-            mindestens zwei Erfassungen.
-          </p>
+          {error ? (
+            <p role="alert" className="text-danger">
+              {error}
+            </p>
+          ) : (
+            <p>
+              Im gewählten Zeitraum gibt es keine Verbrauchsdaten. Jedes Register braucht dafür
+              mindestens zwei Erfassungen.
+            </p>
+          )}
         </div>
       </Section>
     );
@@ -1513,7 +1570,7 @@ function RegisterTable({
                   </div>
                   <div className="num truncate text-caption text-tertiary">
                     SN {meterSerial}
-                    {meterRemovedAt ? ` · entfernt ${meterRemovedAt}` : ''}
+                    {meterRemovedAt ? ` · entfernt ${formatDateDe(meterRemovedAt)}` : ''}
                     {!register.is_active ? ' · inaktiv' : ''}
                   </div>
                 </div>
@@ -1697,13 +1754,14 @@ function HeatingRegisterEditor({
   }
 
   async function remove(id: number, label: string) {
-    if (!window.confirm(`Register "${label}" wirklich löschen?`)) return;
-    try {
-      await api.delete(`/registers/${id}`);
-      onChanged();
-    } catch (err) {
-      window.alert(errorMessage(err, 'Löschen fehlgeschlagen.'));
-    }
+    const deleted = await askConfirm({
+      title: `Register „${label}“ löschen?`,
+      confirmLabel: 'Löschen',
+      destructive: true,
+      run: () => api.delete<void>(`/registers/${id}`),
+      errorText: 'Löschen fehlgeschlagen.',
+    });
+    if (deleted) onChanged();
   }
 
   return (

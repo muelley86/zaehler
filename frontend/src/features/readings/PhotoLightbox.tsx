@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, MapPin, X } from 'lucide-react';
 
 import { MAP_PROVIDERS } from '@/components/LocationMapSheet';
+import { useDialogLayer } from '@/components/ui/dialogLayers';
 import type { ReadingPhotoRead } from '@/lib/types';
 
 /**
@@ -30,10 +31,15 @@ export function PhotoLightbox({
 }) {
   const [index, setIndex] = useState(startIndex);
   const count = photos.length;
+  // Sie kann über einem Dialog liegen: Escape schließt dann nur die Fotos.
+  useDialogLayer(true);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+      }
       if (e.key === 'ArrowRight') setIndex((i) => (i + 1) % count);
       if (e.key === 'ArrowLeft') setIndex((i) => (i - 1 + count) % count);
     }

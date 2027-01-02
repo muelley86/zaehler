@@ -5,9 +5,10 @@
  */
 
 import { http, HttpResponse } from 'msw';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 
+import { answerDialog } from '@/tests/dialogs';
 import { renderWithRouter } from '@/tests/render';
 import { server } from '@/tests/server';
 
@@ -65,13 +66,8 @@ describe('VirtualPointsAdminPage', () => {
     mockLists();
     renderWithRouter(<VirtualPointsAdminPage />, { initialEntries: ['/admin/verrechnung'] });
     expect(await screen.findByText('Biogasanlage real')).toBeInTheDocument();
-    // Namen erscheinen zusätzlich als <option> im Anlege-Formular → getAllByText.
-    expect(screen.getAllByText('Biogas-Trafo').length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText('Solar-Trafo').length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText('Einspeisung').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('−').length).toBeGreaterThanOrEqual(1);
-    // Richtungs-Label gezielt in den Komponenten-Zeilen der Karte prüfen —
-    // getAllByText allein würde auch die <option>-Texte des Formulars treffen.
     const rows = screen.getAllByRole('listitem');
     const bezugRow = rows.find((li) => li.textContent?.includes('Biogas-Trafo'));
     expect(bezugRow).toBeDefined();
@@ -91,6 +87,7 @@ describe('VirtualPointsAdminPage', () => {
       }),
     );
     renderWithRouter(<VirtualPointsAdminPage />, { initialEntries: ['/admin/verrechnung'] });
+    fireEvent.click(await screen.findByRole('button', { name: 'Verrechnung anlegen' }));
     fireEvent.change(await screen.findByLabelText(/^Name$/), {
       target: { value: 'Biogasanlage real' },
     });
@@ -134,6 +131,7 @@ describe('VirtualPointsAdminPage', () => {
       }),
     );
     renderWithRouter(<VirtualPointsAdminPage />, { initialEntries: ['/admin/verrechnung'] });
+    fireEvent.click(await screen.findByRole('button', { name: 'Verrechnung anlegen' }));
     fireEvent.change(await screen.findByLabelText(/^Name$/), { target: { value: 'Mit Ort' } });
     // Standort-Optionen kommen asynchron von /locations.
     expect(await screen.findByRole('option', { name: 'Keller' })).toBeInTheDocument();
@@ -155,9 +153,7 @@ describe('VirtualPointsAdminPage', () => {
     );
     renderWithRouter(<VirtualPointsAdminPage />, { initialEntries: ['/admin/verrechnung'] });
     fireEvent.click(await screen.findByRole('button', { name: /Bearbeiten/i }));
-    // Im Sheet gibt es ein zweites Standort-Select (das Anlege-Formular hat das erste).
-    const selects = await screen.findAllByLabelText('Standort');
-    const editSelect = selects[selects.length - 1]!;
+    const editSelect = await screen.findByLabelText('Standort');
     await waitFor(() => expect((editSelect as HTMLSelectElement).value).toBe('5'));
     fireEvent.change(editSelect, { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: /^Speichern$/ }));
@@ -180,8 +176,7 @@ describe('VirtualPointsAdminPage', () => {
     renderWithRouter(<VirtualPointsAdminPage />, { initialEntries: ['/admin/verrechnung'] });
     fireEvent.click(await screen.findByRole('button', { name: /Bearbeiten/i }));
     expect(await screen.findByText(/hat keine Komponenten/i)).toBeInTheDocument();
-    const selects = await screen.findAllByLabelText('Standort');
-    fireEvent.change(selects[selects.length - 1]!, { target: { value: '5' } });
+    fireEvent.change(await screen.findByLabelText('Standort'), { target: { value: '5' } });
     fireEvent.click(screen.getByRole('button', { name: /^Speichern$/ }));
     await waitFor(() => expect(patchBody).not.toBeNull());
     expect(patchBody).toMatchObject({ location_id: 5, clear_location: false });
@@ -190,7 +185,6 @@ describe('VirtualPointsAdminPage', () => {
 
   it('löscht nach Bestätigung per DELETE', async () => {
     mockLists();
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
     let deleted = false;
     server.use(
       http.delete('/api/v1/virtual-measuring-points/7', () => {
@@ -199,10 +193,10 @@ describe('VirtualPointsAdminPage', () => {
       }),
     );
     renderWithRouter(<VirtualPointsAdminPage />, { initialEntries: ['/admin/verrechnung'] });
-    fireEvent.click(await screen.findByRole('button', { name: /Löschen/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Bearbeiten/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Verrechnung löschen' }));
+    await answerDialog('Verrechnete Messstelle „Biogasanlage real“ löschen?', 'Löschen');
     await waitFor(() => expect(deleted).toBe(true));
-    expect(confirmSpy).toHaveBeenCalled();
-    confirmSpy.mockRestore();
   });
 
   it('zeigt einen 422-Fehler des Backends im Formular', async () => {
@@ -221,6 +215,7 @@ describe('VirtualPointsAdminPage', () => {
       ),
     );
     renderWithRouter(<VirtualPointsAdminPage />, { initialEntries: ['/admin/verrechnung'] });
+    fireEvent.click(await screen.findByRole('button', { name: 'Verrechnung anlegen' }));
     fireEvent.change(await screen.findByLabelText(/^Name$/), { target: { value: 'Kaputt' } });
     fireEvent.change(screen.getByLabelText('Messstelle 1'), { target: { value: '1' } });
     fireEvent.click(screen.getByRole('button', { name: /^Anlegen$/ }));

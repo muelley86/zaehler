@@ -28,31 +28,24 @@ Die fachliche Spezifikation steht in [`CLAUDE.md`](./CLAUDE.md).
   aktivierbar — kompatibel mit Google Authenticator / Authy / 1Password /
   Bitwarden, plus 10 single-use Backup-Codes.
 - **Audit-Log** über alle Änderungen, inkl. 2FA-Events.
-- **Dashboard** in einem Request: Verbrauchs-Kacheln je Zählerart mit
-  Veränderung gegenüber dem gleich langen Vorzeitraum, Hinweise (Messstellen,
-  die nie oder länger als ihr Ableseintervall nicht abgelesen wurden — je
-  Messstelle einstellbar, Standard 35 Tage —, Verbrauch mehr als
-  ±30 % vom Vorzeitraum abweichend — mit Direktlink zum Erfassen),
-  Top-Verbraucher je Zählerart und Filter nach Hauptstandort, Eigentümer,
-  Zählerstandort, Zählerart, Messstelle und verrechneter Messstelle. Auf dem
-  Handy liegen die Filter in einem Bottom-Sheet mit entfernbaren Chips, am
-  Desktop inline. Verbrauchs-Diagramme gibt es auf dem Dashboard nicht mehr —
-  dafür in den Auswertungen.
-  Der Zeitraum gilt app-weit (auch für Erfassungen und Auswertungen), startet
-  standardmäßig mit dem letzten und dem laufenden Monat, lässt sich mit den
-  Pfeilen monatsweise blättern und über „Datum zurücksetzen" jederzeit wieder
-  auf den Standard stellen. Zurückblättern zeigt bereits geladene Zeiträume
-  sofort aus dem Client-Cache.
-- **Auswertungen** mit explizitem „Auswerten"-Button: Gruppierung, Zeitraum,
-  Auflösung, Perioden-Vergleich und Filter einstellen (oder eine gespeicherte
-  Auswertung anklicken — sie steht immer ganz oben und übernimmt nur die
-  Filter), dann auswerten. Das Ergebnis lässt sich als Tabelle oder auf Wunsch
-  als Diagramm anzeigen (Balken je Gruppe bei „Gesamt"/Vergleich, Verlauf als
-  Linie oder Balken bei Tag/Woche/Monat/Jahr); das Diagramm wird erst beim
-  Umschalten geladen. Im Perioden-Vergleich stehen die beiden Zeiträume als
-  Spalten nebeneinander, beschriftet mit ihrem Datumsbereich; Periode 2 ist
-  wahlweise Vorjahr, Vorperiode oder frei wählbar. Filter nach einzelnen
-  Messstellen und „Filter zurücksetzen" für den Standardzustand.
+- **Übersicht** mit allem, was fällig ist (Ableseintervall je Messstelle
+  einstellbar, Standard 35 Tage), und einem Rundgang, der von Zähler zu Zähler
+  führt. Ab Tablet-Breite zeigt eine Monatstabelle zwölf Monate aller Zähler
+  samt Lücken; auf breiten Bildschirmen wird direkt daneben erfasst. Gespeichertes
+  lässt sich 8 Sekunden lang zurücknehmen.
+- **Auswertungen** in drei Ansichten:
+  - **Monate**: die Monatstabelle.
+  - **Verbrauch**: Summen im Zeitraum mit Vergleich zum Vorzeitraum, Balken je
+    Monat, Abweichungen über 30 % und größte Verbraucher.
+  - **Bericht**: Gruppierung, Zeitraum, Auflösung, Perioden-Vergleich (Vorjahr,
+    Vorperiode oder frei) und Filter einstellen oder eine gespeicherte Auswertung
+    anklicken, dann „Auswerten“. Ergebnis als Tabelle oder Diagramm.
+
+  Übersicht, Monate und Verbrauch teilen sich die Filter Hauptstandort,
+  Eigentümer, Zählerstandort, Zählerart, Messstelle und verrechnete Messstelle.
+  Der Zeitraum von Verbrauch, Bericht und Erfassungen ist app-weit derselbe,
+  beginnt mit dem letzten und dem laufenden Monat und lässt sich mit den Pfeilen
+  monatsweise blättern.
 - **CSV-Export** auf der Erfassungs-Seite und in den Auswertungen.
 - **Offline-Erfassung (PWA)** — als App installierbar („Zum Home-Bildschirm");
   Zählerstände (inkl. Fotos) lassen sich ohne Serververbindung erfassen und
@@ -60,7 +53,7 @@ Die fachliche Spezifikation steht in [`CLAUDE.md`](./CLAUDE.md).
   nach Netzfehlern wiederholt die App den Sync selbsttätig (Backoff bis
   5 min); Konflikte werden unter „Synchronisierung" zur Entscheidung
   angeboten. Noch nicht übertragene Einträge bleiben in der Erfassungsliste
-  sichtbar und gelten beim Erfassen als „letzter Stand (ausstehend)". Die
+  sichtbar und gelten beim Erfassen als letzter Stand, mit dem Zusatz „ausstehend". Die
   Sync-Seite zeigt die Speicherbelegung und warnt, wenn Einträge mehrere
   Tage unsynchronisiert liegen; auf iOS empfiehlt die App die Installation
   (schützt vor Safaris 7-Tage-Speicherbereinigung). Historische Daten

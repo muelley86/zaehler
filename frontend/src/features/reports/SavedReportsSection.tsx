@@ -34,11 +34,11 @@ export function SavedReportsSection({
       ) : (
         <ul className="divide-y divide-border">
           {configs.map((c) => (
-            <li key={c.id} className="flex items-center justify-between gap-2 p-3">
+            <li key={c.id} className="flex items-center justify-between gap-2 py-1 pr-1 pl-3">
               <button
                 type="button"
                 onClick={() => onLoad(c)}
-                className="flex-1 text-left text-body-sm text-label"
+                className="min-h-10 min-w-0 flex-1 py-1 text-left text-body-sm break-words text-label"
               >
                 <span className="font-medium">{c.name}</span>
                 <span className="ml-2 text-caption text-tertiary">
@@ -51,7 +51,7 @@ export function SavedReportsSection({
                   type="button"
                   aria-label={`„${c.name}" löschen`}
                   onClick={() => onDelete(c)}
-                  className="text-tertiary hover:text-danger"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-tertiary transition-colors hover:bg-fill hover:text-danger md:h-8 md:w-8"
                 >
                   <Trash2 size={16} />
                 </button>

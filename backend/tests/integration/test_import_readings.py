@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import io
 from datetime import date
+from decimal import Decimal
 from typing import Any, cast
 
 from fastapi.testclient import TestClient
@@ -253,3 +254,199 @@ def test_wahrheitswert_ist_nur_ein_zellenfehler(admin_client: TestClient) -> Non
     cells = resp.json()["rows"][0]["cells"]
     assert cells[0]["error"] is not None
     assert cells[1]["error"] is None
+
+
+# --- Zählerwechsel, Zukunft, Widersprüche, Dateiformate --------------------------------
+
+
+def _commit(client: TestClient, register_id: int, *cells: tuple[str, str]) -> dict[str, Any]:
+    resp = client.post(
+        "/api/v1/imports/readings/commit",
+        json={
+            "rows": [
+                {
+                    "register_id": register_id,
+                    "cells": [{"reading_date": d, "value": v} for d, v in cells],
+                }
+            ]
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    return cast(dict[str, Any], resp.json())
+
+
+def _swapped_meter(client: TestClient) -> tuple[dict[str, Any], int, int]:
+    """Messstelle mit Zählerwechsel am 30.06.2025: (Messstelle, altes, neues Register)."""
+    mp = _create_mp(client, name="Tausch", serial="ALT", mtype="electricity")
+    resp = client.post(
+        f"/api/v1/measuring-points/{mp['id']}/replace-meter",
+        json={
+            "final_readings": {"1.8.0": "50000"},
+            "removed_at": "2025-06-30",
+            "new_serial_number": "NEU",
+            "installed_at": "2025-06-30",
+            "initial_readings": {"1.8.0": "0"},
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    by_serial = {
+        m["serial_number"]: m["registers"][0]["id"] for m in resp.json()["physical_meters"]
+    }
+    return mp, by_serial["ALT"], by_serial["NEU"]
+
+
+def test_import_ordnet_staende_dem_damals_eingebauten_zaehler_zu(admin_client: TestClient) -> None:
+    mp, old, new = _swapped_meter(admin_client)
+
+    result = _commit(
+        admin_client,
+        new,
+        ("2023-12-31", "20000"),
+        ("2024-12-31", "40000"),
+        ("2025-12-31", "600"),
+    )
+
+    assert result == {"created": 3, "skipped_existing": 0, "failed": []}
+    readings = admin_client.get("/api/v1/readings", params={"measuring_point_id": mp["id"]}).json()
+    register_of = {r["value"]: r["register_id"] for r in readings}
+    assert (register_of["20000"], register_of["40000"], register_of["600"]) == (old, old, new)
+    years = admin_client.get(
+        f"/api/v1/measuring-points/{mp['id']}/consumption", params={"granularity": "year"}
+    ).json()
+    by_year = {p["period_start"][:4]: Decimal(p["consumption"]) for p in years}
+    assert by_year["2024"] == 20000
+    assert by_year["2025"] == 10600
+
+
+def test_import_am_tag_des_zaehlerwechsels_wird_gemeldet(admin_client: TestClient) -> None:
+    _mp, _old, new = _swapped_meter(admin_client)
+
+    result = _commit(admin_client, new, ("2025-06-30", "50000"))
+
+    assert result["created"] == 0
+    assert "Zählerwechsel" in result["failed"][0]["reason"]
+
+
+def test_import_vor_dem_einbau_des_ersten_zaehlers_bleibt_moeglich(
+    admin_client: TestClient,
+) -> None:
+    mp = _create_mp(admin_client, name="Erst", serial="E", initial={})
+    assert _commit(admin_client, _registers(mp)["water"], ("2020-01-31", "1"))["created"] == 1
+
+
+def test_import_lehnt_zukunft_ab(admin_client: TestClient) -> None:
+    mp = _create_mp(admin_client, name="Zukunft", serial="Z")
+    result = _commit(admin_client, _registers(mp)["water"], ("2099-12-31", "5"))
+    assert result["created"] == 0
+    assert "Zukunft" in result["failed"][0]["reason"]
+
+    content = _xlsx(["Messstelle", date(2099, 12, 31)], [["Zukunft", 5]])
+    cell = _upload(admin_client, "z.xlsx", content).json()["rows"][0]["cells"][0]
+    assert cell["value"] is None
+    assert "Zukunft" in cell["error"]
+
+
+def test_import_meldet_abweichende_werte_statt_sie_still_zu_ueberspringen(
+    admin_client: TestClient,
+) -> None:
+    mp = _create_mp(admin_client, name="Doppelt", serial="D")
+    reg = _registers(mp)["water"]
+
+    in_file = _commit(admin_client, reg, ("2025-01-31", "100"), ("2025-01-31", "250"))
+    assert (in_file["created"], in_file["skipped_existing"]) == (1, 0)
+    assert "100" in in_file["failed"][0]["reason"]
+
+    in_db = _commit(admin_client, reg, ("2025-01-31", "300"))
+    assert (in_db["created"], in_db["skipped_existing"]) == (0, 0)
+    assert "100" in in_db["failed"][0]["reason"]
+
+    same = _commit(admin_client, reg, ("2025-01-31", "100.0"))
+    assert same == {"created": 0, "skipped_existing": 1, "failed": []}
+
+
+def test_csv_aus_excel_in_windows_1252(admin_client: TestClient) -> None:
+    mp = _create_mp(admin_client, name="Hauptzähler", serial="H")
+    resp = _upload(admin_client, "s.csv", "Messstelle;31.01.2024\nHauptzähler;100".encode("cp1252"))
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["rows"][0]["matched_mp_id"] == mp["id"]
+
+
+def test_ueberschrift_nur_mit_monat_meint_den_monatsletzten(admin_client: TestClient) -> None:
+    resp = _upload(admin_client, "m.csv", b"Messstelle;01/2025;2024-02\nX;1;2")
+    assert resp.json()["reading_dates"] == ["2025-01-31", "2024-02-29"]
+
+
+def test_import_meldet_alten_import_am_monatsersten(admin_client: TestClient) -> None:
+    """Früher bedeutete die Überschrift 02/2024 den 1. Februar, heute den Monatsletzten."""
+    reg = _registers(_create_mp(admin_client, name="Alt", serial="A"))["water"]
+    assert _commit(admin_client, reg, ("2024-02-01", "10"))["created"] == 1
+
+    result = _commit(admin_client, reg, ("2024-02-29", "10"))
+
+    assert result["created"] == 0
+    assert "01.02.2024" in result["failed"][0]["reason"]
+
+
+def test_import_meldet_stand_der_noch_am_falschen_zaehler_haengt(
+    admin_client: TestClient,
+) -> None:
+    _mp, _old, new = _swapped_meter(admin_client)
+    wrong = admin_client.post(
+        "/api/v1/readings",
+        json={
+            "register_id": new,
+            "value": "40000",
+            "reading_at": "2024-12-31T22:59:59Z",
+            "acknowledge_warnings": True,
+        },
+    )
+    assert wrong.status_code == 201, wrong.text
+
+    result = _commit(admin_client, new, ("2024-12-31", "40000"))
+
+    assert result["created"] == 0
+    assert "ALT" in result["failed"][0]["reason"]
+
+
+def test_import_heizung_verwechselt_gleich_nummerierte_register_nicht(
+    admin_client: TestClient,
+) -> None:
+    def register(label: str) -> dict[str, Any]:
+        return {"label": label, "unit": "kWh", "accepts_deliveries": False}
+
+    mp = admin_client.post(
+        "/api/v1/measuring-points",
+        json={
+            "name": "Heizung",
+            "type": "heating",
+            "heating_source": "gas",
+            "serial_number": "ALT",
+            "installed_at": "2023-12-01",
+            "registers": [register("Heizung"), register("Warmwasser")],
+        },
+    ).json()
+    hot_water = mp["physical_meters"][0]["registers"][1]["id"]
+    admin_client.patch(f"/api/v1/registers/{hot_water}", json={"is_active": False})
+    swapped = admin_client.post(
+        f"/api/v1/measuring-points/{mp['id']}/replace-meter",
+        json={
+            "final_readings": {"heat.0": "100"},
+            "removed_at": "2025-06-30",
+            "new_serial_number": "NEU",
+            "installed_at": "2025-06-30",
+        },
+    ).json()
+    new_meter = next(m for m in swapped["physical_meters"] if m["removed_at"] is None)
+    solar = admin_client.post(
+        f"/api/v1/physical-meters/{new_meter['id']}/registers", json=register("Solar")
+    ).json()
+
+    result = _commit(admin_client, solar["id"], ("2024-12-31", "777"))
+
+    assert result["created"] == 0
+    assert "kein passendes Register" in result["failed"][0]["reason"]
+
+
+def test_vorschau_weist_unmoeglich_grossen_stand_aus(admin_client: TestClient) -> None:
+    resp = _upload(admin_client, "g.csv", b"Messstelle;31.01.2024\nX;4012345678901")
+    assert "zu groß" in resp.json()["rows"][0]["cells"][0]["error"]

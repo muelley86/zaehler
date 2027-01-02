@@ -8,7 +8,7 @@ import type { FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { ArrowLeft, Download, FileText, Pencil } from 'lucide-react';
 
-import { Button, LargeTitle, Section, Sheet, TextField } from '@/components/ui';
+import { Button, LargeTitle, Section, Sheet, TextField, askConfirm } from '@/components/ui';
 import { api } from '@/lib/api';
 import { formatDateTimeDe, formatDe, parseDe } from '@/lib/format';
 import type { BillingRunLineRead, BillingRunRead, BillingRunTotals } from '@/lib/types';
@@ -178,8 +178,13 @@ export function BillingRunDetailPage() {
     }
   }
 
-  function festschreiben() {
-    if (!window.confirm('Lauf festschreiben? Danach sind keine Änderungen mehr möglich.')) return;
+  async function festschreiben() {
+    const confirmed = await askConfirm({
+      title: 'Lauf festschreiben?',
+      text: 'Danach sind keine Änderungen mehr möglich.',
+      confirmLabel: 'Festschreiben',
+    });
+    if (!confirmed) return;
     void aktion(
       () => api.post<BillingRunRead>(`${base}/finalize`),
       'Festschreiben fehlgeschlagen.',
@@ -190,13 +195,15 @@ export function BillingRunDetailPage() {
     void aktion(() => api.post<BillingRunRead>(`${base}/refresh`), 'Aktualisieren fehlgeschlagen.');
   }
 
-  function loeschen() {
-    if (!window.confirm('Entwurf löschen?')) return;
-    void aktion(async () => {
-      await api.delete(base);
-      void navigate(`/admin/abrechnungskreise/${circleId}`, { replace: true });
-      return null;
-    }, 'Löschen fehlgeschlagen.');
+  async function loeschen() {
+    const deleted = await askConfirm({
+      title: 'Entwurf löschen?',
+      confirmLabel: 'Löschen',
+      destructive: true,
+      run: () => api.delete<void>(base),
+      errorText: 'Löschen fehlgeschlagen.',
+    });
+    if (deleted) void navigate(`/admin/abrechnungskreise/${circleId}`, { replace: true });
   }
 
   if (!run) {
@@ -256,14 +263,14 @@ export function BillingRunDetailPage() {
           <Button
             variant="filled"
             disabled={busy || blockierend.length > 0 || r === null}
-            onClick={festschreiben}
+            onClick={() => void festschreiben()}
           >
             Festschreiben
           </Button>
           <Button variant="bordered" disabled={busy} onClick={aktualisieren}>
             Aus der App aktualisieren
           </Button>
-          <Button variant="bordered" disabled={busy} onClick={loeschen}>
+          <Button variant="danger" disabled={busy} onClick={() => void loeschen()}>
             Entwurf löschen
           </Button>
         </div>
@@ -273,7 +280,7 @@ export function BillingRunDetailPage() {
         {r !== null ? (
           <Link
             to={`/admin/abrechnungskreise/${circleId}/laeufe/${run.id}/anhang`}
-            className="inline-flex items-center gap-1 text-body text-primary-deep"
+            className="inline-flex min-h-10 items-center gap-1 text-body text-primary-deep hover:underline md:min-h-0"
           >
             <FileText size={16} /> Rechnungsanhang (Druckansicht)
           </Link>
@@ -282,7 +289,7 @@ export function BillingRunDetailPage() {
         <a
           href={`/api/v1${base}/monats-json`}
           download
-          className="inline-flex items-center gap-1 text-body text-primary-deep"
+          className="inline-flex min-h-10 items-center gap-1 text-body text-primary-deep hover:underline md:min-h-0"
         >
           <Download size={16} /> Monats-JSON für Excel
         </a>
@@ -590,7 +597,11 @@ function ParameterSection({
             disabled={disabled}
           />
         </div>
-        {error ? <div className="text-caption text-danger">{error}</div> : null}
+        {error ? (
+          <div role="alert" className="text-caption text-danger">
+            {error}
+          </div>
+        ) : null}
         {disabled ? null : (
           <Button type="submit" variant="bordered" disabled={busy}>
             {busy ? 'Rechne…' : 'Übernehmen und neu rechnen'}
@@ -676,7 +687,11 @@ function LineForm({
         onChange={(e) => setNote(e.target.value)}
         maxLength={500}
       />
-      {error ? <div className="text-caption text-danger">{error}</div> : null}
+      {error ? (
+        <div role="alert" className="text-caption text-danger">
+          {error}
+        </div>
+      ) : null}
       <div className="flex gap-2">
         <Button type="submit" variant="filled" disabled={busy} fullWidth>
           {busy ? 'Rechne…' : 'Speichern'}

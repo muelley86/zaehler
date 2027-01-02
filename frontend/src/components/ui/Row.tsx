@@ -43,21 +43,22 @@ export function Row(props: RowProps) {
   const showChevron = isInteractive && trailing === undefined;
 
   const inner = (
-    <div
-      className={cx(
-        'flex min-h-[44px] items-center gap-3 px-4 py-2.5',
-        destructive && 'text-danger',
-        className,
-      )}
-    >
+    <div className={cx('flex min-h-[44px] items-center gap-3 px-4 py-2.5', className)}>
       {icon ? (
         <span className="flex h-7 w-7 shrink-0 items-center justify-center text-primary-deep">
           {icon}
         </span>
       ) : null}
       <div className="min-w-0 flex-1">
-        <div className="truncate text-body font-medium text-label">{label}</div>
-        {sublabel ? <div className="truncate text-caption text-tertiary">{sublabel}</div> : null}
+        <div
+          className={cx(
+            'text-body font-medium break-words hyphens-auto',
+            destructive ? 'text-danger' : 'text-label',
+          )}
+        >
+          {label}
+        </div>
+        {sublabel ? <div className="text-caption break-words text-tertiary">{sublabel}</div> : null}
       </div>
       {value !== undefined && value !== null ? (
         <div className="num shrink-0 text-body text-secondary">{value}</div>

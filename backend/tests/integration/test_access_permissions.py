@@ -123,6 +123,27 @@ def test_recorder_404_on_state_disallowed(
     assert resp.status_code == 404
 
 
+def test_states_endpoint_lists_only_granted_mps_for_recorder(
+    admin_client: TestClient,
+    recorder_client: TestClient,
+    db: Session,
+    admin_user: User,
+    recorder_user: User,
+) -> None:
+    granted = _create_water_mp(admin_client, name="A", serial="SN-A")
+    _create_water_mp(admin_client, name="B", serial="SN-B")
+    _grant(db, user=recorder_user, mp_id=granted["id"], granted_by=admin_user)
+
+    resp = recorder_client.get("/api/v1/measuring-points/states")
+
+    assert resp.status_code == 200, resp.text
+    assert [entry["measuring_point_id"] for entry in resp.json()] == [granted["id"]]
+
+
+def test_states_endpoint_requires_login(client: TestClient) -> None:
+    assert client.get("/api/v1/measuring-points/states").status_code == 401
+
+
 def test_recorder_404_on_consumption_disallowed(
     admin_client: TestClient, recorder_client: TestClient
 ) -> None:

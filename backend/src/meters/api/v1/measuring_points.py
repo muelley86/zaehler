@@ -54,6 +54,7 @@ from meters.schemas import (
     KostenstelleAssignmentUpdate,
     MeasuringPointCreate,
     MeasuringPointRead,
+    MeasuringPointStatesRead,
     MeasuringPointUpdate,
     MeasuringPointWithStateRead,
     MieterAssignmentCreate,
@@ -317,6 +318,28 @@ def list_measuring_points(db: DbDep, user: CurrentUser) -> list[MeasuringPointRe
             last_reading_at=last_by_mp.get(m.id),
         )
         for m in items
+    ]
+
+
+# Muss vor "/{mp_id}" stehen, sonst haelt FastAPI "states" fuer eine ID.
+@router.get("/states", response_model=list[MeasuringPointStatesRead])
+def list_states(db: DbDep, user: CurrentUser) -> list[MeasuringPointStatesRead]:
+    """Letzte Staende aller zugaenglichen Messstellen fuer das Offline-Abbild:
+    eine Anfrage statt einer je Messstelle. Ohne aktives Register kein Eintrag."""
+    stmt = restrict_mp_query(
+        select(MeasuringPoint.id).order_by(MeasuringPoint.id),
+        user,
+        mp_id_column=MeasuringPoint.id,
+    )
+    ids = list(db.scalars(stmt))
+    states_by_mp = state_for_measuring_points(db, ids)
+    return [
+        MeasuringPointStatesRead(
+            measuring_point_id=mp_id,
+            registers=[_to_state_read(s) for s in states_by_mp[mp_id]],
+        )
+        for mp_id in ids
+        if mp_id in states_by_mp
     ]
 
 

@@ -11,8 +11,9 @@
 import { useState } from 'react';
 import { Save, Trash2, X } from 'lucide-react';
 
-import { Button, Select, Sheet, Switch, TextField } from '@/components/ui';
+import { Button, Select, Sheet, Switch, TextField, askConfirm } from '@/components/ui';
 import { ApiError, api } from '@/lib/api';
+import { ROLE_LABELS } from '@/lib/roleLabels';
 import type { Me, UserRead, UserRole } from '@/lib/types';
 
 interface UserEditSheetProps {
@@ -42,6 +43,17 @@ function isReferenceError(
     'notes' in refs &&
     'granted_accesses' in refs
   );
+}
+
+/** Sagt, was am Benutzer hängt und was stattdessen geht. */
+function explainReferences(err: ApiError & { problem: { references: ReferencesInfo } }): ApiError {
+  const r = err.problem.references;
+  return new ApiError({
+    ...err.problem,
+    detail:
+      `Benutzer hat noch Datenbezüge (${r.readings} Erfassungen, ${r.deliveries} Lieferungen, ${r.notes} Notizen, ${r.granted_accesses} erteilte Zugriffe). ` +
+      'Bitte stattdessen deaktivieren.',
+  });
 }
 
 export function UserEditSheet({ user, me, onClose, onSaved }: UserEditSheetProps) {
@@ -89,36 +101,23 @@ export function UserEditSheet({ user, me, onClose, onSaved }: UserEditSheetProps
   }
 
   async function remove() {
-    if (
-      !window.confirm(
-        `Benutzer "${user.username}" wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.`,
-      )
-    ) {
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      await api.delete(`/users/${user.id}`);
-      onSaved();
-      onClose();
-    } catch (err) {
-      if (err instanceof ApiError) {
-        if (isReferenceError(err)) {
-          const r = err.problem.references;
-          setError(
-            `Benutzer hat noch Datenbezuege (${r.readings} Erfassungen, ${r.deliveries} Lieferungen, ${r.notes} Notizen, ${r.granted_accesses} erteilte Zugriffe). ` +
-              'Bitte stattdessen deaktivieren.',
-          );
-        } else {
-          setError(err.problem.detail ?? err.problem.title);
+    const deleted = await askConfirm({
+      title: `Benutzer „${user.username}“ löschen?`,
+      text: 'Das lässt sich nicht rückgängig machen.',
+      confirmLabel: 'Löschen',
+      destructive: true,
+      run: async () => {
+        try {
+          await api.delete(`/users/${user.id}`);
+        } catch (err) {
+          throw err instanceof ApiError && isReferenceError(err) ? explainReferences(err) : err;
         }
-      } else {
-        setError('Loeschen fehlgeschlagen.');
-      }
-    } finally {
-      setBusy(false);
-    }
+      },
+      errorText: 'Löschen fehlgeschlagen.',
+    });
+    if (!deleted) return;
+    onSaved();
+    onClose();
   }
 
   return (
@@ -129,7 +128,7 @@ export function UserEditSheet({ user, me, onClose, onSaved }: UserEditSheetProps
             data-testid="user-edit-self-hint"
             className="rounded-card border-hairline border-border bg-fill p-3 text-caption text-secondary"
           >
-            Du bearbeitest dein eigenes Konto. Rolle, Aktiv-Status und Loeschen sind gesperrt, damit
+            Du bearbeitest dein eigenes Konto. Rolle, Aktiv-Status und Löschen sind gesperrt, damit
             du dich nicht versehentlich aussperrst.
           </div>
         ) : null}
@@ -149,9 +148,9 @@ export function UserEditSheet({ user, me, onClose, onSaved }: UserEditSheetProps
           disabled={busy || isSelf}
           data-testid="user-edit-role-select"
         >
-          <option value="recorder">recorder</option>
-          <option value="reader">reader</option>
-          <option value="admin">admin</option>
+          <option value="recorder">{ROLE_LABELS.recorder}</option>
+          <option value="reader">{ROLE_LABELS.reader}</option>
+          <option value="admin">{ROLE_LABELS.admin}</option>
         </Select>
 
         {role === 'reader' && user.role === 'recorder' ? (
@@ -187,8 +186,8 @@ export function UserEditSheet({ user, me, onClose, onSaved }: UserEditSheetProps
             <div className="min-w-0 flex-1">
               <div className="text-body font-semibold text-label">QR-Codes zuweisen</div>
               <div className="text-caption text-tertiary">
-                Erlaubt diesem Recorder, einen frisch geklebten QR-Sticker selbst einer
-                zugaenglichen Messstelle zuzuordnen.
+                Erlaubt diesem Erfasser, einen frisch geklebten QR-Sticker selbst einer zugänglichen
+                Messstelle zuzuordnen.
               </div>
             </div>
           </label>
@@ -247,11 +246,10 @@ export function UserEditSheet({ user, me, onClose, onSaved }: UserEditSheetProps
         <div className="border-t-hairline border-separator pt-4">
           <Button
             type="button"
-            variant="plain"
+            variant="danger"
             leftIcon={<Trash2 size={14} />}
             onClick={() => void remove()}
             disabled={busy || isSelf}
-            className="text-danger hover:bg-danger/10"
             data-testid="user-edit-delete"
           >
             Benutzer löschen

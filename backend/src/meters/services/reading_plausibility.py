@@ -11,7 +11,9 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from meters.core.config import settings
 from meters.core.problem import ProblemError
+from meters.core.timeutil import to_local
 from meters.models import Reading, Register
 from meters.schemas.common import to_utc_iso
 
@@ -20,6 +22,10 @@ from meters.schemas.common import to_utc_iso
 # ``acknowledge_warnings=True`` erneut postet. 422 wäre semantisch
 # ebenso, aber 400 ist hier konsistent mit der Frontend-Logik.
 STATUS_PLAUSIBILITY_WARNING = 400
+
+
+def _local_text(value: datetime) -> str:
+    return to_local(value, settings.timezone).strftime("%d.%m.%Y %H:%M")
 
 
 def check_value_in_series(
@@ -67,7 +73,7 @@ def check_value_in_series(
     after = db.scalar(after_stmt)
 
     if before is not None and value < before.value:
-        before_str = before.reading_at.strftime("%d.%m.%Y %H:%M")
+        before_str = _local_text(before.reading_at)
         raise ProblemError(
             status_code=STATUS_PLAUSIBILITY_WARNING,
             title="Wert kleiner als vorheriger Stand",
@@ -88,7 +94,7 @@ def check_value_in_series(
             },
         )
     if after is not None and value > after.value:
-        after_str = after.reading_at.strftime("%d.%m.%Y %H:%M")
+        after_str = _local_text(after.reading_at)
         raise ProblemError(
             status_code=STATUS_PLAUSIBILITY_WARNING,
             title="Wert größer als nachfolgender Stand",

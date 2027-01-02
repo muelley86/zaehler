@@ -1,10 +1,10 @@
 /**
- * Abrechnungskreise-Seite: Kreise direkt unter der Monatsübersicht, Neuanlage und Stammdaten-Import
- * darunter eingeklappt. Nur fiktive Werte.
+ * Abrechnungskreise-Seite: Kreise direkt unter der Monatsübersicht, Stammdaten-Import darunter
+ * eingeklappt, Neuanlage im Dialog. Nur fiktive Werte.
  */
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 
 import { renderWithRouter } from '@/tests/render';
 import { server } from '@/tests/server';
@@ -20,7 +20,7 @@ const KREIS = {
 };
 
 describe('BillingCirclesAdminPage', () => {
-  it('zeigt die Kreise unter der Monatsübersicht, Neuanlage und Import eingeklappt', async () => {
+  it('zeigt die Kreise unter der Monatsübersicht, den Import eingeklappt', async () => {
     server.use(
       http.get('/api/v1/billing-circles', () => HttpResponse.json([KREIS])),
       http.get('/api/v1/billing-circles/overview', () =>
@@ -31,12 +31,10 @@ describe('BillingCirclesAdminPage', () => {
     renderWithRouter(<BillingCirclesAdminPage />);
     expect(await screen.findByText('Musterhof')).toBeInTheDocument();
 
-    const neu = screen.getByRole('button', { name: 'Neuer Abrechnungskreis' });
     const importieren = screen.getByRole('button', { name: 'Stammdaten importieren' });
     const koepfe = [
       screen.getByText('Monatsübersicht', { exact: true }),
       screen.getByText('Kreise', { exact: true }),
-      neu,
       importieren,
       screen.getByRole('button', { name: /Nicht abgerechnete Strom-Messstellen/ }),
     ];
@@ -47,21 +45,31 @@ describe('BillingCirclesAdminPage', () => {
       ).toBeTruthy();
     }
 
-    expect(neu).toHaveAttribute('aria-expanded', 'false');
     expect(importieren).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByRole('button', { name: 'Anlegen' })).not.toBeInTheDocument();
+  });
 
-    fireEvent.click(neu);
-    expect(neu).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('button', { name: 'Anlegen' })).toBeVisible();
-    expect(importieren).toHaveAttribute('aria-expanded', 'false');
+  it('legt einen Kreis im Dialog an und behält die Eingaben bei einem Fehler', async () => {
+    server.use(
+      http.get('/api/v1/billing-circles', () => HttpResponse.json([KREIS])),
+      http.get('/api/v1/billing-circles/overview', () =>
+        HttpResponse.json({ von: '2026-08', bis: '2026-08', monate: ['2026-08'], kreise: [] }),
+      ),
+      http.get('/api/v1/billing-circles/unassigned-meters', () => HttpResponse.json([])),
+      http.post('/api/v1/billing-circles', () =>
+        HttpResponse.json(
+          { type: 'about:blank', title: 'Conflict', status: 409, detail: 'Code ist vergeben.' },
+          { status: 409 },
+        ),
+      ),
+    );
+    renderWithRouter(<BillingCirclesAdminPage />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Kreis anlegen' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Kreis anlegen' });
+    const name = within(dialog).getByLabelText(/^Name/);
+    fireEvent.change(name, { target: { value: 'Neuer Hof' } });
+    fireEvent.submit(name.closest('form')!);
 
-    // Eingaben überstehen Ein- und Wiederaufklappen.
-    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Neuer Hof' } });
-    fireEvent.click(neu);
-    expect(neu).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByRole('button', { name: 'Anlegen' })).not.toBeInTheDocument();
-    fireEvent.click(neu);
-    expect(screen.getByLabelText(/^Name/)).toHaveValue('Neuer Hof');
+    expect(await within(dialog).findByText('Code ist vergeben.')).toBeInTheDocument();
+    expect(name).toHaveValue('Neuer Hof');
   });
 });

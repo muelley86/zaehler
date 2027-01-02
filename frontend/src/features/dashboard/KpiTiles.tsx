@@ -46,7 +46,10 @@ function DeltaRow({ tile }: { tile: KpiTile }) {
 function TileLabel({ tile }: { tile: KpiTile }) {
   if (tile.vmpId !== undefined) {
     return (
-      <Link to={`/verrechnung/${tile.vmpId}`} className="hover:underline">
+      <Link
+        to={`/verrechnung/${tile.vmpId}`}
+        className="inline-flex min-h-10 items-center hover:underline md:min-h-0"
+      >
         {tile.label}
       </Link>
     );

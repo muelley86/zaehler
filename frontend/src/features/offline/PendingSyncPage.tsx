@@ -8,8 +8,10 @@ import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { CheckCircle2, RefreshCw } from 'lucide-react';
 
-import { Button, EmptyState, LargeTitle, Section, Sheet } from '@/components/ui';
+import { Button, EmptyState, LargeTitle, Section, Sheet, askConfirm } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
+import { refreshOverview } from '@/features/overview/overviewStore';
+import { ApiError } from '@/lib/api';
 import { formatDateTimeDe, formatDe } from '@/lib/format';
 import type { OutboxReading } from '@/lib/offline/db';
 import {
@@ -30,7 +32,7 @@ import { StorageSummary } from './StorageSummary';
 function PageContainer({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-full bg-bg">
-      <div className="p-4 md:p-7">{children}</div>
+      <div className="p-4 pb-12 md:p-7">{children}</div>
     </div>
   );
 }
@@ -62,6 +64,18 @@ function serverComparison(item: OutboxReading): { label: string; value: string }
   return null;
 }
 
+const CHANGED_MEANWHILE =
+  'Der Abgleich hat den Eintrag inzwischen verändert. Bitte abbrechen und neu ansehen.';
+
+/** Was beim Verwerfen verloren geht, hängt davon ab, wie weit der Eintrag schon übertragen ist. */
+function discardText(item: OutboxReading): string {
+  const loss =
+    item.status === 'photos_pending'
+      ? 'Der Stand ist übertragen. Die restlichen Fotos gehen verloren.'
+      : 'Der Stand ist noch nicht übertragen und geht endgültig verloren.';
+  return `${item.mpName}, ${item.registerLabel}: ${loss}`;
+}
+
 export function PendingSyncPage() {
   const { me } = useAuth();
   const { isOnline, syncPhase, lastSyncAt, oldestPendingAt, runSyncNow } = useOnlineStatus();
@@ -90,9 +104,24 @@ export function PendingSyncPage() {
   }
 
   async function handleDiscard(item: OutboxReading) {
-    if (!window.confirm('Diesen Eintrag endgültig verwerfen?')) return;
-    await discardItem(item.id);
+    const discarded = await askConfirm({
+      title: 'Erfassung verwerfen?',
+      text: discardText(item),
+      confirmLabel: 'Verwerfen',
+      destructive: true,
+      run: async () => {
+        // Der Abgleich läuft weiter, während die Frage offen ist.
+        const current = (await listItems(item.userId)).find((i) => i.id === item.id);
+        if (current?.status !== item.status) {
+          throw new ApiError({ type: 'about:blank', title: CHANGED_MEANWHILE, status: 409 });
+        }
+        await discardItem(item.id);
+      },
+      errorText: 'Verwerfen fehlgeschlagen.',
+    });
+    if (!discarded) return;
     closeDetail();
+    void refreshOverview();
   }
 
   async function handleRetry(item: OutboxReading) {
@@ -118,6 +147,13 @@ export function PendingSyncPage() {
     <PageContainer>
       <LargeTitle
         title="Synchronisierung"
+        subtitle={
+          !isOnline
+            ? 'Offline — Einträge werden synchronisiert, sobald der Server erreichbar ist.'
+            : lastSyncAt
+              ? `Zuletzt synchronisiert: ${formatDateTimeDe(lastSyncAt.toISOString())}`
+              : undefined
+        }
         trailing={
           <Button
             variant="tinted"
@@ -131,15 +167,7 @@ export function PendingSyncPage() {
         }
       />
 
-      <div className="px-1 pb-3 text-caption text-tertiary">
-        {!isOnline
-          ? 'Offline — Einträge werden synchronisiert, sobald der Server erreichbar ist.'
-          : lastSyncAt
-            ? `Zuletzt synchronisiert: ${formatDateTimeDe(lastSyncAt.toISOString())}`
-            : null}
-      </div>
-
-      <div className="space-y-3 pb-3 empty:hidden">
+      <div className="space-y-3 pb-3 empty:pb-2 md:pt-3">
         {/* Bewusst NICHT ausblendbar: hier stehen offene Einträge auf dem Spiel. */}
         <IosInstallHintCard />
         <PendingAgeBanner oldestPendingAt={oldestPendingAt} />
@@ -166,26 +194,28 @@ export function PendingSyncPage() {
                 data-testid="pending-sync-item"
               >
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-body font-medium text-label">
+                  <div className="text-body font-medium break-words text-label">
                     {item.mpName} · {item.registerLabel}
                   </div>
                   <div className="text-caption text-tertiary">
                     {formatDateTimeDe(item.readingAt)}
                   </div>
                 </div>
-                <div className="num shrink-0 text-body text-secondary">
-                  {formatDe(item.value)} {item.registerUnit}
+                <div className="flex shrink-0 flex-col items-end gap-1 md:flex-row-reverse md:items-center md:gap-3">
+                  <div className="num text-body text-label">
+                    {formatDe(item.value)} {item.registerUnit}
+                  </div>
+                  <StatusPill status={item.status} />
                 </div>
-                <StatusPill status={item.status} />
               </button>
             ))}
           </div>
         </Section>
       )}
 
-      <Sheet open={detail !== null} onClose={closeDetail} title="Eintrag">
+      <Sheet open={detail !== null} onClose={closeDetail} title="Wartende Erfassung">
         {detail ? (
-          <div className="space-y-4 p-5">
+          <div className="space-y-4">
             <div>
               <div className="text-headline text-label">
                 {detail.mpName} · {detail.registerLabel} ({detail.obisCode})
@@ -255,7 +285,7 @@ export function PendingSyncPage() {
                 </>
               ) : null}
               {detail.status !== 'photo_error' ? (
-                <Button variant="bordered" onClick={() => void handleDiscard(detail)}>
+                <Button variant="danger" onClick={() => void handleDiscard(detail)}>
                   Verwerfen
                 </Button>
               ) : null}

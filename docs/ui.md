@@ -8,28 +8,77 @@
 - Foto-Upload optional (vom Zählerstand zur Beweissicherung), bis zu 6 Fotos je Erfassung
 - Plausibilitätscheck beim Speichern: neuer Wert >= letzter Wert
   (außer Rollover oder Zählerwechsel) – Warnung, nicht harter Block
-- Übersichtsdashboard (`features/dashboard/`): ein `GET /api/v1/dashboard`-Request
-  pro Zeitraum/Granularität deckt die ganze Seite (kein `/measuring-points`,
-  kein `/locations`), Client-Cache (SWR, 12 Einträge, `useDashboardData.ts`,
-  auf Logout/401 geleert). Vier Kacheln: „Verbrauch im Zeitraum" (KPI mit Δ
-  zur Vorperiode; bei erst teilweise abgelesenem Zeitraum nur gegen ebenso viele
-  Tage, die Fußzeile sagt das dazu), „Fällige Messstellen" (laut individuellem Ableseintervall,
-  Kopf zeigt die Anzahl), „Weitere Hinweise" (Abweichung > ±30 % ggü.
-  Vorperiode) und „Top-Verbraucher" (Top 5, nur Bezug, reale Messstellen).
-  Jede Kachel ist auf-/zuklappbar und per Drag & Drop (@dnd-kit, Griff links)
-  oder ▲/▼ verschiebbar; Reihenfolge und Klappzustand speichert
-  `useDashboardLayout.ts` je Benutzer serverseitig
-  (`/auth/me/dashboard-layout`, PUT entprellt, Fehler still → Standard-Layout).
-  Leere Kacheln bleiben mit Leertext stehen, damit die Anordnung stabil
-  bleibt. Filterleiste und Erfasser-Hinweis sind fest oben. Filter inline
-  (Desktop) bzw. Bottom-Sheet mit Chips (Mobile, `DashboardFilters.tsx`).
-  **Keine Diagramme** (seit v2.72 entfernt — Verläufe gibt es in den
-  Auswertungen): das Frontend sendet fest `granularity=month` (kleinste
-  Reihe; die `totals[]` für KPI/Hinweise/
-  Top-Verbraucher sind granularitätsunabhängig, `consumption[]` wird nicht
-  ausgewertet). Cache-Hit mit Hintergrund-Refetch zeigt „Aktualisiere…". Kein
-  CSV-Export auf dieser Seite (dafür der Export-Bereich).
-- Auswertungen (`features/reports/`, Route `/auswertungen`): **kein Auto-Load**
+- Übersicht (`features/overview/OverviewPage.tsx`, Startseite): was fällig ist, und der Weg in den Rundgang.
+  Daten kommen aus `useOverview` (`GET /dashboard?granularity=month`, Zwölf-Monats-Fenster). Der Speicher
+  (`overviewStore.ts`) ist mit der Zahl in der Leiste und „Erfassen“ gemeinsam, es gibt nur eine Anfrage je
+  Fenster. Ohne Netz dient das Stammdaten-Abbild: Fällige und Rundgang gehen, Monatswerte fehlen. Scheitert
+  `/dashboard` sonst oder gibt es kein Abbild, kommen die Messstellen aus `/measuring-points`, mit Meldung und
+  „Erneut versuchen“. Speichern, „Rückgängig“, Synchronisieren sowie Ändern und Löschen unter „Erfassungen“
+  laden die Übersicht neu (`refreshOverview`).
+  - **Kopf** (`DueHeader.tsx`): „3 Zähler sind fällig“, höchstens drei Orte, „Rundgang starten“. Gezählt wird die
+    gefilterte Auswahl, ein Zusatz sagt das; die Zahl in der Leiste bleibt ungefiltert. Läuft heute schon ein
+    Rundgang, heißt der Knopf „Rundgang fortsetzen“, daneben „Neu starten“. Er ist das einzige Gelb im Inhalt.
+  - **Handy** (`DueList.tsx`): alle Messstellen nach Zählerstandort, „Ohne Standort“ und „Verrechnet“ zuletzt;
+    je Zeile Name, letzte Ablesung und „Fällig“. Die sechs Filter liegen im Dialog hinter „Filter“, aktive
+    stehen als entfernbare Marken darunter.
+  - **Ab 768 px**: Filter inline, „Nur fällige“ und die Monatstabelle mit Blättern (`MonthPages.tsx`, gemeinsam
+    mit „Monate“). Liste und Tabelle stehen nie zugleich im DOM.
+  - **Monatstabelle** (Regeln in `monthTable.ts`): je Messstelle eine Zeile pro Einheit und Richtung (HT und NT
+    summiert, h und L nie addiert), „Verrechnet“ als letzte Gruppe ohne Lücken, Werte taggenau verteilt. Ab 100
+    ohne, darunter mit einer Nachkommastelle. L ist die letzte Ablesung der Messstelle:
+
+    | Zelle | Bedingung | Anzeige |
+    |---|---|---|
+    | vollständig | Wert, L am oder nach dem Monatsende | Zahl, Tönung nach Anteil am Zeilenmaximum |
+    | teilweise | Wert, L vor dem Monatsende | Zahl ohne Tönung, darunter sichtbar „bis TT.MM.“ |
+    | Lücke | nach L bis zum laufenden Monat, fällig | ein gestricheltes Band mit Plus über alle Monate |
+    | offen | wie Lücke, nicht fällig | leer, antippbar |
+    | ausstehend | nur offline erfasst | „…“ |
+    | keine Daten | übrige Monate ohne Wert | Strich |
+    | nicht geladen | wie keine Daten, aber die Übersicht fehlt | Strich, im Hinweistext „nicht geladen“ |
+  - Antippen führt Admins und Erfasser zu `/erfassen?mp=`, Leser zu `/erfassungen?mp=` (`rowLinks.ts`).
+    Leser sehen Fällige und Lücken, aber weder Rundgang noch Erfassen.
+  - **Ab 1200 px** (`useIsWide`) steht rechts die Spalte `RecordColumn.tsx` mit demselben Formular wie „Erfassen“,
+    darunter letzte Ablesungen und Verbrauch je Monat; Leser sehen Notizen statt des Formulars. Rundgang-Knopf
+    und „Erfassen“ in der Leiste entfallen.
+    - Im Formular heißt der Knopf „Speichern und weiter“, solange nach einem fälligen Zähler ein weiterer folgt.
+    - `?mp=` nennt die gewählte Messstelle (`useColumnSelection.ts`). Ohne Angabe gilt die erste offene, sonst die
+      erste Zeile, sonst die erste überhaupt; sie wechselt nie von selbst, solange die Seite offen ist. Blendet ein Filter die gewählte aus,
+      springt die Auswahl, außer dort steht noch eine Eingabe.
+    - Nach dem Speichern eines fälligen Zählers folgt der nächste offene der gefilterten Auswahl (`useDueWalk.ts`).
+      Offen (`useOpenPoints.ts`) heißt fällig oder halb gespeichert, aber nicht gerade gespeichert (`savedMarks.ts`).
+      Halb gespeicherte zählen überall als fällig: im Kopf, in der Leiste, in Liste, Tabelle und Auswahl.
+    - `/erfassen` führt ab 1200 px hierher (`RecordRoute.tsx`), darunter zieht eine angefangene Erfassung dorthin um
+      (`useMoveToRecordPage.ts`). `keepForm` erhält dabei Fotos, Zeitpunkt und eine angefangene Lieferung.
+    - Die Spalte ist ein eigener Rollbereich und endet immer im Fenster (`useColumnScroll.ts`), „Speichern“ klebt
+      an ihrem Ende. Scrollte sie mit dem Dokument, wären Feld und Warnung weiter unten in der Tabelle
+      unerreichbar. Jede Messstelle beginnt oben.
+- Erfassungen (`features/readings/ReadingsListPage.tsx`): unter 768 px Zeilen nach Tagen (`EntryList.tsx`), darüber
+  eine Tabelle (`EntryTable.tsx`), nie beides im DOM. Regeln stehen in `entryItems.ts` und `entryText.ts`, Laden und
+  „Zurück“ in `useEntries.ts`, Filter und Link-Parameter in `useReadingsFilters.ts`.
+  - Antippen öffnet die Einzelheiten (`EntryDetails.tsx`) als Dialog, ab 1200 px in der Spalte rechts
+    (`EntryColumn.tsx`, anfangs der erste Eintrag). Bearbeiten und Löschen gibt es nur dort. Verschwindet der Eintrag
+    durch Filter oder Löschen, schließen sich seine Einzelheiten.
+  - Die Warnung des Servers steht beim Bearbeiten im Formular („Trotzdem speichern“, „Korrigieren“) und gilt nur
+    für die Werte, zu denen sie kam.
+  - Am Handy liegen die Filter samt Zeitraum im Dialog hinter „Filter“ (`components/ui/FilterSheet.tsx`, auch auf der
+    Übersicht). Der Zeitraum steht immer als Marke da, lässt sich aber nicht entfernen.
+  - Register ohne OBIS-Kennzahl (Wasser) heißen nach ihrer Bezeichnung, nie nach dem internen Code.
+- Auswertungen (`features/analysis/AnalysisPage.tsx`, Route `/auswertungen`): drei Ansichten, in der
+  Adresse als `?ansicht=`. Ohne Angabe „Monate“, sonst `verbrauch` oder `bericht`. Nur die gezeigte
+  Ansicht ist eingehängt und lädt.
+  - **Monate** (`MonthsView.tsx`): die Monatstabelle aus `features/overview/` mit `useOverview`. Am Handy vier
+    Monate, ab 768 px zwölf, „Weiter“ endet am laufenden Monat. Bis ein neues Fenster geladen ist, bleibt das
+    alte stehen. Namen führen Admins zur Detailseite, alle anderen zu den Erfassungen.
+  - **Verbrauch** (`ConsumptionView.tsx`): Zeitraum, Kennzahlen mit Vergleich, Balken je Monat für eine
+    Zählerart, Abweichungen über 30 %, größte Verbraucher. Je Einheit und Richtung ein eigenes Diagramm
+    (`monthlyByType.ts`), nie eine gemeinsame Achse. Monate, die in der Antwort fehlen, sind „keine Daten“,
+    nie 0. Jedes Diagramm hat eine Tabelle für Vorleseprogramme.
+  - Beide teilen sich mit der Übersicht die sechs Filter `filters.dashboard.*` (`useDashboardFilters`);
+    „Bericht“ hat eigene.
+  - Scheitert das Laden, bleiben die alten Zahlen stehen; die Meldung nennt den Grund und den Zeitraum der Zahlen.
+  - Der Seitentitel klebt hier nicht (`sticky={false}`), er läge über dem klebenden Tabellenkopf.
+- Ansicht „Bericht“ (`features/reports/`): **kein Auto-Load**
   — Filter setzen (Gruppierung, Zeitraum, Auflösung, Vergleich, kategoriale
   Filter inkl. expliziter **Messstellen**-Mehrfachauswahl, echte und
   verrechnete gemischt (Label „(verrechnet)", Dropdown-Keys `r:<id>`/`v:<id>`)
@@ -55,7 +104,10 @@
   Auflösung „Gesamt" oder Vergleich → Balken je Zeile (Vergleich: beide
   Perioden nebeneinander), Tag/Woche/Monat/Jahr → Verlauf je Gruppe(+Richtung)
   über `period_end`, Linie mit Umschalter auf Balken; ein Chart je (Zählerart,
-  Einheit), Lesbarkeits-Hinweis ab 25 Serien. **Vergleichstabelle**:
+  Einheit), Lesbarkeits-Hinweis ab 25 Serien. Ein Verlauf zeichnet je Diagramm höchstens die
+  25 Serien mit dem größten Verbrauch (`MAX_TIMESERIES`) und sagt das; Tabelle und Export enthalten alle.
+  Kommt das Ergebnis aus dem Lese-Cache, steht „Stand von …“ darüber; Berichte dürfen im Service Worker
+  30 s rechnen statt 5 s (`isReportRead`). **Vergleichstabelle**:
   Messstelle | Zählerart | Zeitraum A | Zeitraum B | Δ | Δ % — die beiden
   Perioden-Köpfe zeigen den vom Backend zurückgemeldeten Datumsbereich des
   ausgeführten Laufs (`periodLabel`: „01.01.2025 – 31.12.2025", offene Enden
@@ -70,9 +122,9 @@
   „alt / neu").
 - Globaler Datumsbereich (`components/GlobalDateRange.tsx`, State in
   `features/prefs/FilterPrefsProvider.tsx`, Helfer in `lib/dateRange.ts`):
-  app-weiter Zeitraum-Filter. Er steht auf den Seiten selbst bei den Filtern (Übersicht,
-  Erfassungen, Messstellen-Detailseite über der Verbrauchskurve, Auswertungen — dort nur
-  bei Perioden-Preset `shared_range`), nicht in der Navigation; sitzungspersistent
+  app-weiter Zeitraum-Filter. Er steht auf den Seiten selbst bei den Filtern (Erfassungen,
+  Messstellen-Detailseite über der Verbrauchskurve, Auswertungen ▸ Verbrauch und
+  Bericht — dort nur bei Perioden-Preset `shared_range`), nicht in der Navigation; sitzungspersistent
   (sessionStorage `app.dateRange`). Standard (v2.71.0): 1. Tag des Vormonats
   bis letzter Tag des laufenden Monats; „Datum zurücksetzen" stellt genau
   diesen Standard wieder her. Die ◀/▶-Pfeile verschieben monatsweise
@@ -91,9 +143,12 @@
   die Markierung „Abrechnung". Der Zugriffs-Knopf gilt nur für Erfasser.
 - Rahmen (`components/AppShell.tsx`, Teile unter `components/shell/`): unter 768 px Kopfzeile
   oben (`MobileHeader`) und Reiter unten (`TabBar`), darüber die Leiste links (`NavRail`, 104 px,
-  am Fenster fest). Die Einträge je Rolle stehen nur in `navItems.ts`. Die App-Version steht unter
-  „Mehr“. ⌘K bzw. Strg+K öffnet die Suche.
-  - **Gescrollt wird immer das Dokument**, `<main>` ist nie Scroll-Container, sonst kleben Titel
+  am Fenster fest). Die Einträge je Rolle stehen nur in `navItems.ts`. Die App-Version steht in
+  der Leiste unter dem Namen und unter „Mehr“. ⌘K bzw. Strg+K öffnet die Suche.
+  - **Reiter**: Übersicht, Erfassungen, Erfassen, Auswertungen, Mehr. **Leiste**: Übersicht (mit der Zahl der
+    Fälligen), Erfassen (nur unter 1200 px), Erfassungen, Auswertungen, Verwaltung bzw. Abrechnung, Suchen,
+    bei offenen Einträgen Synchronisierung, unten Profil („Mehr“) und Abmelden.
+  - **Gescrollt wird immer das Dokument** (Ausnahme: die Spalte zum Erfassen ab 1200 px), `<main>` ist nie Scroll-Container, sonst kleben Titel
     und Leisten nicht. Klebende und feste Elemente richten sich nach `--app-header`,
     `--app-tabbar` und `--app-bottom` aus `index.css`, nie nach festen Pixelwerten.
   - **Nie `transform` oder `filter` an einem Vorfahren fester Leisten**: „Speichern“ säße sonst
@@ -108,14 +163,52 @@
     `--keyboard-inset`; die Tab-Leiste verschwindet, „Speichern“ sitzt über der Tastatur.
   - **Erfassungsliste** (`readingsListCache.ts`): Einträge und Filter stehen nach Zurück sofort
     wieder da. Nur im Arbeitsspeicher, geleert mit den übrigen Nutzer-Caches in `AuthProvider`.
+- **Tippflächen**: unter 768 px mindestens 40 px hoch (`min-h-10 … md:min-h-0`), auch Links in Tabellen und
+  Kontrollkästchen (Label drumherum).
+- **Kopieren** nur über `useCopy` (`lib/useCopy.ts`): `navigator.clipboard` fehlt ohne HTTPS, und ein stiller
+  Fehlschlag wäre bei Backup-Codes gefährlich.
+- **Änderungsprotokoll**: je 200 Einträge, „Ältere Einträge laden“ holt weitere (`before_id`); die Rohdaten
+  stehen zugeklappt unter „Einzelheiten“.
 - Dialoge (`components/ui/Sheet.tsx`): am Handy an der Kopfzeile nach unten wegziehbar.
   Der Hintergrund wird an `html` gesperrt (`useScrollLock`), nie an `body`: sonst springt die Seite
   auf Position 0.
 - `Sheet` mit `dismissible={false}` schließt nur per Knopf, nicht per Escape, Hintergrund oder
   Wegziehen: während des Speicherns (sonst geht die Fehlermeldung verloren) und bei Backup-Codes.
-- `/erfassen` merkt sich die gewählte Messstelle im Verlaufseintrag (`location.state.mpId`). Nach einem
-  App-Update lädt der Service Worker die Seite neu; ohne das stünde still die erste Messstelle da.
-  Eingetippte Werte gehen dabei weiterhin verloren.
+- **Rückfragen** (`components/ui/dialogs.ts`): `askConfirm`, `askText` und `showMessage` statt `window.confirm`,
+  `prompt` und `alert`; `DialogHost` zeigt sie. Die Handlung gehört in `run`: Scheitert sie, steht der Grund im
+  offenen Dialog, und man kann es erneut versuchen. Der Knopf nennt die Handlung („Löschen“), nie „OK“.
+- Liegen Dialoge übereinander, gilt Escape nur dem obersten (`dialogLayers.ts`). Das Feld, das beim Öffnen den Fokus
+  bekommt, trägt `data-autofocus`, nicht `autoFocus`.
+- **Erfassen** (`features/recording/`): Die Adresse nennt immer, was zu sehen ist, und übersteht so das
+  Neuladen nach einem App-Update. Die Seite wählt nie still eine Messstelle vor, der Stand landete
+  sonst beim falschen Zähler. Ab 1200 px ersetzt die Spalte der Übersicht diese Seite.
+  - **Auswahl** (`RecordPicker.tsx`): „QR-Code scannen“, Suche nach Name, Standort, Einbauort oder
+    Zählernummer, Fällige zuerst.
+  - **Formular** (`RecordPanel.tsx`, auf Seite und Spalte gleich): je Register der letzte Stand über dem Feld,
+    darunter Verbrauch seit der letzten Ablesung bzw. Warnung („kleiner“, „mehr als das Dreifache des
+    stärksten Monats“; nur Hinweis). Leere Felder werden nicht gespeichert. Zugeklappt **Zeitpunkt** („Jetzt“,
+    Datum und Uhrzeit, Monatsende), **Foto** und **Notiz**. Eine angetippte Lücke bietet „Stand vom TT.MM.“ an,
+    datiert aber nie selbst zurück. Die Warnung des Servers steht am Register mit „Trotzdem speichern“ und
+    „Korrigieren“. Nachfüllbare Register haben den Umschalter „Stand | Lieferung“.
+  - **Nach dem Speichern** 8 Sekunden „Rückgängig“ (`UndoNotice.tsx`; Zeiger und Fokus halten die Meldung,
+    ein Fehlschlag bleibt stehen, ebenso der Hinweis, dass ein Stand trotz abgebrochener Verbindung
+    angekommen sein kann). Lieferungen lassen sich so nicht zurücknehmen.
+  - `/erfassen` setzt den Rundgang fort, ohne Rundgang zeigt es die Auswahl. `?mp=7` ist das Formular,
+    `&monat=2026-12` die angetippte Lücke, `?token=` wird durch `?mp=` ersetzt. `?ansicht=liste` zeigt
+    die Auswahl neben einem laufenden Rundgang, `?ansicht=abschluss` dessen Ergebnis
+    (`recordAddress.ts`).
+  - Der Rundgang (`round.ts`) geht die Fälligen der gefilterten Auswahl nach Hauptstandort, Standort und Name
+    durch. Oben stehen „2 von 7“, Balken, „Überspringen“ und „Beenden“, am Ende der Abschluss mit
+    „Übersprungene nachholen“. Er liegt mit den Entwürfen im `sessionStorage` und gilt nur am selben Tag.
+    Gestartet wird er mit `writeRound(userId, startRound(ids))` und dem Wechsel zu `/erfassen`.
+  - Wechsel im Rundgang ersetzen den Verlaufseintrag, damit „Zurück“ zur Übersicht führt; nur die Auswahl
+    aus der Liste ist ein eigener Schritt.
+  - Solange ein `token` ansteht, ist das Formular versteckt, aber eingehängt (Fotos). Automatisches
+    Weitergehen verdrängt den Code nie, es wird nachgeholt, wenn er scheitert oder abgebrochen wird.
+    Führt der Code zum Zähler, der gerade speichert, bleibt dieser offen. Das gilt nur für diesen Lauf
+    (`saveCounts.ts`): Wer danach speichert oder ein zurückgehaltenes Feld leert, geht weiter.
+  - Mit der Übersicht abgeglichen wird beim Betreten von `/erfassen` und beim Weitergehen, nie während
+    ein Zähler offen ist.
 - Seitenüberschrift (`components/ui/LargeTitle.tsx`): einzige Quelle der `h1`. Am Handy steht sie per
   Portal in der Kopfzeile, `headerAction` ergänzt dort einen Knopf; `trailing` und `subtitle` bleiben
   auf der Seite. Ab 768 px steht der Titel auf der Seite und bleibt beim Scrollen oben stehen.
@@ -125,6 +218,9 @@
   - „Zurück“-Links über dem Titel nur ab 768 px (`hidden md:inline-flex`), am Handy übernimmt
     das die Kopfzeile.
 - Messstellen-Detailseite (`features/admin/measuring-points/MeasuringPointDetailPage.tsx`):
+  - Je Messstelle eine eigene Instanz (`key={id}`), damit beim Wechsel über die Suche nie Daten der vorigen
+    stehen bleiben. Scheitert der Verbrauch, steht dort der Fehler, nicht die alte Kurve.
+  - „Zähler tauschen“ fragt Anfangsstände für die Register des **neuen** Zählers ab (`newMeterRegisters.ts`).
   - Verbrauchskurve: Summe und Durchschnitt je Einheit und Richtung (`consumptionTotals`),
     nie h mit L oder Bezug mit Einspeisung (OBIS `2.8.x`) addieren. Der Durchschnitt teilt
     durch die Zahl der Perioden: HT und NT zählen als eine, maßgeblich ist das Register mit
@@ -142,11 +238,11 @@
   - Navigation ohne Eintrag „Erfassen"; die Tab-Leiste hat dann vier statt fünf Reiter.
   - Die globale Suche führt von einem Treffer in die Erfassungsliste der
     Messstelle (`/erfassungen?mp=<id>`) statt in die Erfassungsmaske.
-  - `/erfassen` leitet auf das Dashboard um.
+  - `/erfassen` leitet auf die Übersicht um.
   - Ein gescanntes QR-Etikett (`/q/:token`) führt zu den Erfassungen der
     zugeordneten Messstelle (`/erfassungen?mp={id}`, `ReaderQrRedirect`). Ist der
-    Token unbekannt oder keiner Messstelle zugeordnet, geht es auf das Dashboard.
-  - Auf der Erfassungsliste entfallen Bearbeiten, Löschen und Mehrfachauswahl;
+    Token unbekannt oder keiner Messstelle zugeordnet, geht es auf die Übersicht.
+  - In den Erfassungen entfallen Bearbeiten, Löschen und Mehrfachauswahl;
     ist genau eine Messstelle gefiltert (Ziel der Suche), stehen darüber deren
     Notizen, ausschließlich lesend. Admins und Erfasser haben die Notizen
     auf ihren eigenen Seiten und sehen sie hier nicht.
@@ -176,9 +272,9 @@
     aufgerufen werden — sonst gibt der Browser `null` zurück und das
     `document.write` greift nie (weiße Seite).
   - Vor Ort: Mitarbeiter scannt mit Smartphone-Kamera (oder In-App-Scanner
-    `html5-qrcode`, lazy-loaded), landet auf `/erfassen?token=…`. Backend
+    `html5-qrcode`, lazy-loaded), landet auf `/erfassen?token=…` (ab 1200 px in der Spalte). Backend
     löst über `GET /api/v1/qr-tokens/{token}/resolve` auf:
-    - zugeordnet → MP wird vorausgewählt, sofort erfassen
+    - zugeordnet → Formular dieser Messstelle, im Rundgang geht es danach beim nächsten offenen weiter
     - frei + Berechtigung → Assign-Modal mit MP-Dropdown
     - frei ohne Berechtigung → Hinweis "Bitte Admin um Zuordnung bitten"
     - unbekannt → "Ungültiger QR-Code"
@@ -210,6 +306,18 @@ Verbindlich für alle Ansichten. Farbwerte stehen nur in `frontend/src/styles/in
 - **Icons** aus `lucide-react`, keine Schriftzeichen wie ▼ oder ×.
 - **Keine festen Farben** in Komponenten (`orange-500`, Hex): jeder Wert braucht ein dunkles
   Gegenstück als Token. Ausnahme: Kamera- und Fotoansicht, immer auf Schwarz.
+- **Verwaltung:** Die Bereiche stehen in Gruppen in `adminNav.ts`. `/admin` zeigt sie als Liste, ab 768 px
+  kommt das Untermenü dazu; eine Reiterleiste gibt es nicht.
+  - **Anlegen** steht neben dem Titel (`admin/_shared/CreateTitle.tsx`), am Handy als Plus in der Kopfzeile. Der
+    Dialog schließt nicht durch Danebentippen oder Escape, damit Eingaben nicht verloren gehen.
+  - **Löschen** von Stammdaten steht nie in der Zeile, sondern unter dem Formular im Bearbeiten-Dialog oder am Ende der
+    Detailseite (`DeleteAction.tsx`). Die Rückfrage nennt den Datensatz und was mit seinen Daten geschieht.
+    In der Zeile löschen nur untergeordnete Einträge ohne eigene Seite: QR-Codes, Lieferungen, Rechnungen,
+    Register und Perioden der Zuordnungen.
+  - Namen brechen um, statt abgeschnitten zu werden. Lange Titel stehen am Handy kleiner und zweizeilig im Kopf.
+- **Seiten vor der App** (Anmelden, Passwort setzen, 2FA einrichten) teilen sich `auth/AuthFrame.tsx`.
+- **Backup-Codes** gibt es nur einmal zu sehen: Das Konto wird erst nach dem Schließen neu geladen, sonst baut
+  die erzwungene 2FA-Einrichtung den Dialog ab.
 - **Tabellen in der Verwaltung** erst ab `xl`; darunter Karten. Neben Haupt- und Untermenü bleiben
   bei 768 px nur rund 320 px Inhalt.
 - **Bedienflächen** auf dem Handy mindestens 40 px hoch. Icon-Knöpfe: `h-10 w-10 md:h-8 md:w-8`.

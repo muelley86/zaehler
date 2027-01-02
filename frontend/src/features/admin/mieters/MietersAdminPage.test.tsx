@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { answerDialog } from '@/tests/dialogs';
 import { renderWithRouter } from '@/tests/render';
 import { server } from '@/tests/server';
 import type { MieterRead } from '@/lib/types';
@@ -111,6 +112,7 @@ describe('MietersAdminPage', () => {
     const user = userEvent.setup();
     renderWithRouter(<MietersAdminPage />);
 
+    await user.click(await screen.findByRole('button', { name: 'Mieter anlegen' }));
     await user.type(await screen.findByLabelText('Vorname (optional)'), 'Neuer');
     await user.type(screen.getByLabelText('Nachname'), 'Mieter');
     await user.type(screen.getByLabelText('E-Mail'), 'info@example.com');
@@ -138,6 +140,7 @@ describe('MietersAdminPage', () => {
     const user = userEvent.setup();
     renderWithRouter(<MietersAdminPage />);
 
+    await user.click(await screen.findByRole('button', { name: 'Mieter anlegen' }));
     // Vorher getippter Vorname darf nach dem Umschalten nicht mitgesendet werden.
     await user.type(await screen.findByLabelText('Vorname (optional)'), 'Weg');
     await user.click(screen.getByRole('radio', { name: 'Firma' }));
@@ -153,7 +156,6 @@ describe('MietersAdminPage', () => {
 
   it('löscht einen Mieter nach Bestätigung per DELETE', async () => {
     _mock([_mieter({ id: 3, last_name: 'Alt-Mieter', display_name: 'Alt-Mieter' })]);
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
     let deleted = false;
     server.use(
       http.delete('/api/v1/mieters/3', () => {
@@ -165,9 +167,10 @@ describe('MietersAdminPage', () => {
     renderWithRouter(<MietersAdminPage />);
 
     await screen.findByText('Alt-Mieter');
-    await user.click(screen.getByRole('button', { name: /löschen/i }));
+    await user.click(screen.getByRole('button', { name: 'Alt-Mieter bearbeiten' }));
+    await user.click(await screen.findByRole('button', { name: 'Mieter löschen' }));
+    await answerDialog('Mieter „Alt-Mieter“ löschen?', 'Löschen');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     await waitFor(() => expect(deleted).toBe(true));
-    expect(confirmSpy).toHaveBeenCalled();
-    confirmSpy.mockRestore();
   });
 });

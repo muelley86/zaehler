@@ -12,7 +12,7 @@
 import { useState } from 'react';
 import type { ChangeEvent, ReactNode } from 'react';
 
-import { Button, Card, LargeTitle, Section } from '@/components/ui';
+import { Button, LargeTitle, RowGroup, Section } from '@/components/ui';
 import { ApiError, api } from '@/lib/api';
 import type { RestoreCommitResponse, RestorePreviewResponse } from '@/lib/types';
 
@@ -95,7 +95,7 @@ function RestoreSection() {
 
   if (result) {
     return (
-      <Card>
+      <div className="p-5">
         <div className="space-y-3 text-body text-label">
           <div className="font-semibold">Wiederherstellung abgeschlossen</div>
           <p className="text-caption text-tertiary">{result.message}</p>
@@ -114,7 +114,7 @@ function RestoreSection() {
             </Button>
           )}
         </div>
-      </Card>
+      </div>
     );
   }
 
@@ -123,7 +123,7 @@ function RestoreSection() {
     const c = preview.counts;
     const incompatible = preview.compatibility === 'unknown_revision';
     return (
-      <Card>
+      <div className="p-5">
         <div className="space-y-3 text-body text-label">
           <div className="font-semibold">Backup-Vorschau</div>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-caption">
@@ -198,12 +198,12 @@ function RestoreSection() {
             </div>
           ) : null}
         </div>
-      </Card>
+      </div>
     );
   }
 
   return (
-    <Card>
+    <div className="p-5">
       <div className="space-y-3 text-body text-label">
         <p className="text-caption text-tertiary">
           Backup-ZIP (aus „Backup laden“) hochladen. Vor dem Einspielen wird eine Vorschau mit
@@ -214,7 +214,7 @@ function RestoreSection() {
           accept=".zip,application/zip"
           aria-label="Backup-Datei wählen"
           onChange={(e) => void handleFile(e)}
-          className="block w-full text-body text-label file:mr-3 file:rounded-pill file:border-0 file:bg-primary-fill file:px-4 file:py-2 file:text-white"
+          className="block w-full text-body text-label file:mr-3 file:min-h-11 file:rounded-pill file:border-0 file:bg-primary-fill file:px-4 file:py-2 file:text-white"
         />
         {busy === 'upload' ? <div className="text-caption text-tertiary">Prüfe Backup…</div> : null}
         {error ? (
@@ -223,7 +223,7 @@ function RestoreSection() {
           </div>
         ) : null}
       </div>
-    </Card>
+    </div>
   );
 }
 
@@ -235,8 +235,8 @@ interface ActionRowProps {
 
 function ActionRow({ title, description, action }: ActionRowProps) {
   return (
-    <div className="flex items-center gap-3 px-5 py-4">
-      <div className="min-w-0 flex-1">
+    <div className="flex flex-wrap items-center gap-3 px-5 py-4">
+      <div className="min-w-0 flex-[1_1_16rem]">
         <div className="text-body font-semibold text-label">{title}</div>
         <div className="mt-0.5 text-caption text-tertiary">{description}</div>
       </div>
@@ -248,10 +248,10 @@ function ActionRow({ title, description, action }: ActionRowProps) {
 export function SystemAdminPage() {
   return (
     <>
-      <LargeTitle title="System & Backup" subtitle="Sichern und Wiederherstellen" />
+      <LargeTitle title="Sicherung" />
 
       <Section header="Backup">
-        <Card padded={false}>
+        <RowGroup>
           <ActionRow
             title="Voll-Backup (ZIP)"
             description="Lädt ein vollständiges Backup als ZIP: Datenbank-Snapshot (verlustfrei — User, Eigentümer, Standorte, Lieferungen, Audit, Monats-Cache) plus alle Ablese-Fotos und ein Manifest. Wiederherstellen direkt hier unter „Wiederherstellung“."
@@ -278,7 +278,7 @@ export function SystemAdminPage() {
               </Button>
             }
           />
-        </Card>
+        </RowGroup>
       </Section>
 
       <Section header="Wiederherstellung">

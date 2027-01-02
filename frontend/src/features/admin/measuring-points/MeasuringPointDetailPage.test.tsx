@@ -25,6 +25,7 @@ import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 
+import { answerDialog } from '@/tests/dialogs';
 import { renderWithRouter } from '@/tests/render';
 import { server } from '@/tests/server';
 import type { MeasuringPointRead } from '@/lib/types';
@@ -39,13 +40,14 @@ vi.mock('@/features/auth/auth-context', () => ({
   }),
 }));
 
+const { stableNavigate } = vi.hoisted(() => ({ stableNavigate: vi.fn() }));
+
 vi.mock('react-router', async () => {
   const actual = await vi.importActual<typeof import('react-router')>('react-router');
   // STABILE Referenzen für useParams/useNavigate, sonst sieht React bei
   // jedem Render eine neue navigate-Identity und der useEffect mit
   // [mpId, navigate, tick] läuft endlos. Dependency-Stable-Mocks sind
   // hier kritisch.
-  const stableNavigate = vi.fn();
   const stableParams = { id: '1' };
   return {
     ...actual,
@@ -362,6 +364,41 @@ describe('MeasuringPointDetailPage Physische Zähler', () => {
     expect(postBody).toMatchObject({ new_serial_number: 'SN-2', new_transformer_factor: 80 });
   });
 
+  it('fragt nach dem Umschalten auf Doppeltarif die Register des neuen Zählers ab', async () => {
+    _mockMp({ ..._strom, has_dual_tariff: true });
+    let postBody: unknown = null;
+    server.use(
+      http.post('/api/v1/measuring-points/1/replace-meter', async ({ request }) => {
+        postBody = await request.json();
+        return HttpResponse.json(_strom);
+      }),
+    );
+    renderWithRouter(<MeasuringPointDetailPage />, {
+      initialEntries: ['/admin/messstellen/1'],
+    });
+    fireEvent.click(await screen.findByRole('button', { name: /Zähler tauschen/i }));
+    fireEvent.change(await screen.findByLabelText(/Neue Seriennummer/i), {
+      target: { value: 'SN-2' },
+    });
+    fireEvent.change(screen.getByLabelText('1.8.0'), { target: { value: '5000' } });
+    fireEvent.change(screen.getByLabelText('1.8.1'), { target: { value: '1000' } });
+    fireEvent.change(screen.getByLabelText('1.8.2'), { target: { value: '500' } });
+    fireEvent.click(screen.getByRole('button', { name: /Tausch durchführen/i }));
+    await waitFor(() => expect(postBody).not.toBeNull());
+    expect(postBody).toMatchObject({
+      final_readings: { '1.8.0': '5000' },
+      initial_readings: { '1.8.1': '1000', '1.8.2': '500' },
+    });
+  });
+
+  it('zeigt Ein- und Ausbau im deutschen Datumsformat', async () => {
+    _mockMp(_strom);
+    renderWithRouter(<MeasuringPointDetailPage />, {
+      initialEntries: ['/admin/messstellen/1'],
+    });
+    expect(await screen.findByText(/15\.01\.2025 – aktiv/)).toBeInTheDocument();
+  });
+
   it('zeigt eine Endstand-Warnung und tauscht erst nach Bestätigung', async () => {
     _mockMp(_strom);
     const bodies: Record<string, unknown>[] = [];
@@ -382,7 +419,6 @@ describe('MeasuringPointDetailPage Physische Zähler', () => {
         );
       }),
     );
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     renderWithRouter(<MeasuringPointDetailPage />, {
       initialEntries: ['/admin/messstellen/1'],
     });
@@ -394,16 +430,37 @@ describe('MeasuringPointDetailPage Physische Zähler', () => {
 
     const submit = () => screen.getByRole('button', { name: /Tausch durchführen/i });
     fireEvent.click(submit());
-    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
-    expect(confirm.mock.calls[0]?.[0]).toContain('Vorheriger Stand: 5000');
+    expect(await screen.findByText('Vorheriger Stand: 5000')).toBeInTheDocument();
+    await answerDialog('Trotzdem tauschen?', 'Abbrechen');
     await waitFor(() => expect(submit()).toBeEnabled());
     expect(bodies).toHaveLength(1);
 
-    confirm.mockReturnValue(true);
     fireEvent.click(submit());
+    await answerDialog('Trotzdem tauschen?', 'Trotzdem tauschen');
     await waitFor(() => expect(bodies).toHaveLength(3));
     expect(bodies[2]).toMatchObject({ acknowledge_warnings: true, new_serial_number: 'SN-2' });
-    confirm.mockRestore();
+  });
+
+  it('sendet beim Bearbeiten eines Zählers nur geänderte Datumsangaben', async () => {
+    _mockMp(_strom);
+    let patchBody: unknown = null;
+    server.use(
+      http.patch('/api/v1/physical-meters/10', async ({ request }) => {
+        patchBody = await request.json();
+        return HttpResponse.json({});
+      }),
+    );
+    renderWithRouter(<MeasuringPointDetailPage />, {
+      initialEntries: ['/admin/messstellen/1'],
+    });
+    await screen.findByText('Hauptzähler Strom');
+    fireEvent.click((await screen.findAllByRole('button', { name: /^Bearbeiten$/ }))[1]!);
+    fireEvent.change(await screen.findByLabelText(/Seriennummer/i), { target: { value: 'SN-9' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Speichern$/ }));
+    await waitFor(() => expect(patchBody).not.toBeNull());
+    expect(patchBody).toMatchObject({ serial_number: 'SN-9' });
+    expect(patchBody).not.toHaveProperty('installed_at');
+    expect(patchBody).not.toHaveProperty('removed_at');
   });
 
   it('entfernt den Wandlerfaktor eines Zählers per PATCH, wenn das Feld geleert wird', async () => {
@@ -654,7 +711,6 @@ describe('MeasuringPointDetailPage Eigentümer-Historie', () => {
   it('löscht eine Periode nach Bestätigung per DELETE', async () => {
     _mockMp(_strom);
     _mockOwners();
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
     let deleted = false;
     server.use(
       http.delete('/api/v1/measuring-points/1/owners/30', () => {
@@ -667,9 +723,8 @@ describe('MeasuringPointDetailPage Eigentümer-Historie', () => {
     });
     const deleteButtons = await screen.findAllByRole('button', { name: 'Periode löschen' });
     fireEvent.click(deleteButtons[1]!);
+    await answerDialog(/„Bob AG“ löschen\?/, 'Löschen');
     await waitFor(() => expect(deleted).toBe(true));
-    expect(confirmSpy).toHaveBeenCalled();
-    confirmSpy.mockRestore();
   });
 
   it('zeigt einen 422-Validierungsfehler des Backends im Formular an', async () => {
@@ -937,6 +992,22 @@ describe('MeasuringPointDetailPage Ableseintervall', () => {
     expect(screen.getByText('fällig – vor 20 Tagen abgelesen')).toBeInTheDocument();
   });
 
+  it.each([
+    [0.2, 'aktuell (in den letzten 24 Stunden abgelesen)'],
+    [1.2, 'aktuell (vor 1 Tag abgelesen)'],
+    [3.2, 'aktuell (vor 3 Tagen abgelesen)'],
+  ])('beschreibt eine Ablesung vor %s Tagen', async (days, text) => {
+    _mockMp({
+      ..._strom,
+      reading_interval_days: 14,
+      last_reading_at: new Date(Date.now() - days * 86_400_000).toISOString(),
+    });
+    renderWithRouter(<MeasuringPointDetailPage />, {
+      initialEntries: ['/admin/messstellen/1'],
+    });
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
   it('sendet ein geändertes Intervall per PATCH', async () => {
     let patchBody: Record<string, unknown> | null = null;
     _mockMp({ ..._strom, reading_interval_days: 35, last_reading_at: null });
@@ -984,4 +1055,36 @@ it('behält den Seitentitel, während der Name bearbeitet wird', async () => {
   fireEvent.click((await screen.findAllByRole('button', { name: 'Namen bearbeiten' }))[0]!);
   expect(screen.getByLabelText('Name')).toBeInTheDocument();
   expect(screen.getByRole('heading', { level: 1, name })).toBeInTheDocument();
+});
+
+describe('MeasuringPointDetailPage Löschen', () => {
+  it('nennt den Grund, wenn noch Erfassungen daran hängen, und bleibt auf der Seite', async () => {
+    _mockMp(_strom);
+    server.use(
+      http.delete('/api/v1/measuring-points/1', () =>
+        HttpResponse.json(
+          { title: 'Cannot delete', status: 409, detail: 'Es existieren bereits 3 Erfassungen.' },
+          { status: 409 },
+        ),
+      ),
+    );
+    renderWithRouter(<MeasuringPointDetailPage />, { initialEntries: ['/admin/messstellen/1'] });
+    fireEvent.click(await screen.findByRole('button', { name: 'Messstelle löschen' }));
+    await answerDialog(/^Messstelle „.*“ löschen\?$/, 'Löschen');
+    expect(await screen.findByText('Es existieren bereits 3 Erfassungen.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Messstelle löschen' })).toBeInTheDocument();
+  });
+
+  it('führt nach dem Löschen zur Liste, ohne Zurück auf die gelöschte Messstelle', async () => {
+    _mockMp(_strom);
+    server.use(
+      http.delete('/api/v1/measuring-points/1', () => new HttpResponse(null, { status: 204 })),
+    );
+    renderWithRouter(<MeasuringPointDetailPage />, { initialEntries: ['/admin/messstellen/1'] });
+    fireEvent.click(await screen.findByRole('button', { name: 'Messstelle löschen' }));
+    await answerDialog(/^Messstelle „.*“ löschen\?$/, 'Löschen');
+    await waitFor(() =>
+      expect(stableNavigate).toHaveBeenCalledWith('/admin/messstellen', { replace: true }),
+    );
+  });
 });

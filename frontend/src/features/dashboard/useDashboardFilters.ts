@@ -1,7 +1,7 @@
 /**
  * Die sechs kategorialen Dashboard-Filter als EIN Hook: je ein
  * `useStickyState` (Session-Memory, gated über „Filter merken" aus
- * `useFilterPrefs`), gleiche Keys/Codecs wie zuvor in `DashboardPage.tsx`.
+ * `useFilterPrefs`), gemeinsam für Übersicht, „Monate“ und „Verbrauch“.
  */
 
 import { useCallback, useMemo } from 'react';

@@ -19,6 +19,7 @@ import './styles/fonts.css';
 import 'leaflet/dist/leaflet.css';
 
 import { App } from './App';
+import { DialogHost } from './components/ui';
 import { AuthProvider } from './features/auth/AuthProvider';
 import { OnlineStatusProvider } from './features/offline/OnlineStatusProvider';
 import { FilterPrefsProvider } from './features/prefs/FilterPrefsProvider';
@@ -37,6 +38,7 @@ createRoot(container).render(
         <OnlineStatusProvider>
           <FilterPrefsProvider>
             <App />
+            <DialogHost />
           </FilterPrefsProvider>
         </OnlineStatusProvider>
       </AuthProvider>

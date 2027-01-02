@@ -28,6 +28,20 @@ export function isCacheableApiRead({ url, request }: { url: URL; request: Reques
   );
 }
 
+/**
+ * Berichte rechnen bei vielen Messstellen länger als die übrigen Abfragen. Mit deren
+ * kurzem Zeitlimit käme der alte Bericht aus dem Cache, obwohl der Server arbeitet.
+ *
+ * MUSS ohne äußere Bezüge auskommen (siehe oben).
+ */
+export function isReportRead({ url, request }: { url: URL; request: Request }): boolean {
+  return (
+    request.method === 'GET' &&
+    request.headers.get('accept') === 'application/json' &&
+    url.pathname.startsWith('/api/v1/reports/')
+  );
+}
+
 /** Kennzeichnet Antworten, die der Service Worker aus seinem Cache geliefert hat. */
 export const FROM_CACHE_HEADER = 'x-zaehler-from-cache';
 

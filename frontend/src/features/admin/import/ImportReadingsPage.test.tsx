@@ -183,4 +183,43 @@ describe('ImportReadingsPage', () => {
     await _uploadFile();
     expect(await screen.findByText('kaputt')).toBeInTheDocument();
   });
+
+  it('nennt bei Fehlern Messstelle und Datum statt der internen Nummer', async () => {
+    _mockPreviewAndMps();
+    server.use(
+      http.post('/api/v1/imports/readings/commit', () =>
+        HttpResponse.json({
+          created: 1,
+          skipped_existing: 0,
+          failed: [{ register_id: 700, reading_date: '2024-02-29', reason: 'Abweichender Stand' }],
+        }),
+      ),
+    );
+    const user = await _uploadFile();
+    await user.click(await screen.findByRole('button', { name: /importieren/i }));
+    expect(
+      await screen.findByText('Hauptzähler Wasser (Verbrauch), 29.02.2024: Abweichender Stand'),
+    ).toBeInTheDocument();
+  });
+
+  it('klappt lange Wertelisten ein, Fehler bleiben sichtbar', async () => {
+    const cells = Array.from({ length: 60 }, (_, i) => ({
+      reading_date: new Date(Date.UTC(2021, i + 1, 0)).toISOString().slice(0, 10),
+      raw: String(i),
+      value: i === 59 ? null : String(i),
+      error: i === 59 ? 'keine Zahl' : null,
+    }));
+    server.use(
+      http.post('/api/v1/imports/readings/preview', () =>
+        HttpResponse.json({ ..._preview, rows: [{ ..._preview.rows[0], cells }] }),
+      ),
+      http.get('/api/v1/measuring-points', () => HttpResponse.json([_waterMp])),
+    );
+    const user = await _uploadFile();
+    expect(await screen.findByText('31.12.2025: keine Zahl')).toBeInTheDocument();
+    expect(screen.queryByText('31.01.2021: 0')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Alle 60 Werte anzeigen' }));
+    expect(screen.getByText('31.01.2021: 0')).toBeInTheDocument();
+  });
 });

@@ -45,11 +45,12 @@ export function CollapsibleSection({
             onClick={onToggle}
             aria-expanded={open}
             aria-controls={panelId}
-            className="flex w-full items-center gap-1 text-left"
+            className="flex min-h-10 w-full items-center gap-1 text-left md:min-h-0"
           >
             {open ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />}
-            {title}
-            <StatusBadge state={state} />
+            <span>
+              {title} <StatusBadge state={state} />
+            </span>
           </button>
         </h2>
       }

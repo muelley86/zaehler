@@ -14,16 +14,7 @@ import type { FormEvent } from 'react';
 import { Pencil, Plus, Sigma, Trash2 } from 'lucide-react';
 import { Link } from 'react-router';
 
-import {
-  Button,
-  Card,
-  EmptyState,
-  LargeTitle,
-  Section,
-  Select,
-  Sheet,
-  TextField,
-} from '@/components/ui';
+import { Button, Card, EmptyState, Select, Sheet, TextField } from '@/components/ui';
 import { ApiError, api, errorMessage } from '@/lib/api';
 import { TYPE_LABELS } from '@/lib/meterLabels';
 import type {
@@ -33,6 +24,9 @@ import type {
   MeterType,
   VirtualMeasuringPointRead,
 } from '@/lib/types';
+
+import { CreateTitle } from '../_shared/CreateTitle';
+import { DeleteAction } from '../_shared/DeleteAction';
 
 export function VirtualPointsAdminPage() {
   const [vmps, setVmps] = useState<VirtualMeasuringPointRead[] | null>(null);
@@ -67,11 +61,24 @@ export function VirtualPointsAdminPage() {
 
   return (
     <>
-      <LargeTitle title="Verrechnete Messstellen" />
+      <CreateTitle title="Verrechnete Messstellen" createLabel="Verrechnung anlegen">
+        {(close) => (
+          <VmpForm
+            points={points}
+            locations={locations}
+            initial={null}
+            onSaved={() => {
+              close();
+              refresh();
+            }}
+            onCancel={close}
+          />
+        )}
+      </CreateTitle>
       <p className="text-body-sm text-secondary">
         Eine verrechnete Messstelle kombiniert die Verbräuche echter Messstellen mit Plus und Minus
         — z.&nbsp;B. realer Verbrauch der Biogasanlage = Netzbezug + Solar-Produktion −
-        Solar-Einspeisung. Sie erscheint im Dashboard und in den Auswertungen als eigene Reihe.
+        Solar-Einspeisung. Sie erscheint in der Übersicht und in den Auswertungen als eigene Reihe.
       </p>
       {error ? (
         <div className="rounded-card border-hairline border-danger/40 bg-danger/10 p-3 text-danger">
@@ -79,24 +86,20 @@ export function VirtualPointsAdminPage() {
         </div>
       ) : null}
 
-      <Section header="Neue verrechnete Messstelle">
-        <div className="p-5">
-          <VmpForm points={points} locations={locations} initial={null} onSaved={refresh} />
-        </div>
-      </Section>
-
       {vmps && vmps.length === 0 ? (
         <EmptyState
           icon={<Sigma size={32} />}
           title="Noch keine verrechneten Messstellen"
-          description="Lege oben die erste Verrechnung aus +/− Komponenten an."
+          description="Sie entstehen aus Messstellen, die zusammengezählt oder abgezogen werden."
         />
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2">
-          {(vmps ?? []).map((v) => (
-            <VmpCard key={v.id} vmp={v} onEdit={() => setEditing(v)} onChanged={refresh} />
-          ))}
-        </div>
+        <Card padded={false}>
+          <div className="divide-y divide-separator">
+            {(vmps ?? []).map((v) => (
+              <VmpRow key={v.id} vmp={v} onEdit={() => setEditing(v)} />
+            ))}
+          </div>
+        </Card>
       )}
 
       <Sheet
@@ -105,71 +108,61 @@ export function VirtualPointsAdminPage() {
         title="Verrechnete Messstelle bearbeiten"
       >
         {editing ? (
-          <VmpForm
-            points={points}
-            locations={locations}
-            initial={editing}
-            onSaved={() => {
-              setEditing(null);
-              refresh();
-            }}
-            onCancel={() => setEditing(null)}
-          />
+          <>
+            <VmpForm
+              points={points}
+              locations={locations}
+              initial={editing}
+              onSaved={() => {
+                setEditing(null);
+                refresh();
+              }}
+              onCancel={() => setEditing(null)}
+            />
+            <DeleteAction
+              label="Verrechnung löschen"
+              question={`Verrechnete Messstelle „${editing.name}“ löschen?`}
+              text="Die Messstellen, aus denen sie sich zusammensetzt, bleiben erhalten."
+              path={`/virtual-measuring-points/${editing.id}`}
+              onDeleted={() => {
+                setEditing(null);
+                refresh();
+              }}
+            />
+          </>
         ) : null}
       </Sheet>
     </>
   );
 }
 
-function VmpCard({
-  vmp,
-  onEdit,
-  onChanged,
-}: {
-  vmp: VirtualMeasuringPointRead;
-  onEdit: () => void;
-  onChanged: () => void;
-}) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function remove() {
-    if (!window.confirm(`Verrechnete Messstelle "${vmp.name}" löschen?`)) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await api.delete(`/virtual-measuring-points/${vmp.id}`);
-      onChanged();
-    } catch (err) {
-      setError(errorMessage(err, 'Löschen fehlgeschlagen.'));
-    } finally {
-      setBusy(false);
-    }
-  }
-
+function VmpRow({ vmp, onEdit }: { vmp: VirtualMeasuringPointRead; onEdit: () => void }) {
   return (
-    <Card>
+    <div className="p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-card bg-primary-fill text-white">
             <Sigma size={20} strokeWidth={2} />
           </div>
           <div className="min-w-0">
-            <div className="truncate text-headline tracking-tight text-label">
-              <Link to={`/verrechnung/${vmp.id}`} className="underline-offset-2 hover:underline">
+            <div className="text-headline break-words text-label">
+              <Link
+                to={`/verrechnung/${vmp.id}`}
+                className="-my-2 inline-block py-2 underline-offset-2 hover:underline"
+              >
                 {vmp.name}
               </Link>
             </div>
             <div className="text-caption text-tertiary">{TYPE_LABELS[vmp.type]}</div>
             {vmp.location_name ? (
-              <div className="truncate text-caption text-tertiary">
+              <div className="text-caption break-words text-tertiary">
                 {vmp.main_location_name
                   ? `${vmp.location_name} · ${vmp.main_location_name}`
                   : vmp.location_name}
               </div>
             ) : null}
             {vmp.note ? (
-              <div className="mt-0.5 truncate text-caption text-tertiary">{vmp.note}</div>
+              <div className="mt-0.5 text-caption break-words text-tertiary">{vmp.note}</div>
             ) : null}
           </div>
         </div>
@@ -177,20 +170,10 @@ function VmpCard({
           <Button variant="plain" size="sm" leftIcon={<Pencil size={14} />} onClick={onEdit}>
             Bearbeiten
           </Button>
-          <Button
-            variant="plain"
-            size="sm"
-            leftIcon={<Trash2 size={14} />}
-            onClick={() => void remove()}
-            disabled={busy}
-            className="text-danger hover:bg-danger/10"
-          >
-            Löschen
-          </Button>
         </div>
       </div>
 
-      <ul className="mt-4 space-y-1.5">
+      <ul className="mt-3 max-w-2xl space-y-1.5">
         {vmp.components.map((c) => (
           <li
             key={c.id}
@@ -203,7 +186,7 @@ function VmpCard({
             >
               {c.sign < 0 ? '−' : '+'}
             </span>
-            <span className="min-w-0 flex-1 truncate text-label">{c.measuring_point_name}</span>
+            <span className="min-w-0 flex-1 break-words text-label">{c.measuring_point_name}</span>
             {vmp.type === 'electricity' ? (
               <span className="shrink-0 text-caption text-tertiary">
                 {c.direction === 'einspeisung' ? 'Einspeisung' : 'Bezug'}
@@ -212,13 +195,7 @@ function VmpCard({
           </li>
         ))}
       </ul>
-
-      {error ? (
-        <div className="mt-3 rounded-pill border-hairline border-danger/40 bg-danger/10 p-2 text-caption text-danger">
-          {error}
-        </div>
-      ) : null}
-    </Card>
+    </div>
   );
 }
 
@@ -304,10 +281,6 @@ function VmpForm({
           ...stammdaten,
           components: componentsPayload,
         });
-        setName('');
-        setNote('');
-        setLocationId(null);
-        setComponents([{ ...EMPTY_COMPONENT }]);
       }
       onSaved();
     } catch (err) {
@@ -424,7 +397,11 @@ function VmpForm({
         </Button>
       </div>
 
-      {error ? <div className="text-caption text-danger">{error}</div> : null}
+      {error ? (
+        <div role="alert" className="text-caption text-danger">
+          {error}
+        </div>
+      ) : null}
       <div className="flex gap-2">
         <Button type="submit" variant="filled" disabled={busy} fullWidth>
           {busy ? 'Speichere…' : initial ? 'Speichern' : 'Anlegen'}

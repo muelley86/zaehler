@@ -22,6 +22,7 @@ describe('LoginPage', () => {
         <LoginPage />
       </MemoryRouter>,
     );
+    expect(screen.getByRole('heading', { level: 1, name: 'Zählerstand' })).toBeInTheDocument();
     expect(screen.getByLabelText(/Benutzername/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/Passwort/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Anmelden/i })).toBeInTheDocument();

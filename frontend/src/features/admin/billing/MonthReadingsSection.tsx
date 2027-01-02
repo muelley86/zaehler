@@ -73,7 +73,11 @@ export function MonthReadingsSection({ circleId, tick }: { circleId: number; tic
               : undefined
           }
         />
-        {error ? <div className="text-caption text-danger">{error}</div> : null}
+        {error ? (
+          <div role="alert" className="text-caption text-danger">
+            {error}
+          </div>
+        ) : null}
         {report ? <MonthReadingsView report={report} /> : null}
       </div>
     </CollapsibleSection>

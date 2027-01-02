@@ -2,10 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Building2 } from 'lucide-react';
 
-import { Button, EmptyState, LargeTitle, Section, Sheet, TextField } from '@/components/ui';
+import { Button, EmptyState, Sheet, TextField } from '@/components/ui';
 import { ApiError, api, errorMessage } from '@/lib/api';
 import type { LocationRead, MainLocationRead } from '@/lib/types';
 
+import { CreateTitle } from '../_shared/CreateTitle';
+import { DeleteAction } from '../_shared/DeleteAction';
 import { MasterDataList } from '../_shared/MasterDataList';
 
 export function MainLocationsAdminPage() {
@@ -32,23 +34,6 @@ export function MainLocationsAdminPage() {
 
   const refresh = () => setTick((t) => t + 1);
 
-  async function handleDelete(item: MainLocationRead) {
-    if (
-      !window.confirm(
-        `Hauptstandort "${item.name}" löschen? Zugeordnete Zählerstandorte bleiben erhalten, verlieren aber die Zuordnung.`,
-      )
-    )
-      return;
-    setError(null);
-    try {
-      await api.delete(`/main-locations/${item.id}`);
-      refresh();
-    } catch (err) {
-      if (err instanceof ApiError) setError(err.problem.detail ?? err.problem.title);
-      else setError('Loeschen fehlgeschlagen.');
-    }
-  }
-
   // Anzahl der zugeordneten Zaehlerstandorte pro Hauptstandort — fuer die
   // Sublabel-Zeile. Locations ohne ``main_location_id`` werden ignoriert.
   const locationCountByMain = useMemo(() => {
@@ -63,14 +48,21 @@ export function MainLocationsAdminPage() {
 
   return (
     <>
-      <LargeTitle title="Hauptstandorte" />
+      <CreateTitle title="Hauptstandorte" createLabel="Hauptstandort anlegen">
+        {(close) => (
+          <CreateForm
+            onCreated={() => {
+              close();
+              refresh();
+            }}
+          />
+        )}
+      </CreateTitle>
       {error ? (
         <div className="rounded-card border-hairline border-danger/40 bg-danger/10 p-3 text-danger">
           {error}
         </div>
       ) : null}
-
-      <CreateForm onCreated={refresh} />
 
       <MasterDataList
         items={items}
@@ -94,7 +86,6 @@ export function MainLocationsAdminPage() {
           />
         }
         onEdit={(m) => setEditing(m)}
-        onDelete={handleDelete}
       />
 
       <Sheet
@@ -103,14 +94,26 @@ export function MainLocationsAdminPage() {
         title="Hauptstandort bearbeiten"
       >
         {editing ? (
-          <EditForm
-            item={editing}
-            onSaved={() => {
-              setEditing(null);
-              refresh();
-            }}
-            onCancel={() => setEditing(null)}
-          />
+          <>
+            <EditForm
+              item={editing}
+              onSaved={() => {
+                setEditing(null);
+                refresh();
+              }}
+              onCancel={() => setEditing(null)}
+            />
+            <DeleteAction
+              label="Hauptstandort löschen"
+              question={`Hauptstandort „${editing.name}“ löschen?`}
+              text="Die Zählerstandorte darunter bleiben erhalten, verlieren aber die Zuordnung."
+              path={`/main-locations/${editing.id}`}
+              onDeleted={() => {
+                setEditing(null);
+                refresh();
+              }}
+            />
+          </>
         ) : null}
       </Sheet>
     </>
@@ -153,7 +156,11 @@ function EditForm({
     <form onSubmit={(e) => void save(e)} className="space-y-3">
       <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} required />
       <TextField label="Notiz" value={note} onChange={(e) => setNote(e.target.value)} />
-      {error ? <div className="text-caption text-danger">{error}</div> : null}
+      {error ? (
+        <div role="alert" className="text-caption text-danger">
+          {error}
+        </div>
+      ) : null}
       <div className="flex gap-2">
         <Button type="submit" variant="filled" disabled={busy} fullWidth>
           {busy ? 'Speichere…' : 'Speichern'}
@@ -190,25 +197,23 @@ function CreateForm({ onCreated }: { onCreated: () => void }) {
   }
 
   return (
-    <Section header="Neuer Hauptstandort">
-      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3 p-5">
-        <TextField
-          label="Name"
-          placeholder="z. B. Hauptgebaeude"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          required
-        />
-        <TextField
-          label="Notiz (optional)"
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-        />
-        {error ? <div className="text-caption text-danger">{error}</div> : null}
-        <Button type="submit" variant="filled" disabled={busy} fullWidth>
-          {busy ? 'Speichere…' : 'Anlegen'}
-        </Button>
-      </form>
-    </Section>
+    <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
+      <TextField
+        label="Name"
+        placeholder="z. B. Hauptgebäude"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        required
+      />
+      <TextField label="Notiz (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
+      {error ? (
+        <div role="alert" className="text-caption text-danger">
+          {error}
+        </div>
+      ) : null}
+      <Button type="submit" variant="filled" disabled={busy} fullWidth>
+        {busy ? 'Speichere…' : 'Anlegen'}
+      </Button>
+    </form>
   );
 }

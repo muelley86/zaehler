@@ -108,7 +108,11 @@ export function MonthOverviewCard({ tick = 0 }: { tick?: number }) {
             Später
           </Button>
         </div>
-        {error ? <div className="text-caption text-danger">{error}</div> : null}
+        {error ? (
+          <div role="alert" className="text-caption text-danger">
+            {error}
+          </div>
+        ) : null}
         {data.kreise.length === 0 ? (
           <div className="text-caption text-tertiary">Noch keine Abrechnungskreise.</div>
         ) : (
@@ -128,11 +132,11 @@ export function MonthOverviewCard({ tick = 0 }: { tick?: number }) {
               </thead>
               <tbody>
                 {data.kreise.map((k) => (
-                  <tr key={k.circle_id} className="border-t border-separator even:bg-fill">
+                  <tr key={k.circle_id} className="border-t border-separator">
                     <th scope="row" className="py-1 pr-3 text-left font-normal">
                       <Link
                         to={`/admin/abrechnungskreise/${k.circle_id}`}
-                        className="text-primary-deep"
+                        className="inline-flex h-10 min-w-10 items-center text-primary-deep md:h-auto"
                       >
                         {k.code}
                       </Link>
@@ -147,7 +151,7 @@ export function MonthOverviewCard({ tick = 0 }: { tick?: number }) {
                           }
                           title={`${k.code} ${kurz(z.monat)}: ${titel(z)}`}
                           aria-label={`${k.code} ${kurz(z.monat)}: ${titel(z)}`}
-                          className={`inline-block w-7 rounded-sm px-1 py-0.5 ${STATUS_CLASS[z.status]}`}
+                          className={`inline-flex h-10 w-10 items-center justify-center rounded-sm md:h-auto md:w-7 md:py-0.5 ${STATUS_CLASS[z.status]}`}
                         >
                           {STATUS_LABEL[z.status]}
                         </Link>

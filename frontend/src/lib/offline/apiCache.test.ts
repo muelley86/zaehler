@@ -4,6 +4,7 @@ import {
   API_CACHE_NAME,
   FROM_CACHE_HEADER,
   isCacheableApiRead,
+  isReportRead,
   markCachedResponse,
   purgeLegacyApiCache,
 } from './apiCache';
@@ -84,4 +85,14 @@ describe('purgeLegacyApiCache', () => {
     expect(del).toHaveBeenCalledWith('api-get');
     expect(del).not.toHaveBeenCalledWith(API_CACHE_NAME);
   });
+});
+
+it('erkennt Berichte, damit sie länger rechnen dürfen als andere Abfragen', () => {
+  const report = (path: string, init: RequestInit = JSON_READ): boolean => {
+    const url = new URL(path, 'http://zaehler.local');
+    return isReportRead({ url, request: new Request(url, init) });
+  };
+  expect(report('/api/v1/reports/aggregate?dimension=owner')).toBe(true);
+  expect(report('/api/v1/reports/aggregate.xlsx', {})).toBe(false);
+  expect(report('/api/v1/dashboard')).toBe(false);
 });

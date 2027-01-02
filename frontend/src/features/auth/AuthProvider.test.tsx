@@ -20,16 +20,24 @@ import { useState } from 'react';
 import { api } from '@/lib/api';
 import { server } from '@/tests/server';
 import { clearDashboardCache } from '@/features/dashboard/useDashboardData';
+import { clearOverview } from '@/features/overview/overviewStore';
 import {
   readReadingsListSnapshot,
   saveReadingsListSnapshot,
 } from '@/features/readings/readingsListCache';
+import { beginSave, resetRecordFormsForTests } from '@/features/recording/formStore';
+import { readDraft, writeDraft } from '@/features/recording/recordDraft';
 import { AuthProvider } from './AuthProvider';
 import { useAuth } from './auth-context';
 
 vi.mock('@/features/dashboard/useDashboardData', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/features/dashboard/useDashboardData')>();
   return { ...actual, clearDashboardCache: vi.fn(actual.clearDashboardCache) };
+});
+
+vi.mock('@/features/overview/overviewStore', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/features/overview/overviewStore')>();
+  return { ...actual, clearOverview: vi.fn(actual.clearOverview) };
 });
 
 const ME_SNAPSHOT_KEY = 'offline.me';
@@ -230,6 +238,87 @@ describe('AuthProvider — logout()', () => {
     await waitFor(() => expect(localStorage.getItem(ME_SNAPSHOT_KEY)).toBeNull());
     expect(clearDashboardCache).toHaveBeenCalled();
     expect(readReadingsListSnapshot('default')).toBeNull();
+  });
+
+  it('Abmelden leert die Übersicht', async () => {
+    server.use(
+      http.get('/api/v1/auth/me', () => HttpResponse.json(testMe)),
+      http.post('/api/v1/auth/logout', () => new HttpResponse(null, { status: 204 })),
+    );
+    render(
+      <AuthProvider>
+        <LogoutProbe />
+      </AuthProvider>,
+    );
+    expect(await screen.findByText('user:katrin')).toBeInTheDocument();
+    expect(clearOverview).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Abmelden' }));
+
+    await waitFor(() => expect(clearOverview).toHaveBeenCalled());
+  });
+});
+
+describe('AuthProvider — gemerkte Eingaben', () => {
+  const TODAY = '2026-07-10';
+  const draft = { values: { 100: '12' }, time: { kind: 'now' as const }, note: '' };
+  const unauthorized = () =>
+    HttpResponse.json({ title: 'Unauthorized', status: 401 }, { status: 401 });
+
+  beforeEach(() => writeDraft(testMe.id, 1, draft, TODAY));
+  afterEach(() => {
+    sessionStorage.clear();
+    resetRecordFormsForTests();
+  });
+
+  it('Abmelden löscht Entwürfe', async () => {
+    server.use(
+      http.get('/api/v1/auth/me', () => HttpResponse.json(testMe)),
+      http.post('/api/v1/auth/logout', () => new HttpResponse(null, { status: 204 })),
+    );
+    render(
+      <AuthProvider>
+        <LogoutProbe />
+      </AuthProvider>,
+    );
+    expect(await screen.findByText('user:katrin')).toBeInTheDocument();
+    expect(readDraft(testMe.id, 1, TODAY)).toEqual(draft);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Abmelden' }));
+
+    await waitFor(() => expect(readDraft(testMe.id, 1, TODAY)).toBeNull());
+  });
+
+  it.each([
+    ['Abmelden', <LogoutProbe key="a" />],
+    ['Anmelden', <LoginProbe key="b" username="jonas" />],
+  ])('%s bricht ein laufendes Speichern des bisherigen Benutzers ab', async (button, probe) => {
+    server.use(
+      http.get('/api/v1/auth/me', () => HttpResponse.json(testMe)),
+      http.post('/api/v1/auth/logout', () => new HttpResponse(null, { status: 204 })),
+      http.post('/api/v1/auth/login', () =>
+        HttpResponse.json({ requires_2fa: false, me: { ...testMe, id: 8, username: 'jonas' } }),
+      ),
+    );
+    render(<AuthProvider>{probe}</AuthProvider>);
+    expect(await screen.findByText('user:katrin')).toBeInTheDocument();
+    const run = beginSave({ userId: testMe.id, mpId: 1 }, '2026-07-10T12:00');
+    expect(run.isCurrent()).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: button }));
+
+    await waitFor(() => expect(run.isCurrent()).toBe(false));
+  });
+
+  it('abgelaufene Sitzung lässt Entwürfe stehen', async () => {
+    server.use(http.get('/api/v1/auth/me', unauthorized));
+    render(
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>,
+    );
+    expect(await screen.findByText('kein-user')).toBeInTheDocument();
+    expect(readDraft(testMe.id, 1, TODAY)).toEqual(draft);
   });
 });
 

@@ -2,6 +2,14 @@
 
 /* Dark-Mode per Klasse am <html> (wie bisher ``darkMode: 'class'``). */
 @custom-variant dark (&:where(.dark, .dark *));
+/* Handy mit offener Bildschirmtastatur (`useKeyboardInset`). */
+@custom-variant keyboard {
+  @media (max-width: 767.98px) {
+    :root[data-keyboard='open'] & {
+      @slot;
+    }
+  }
+}
 
 /* ===========================================================
    Tailwind-Theme (vormals tailwind.config.ts)
@@ -358,12 +366,26 @@
   border-radius: inherit;
 }
 
+/* Den Fokus setzt hier nur ein Skript, zum Vorlesen; bedienen lässt sich nichts. */
+:is(h1, h2, h3)[tabindex='-1']:focus-visible {
+  outline: none;
+}
+
 /* Textfeld und Auswahl: der Rahmen liegt um die ganze Kapsel, nicht um das Feld darin. */
 .field-box:has(> :is(input, select):focus-visible) {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
 .field-box > :is(input, select):focus-visible {
+  outline: none;
+}
+
+/* Zeilenkopf der Monatstabelle: Um den Namen läge der Rahmen auf Einheit und „Fällig“. */
+.row-head:has(> div > a:focus-visible) {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.row-head > div > a:focus-visible {
   outline: none;
 }
 

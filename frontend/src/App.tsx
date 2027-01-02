@@ -22,15 +22,16 @@ import { canRecord } from '@/lib/permissions';
 import { useAuth } from '@/features/auth/auth-context';
 import { ReaderQrRedirect } from '@/features/scanner/ReaderQrRedirect';
 import { ChangePasswordPage } from '@/features/auth/ChangePasswordPage';
+import { RecordRoute } from '@/features/recording/RecordRoute';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { TwoFactorSetupPage } from '@/features/auth/TwoFactorSetupPage';
 import { AdminLayout } from '@/features/admin/AdminLayout';
 
-const DashboardPage = lazy(() =>
-  import('@/features/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage })),
+const OverviewPage = lazy(() =>
+  import('@/features/overview/OverviewPage').then((m) => ({ default: m.OverviewPage })),
 );
-const RecordReadingPage = lazy(() =>
-  import('@/features/readings/RecordReadingPage').then((m) => ({ default: m.RecordReadingPage })),
+const RecordPage = lazy(() =>
+  import('@/features/recording/RecordPage').then((m) => ({ default: m.RecordPage })),
 );
 const ReadingsListPage = lazy(() =>
   import('@/features/readings/ReadingsListPage').then((m) => ({ default: m.ReadingsListPage })),
@@ -160,8 +161,8 @@ const PendingSyncPage = lazy(() =>
 const MorePage = lazy(() =>
   import('@/features/more/MorePage').then((m) => ({ default: m.MorePage })),
 );
-const ReportsPage = lazy(() =>
-  import('@/features/reports/ReportsPage').then((m) => ({ default: m.ReportsPage })),
+const AnalysisPage = lazy(() =>
+  import('@/features/analysis/AnalysisPage').then((m) => ({ default: m.AnalysisPage })),
 );
 const VirtualPointDetailPage = lazy(() =>
   import('@/features/virtual-points/VirtualPointDetailPage').then((m) => ({
@@ -259,25 +260,28 @@ export function App() {
     <AppShell>
       <Suspense fallback={<RouteFallback />}>
         <Routes>
-          <Route path="/" element={<DashboardPage />} />
+          <Route path="/" element={<OverviewPage />} />
           <Route
             path="/erfassen"
             element={
               <RecorderOnly>
-                <RecordReadingPage />
+                <RecordRoute>
+                  <RecordPage />
+                </RecordRoute>
               </RecorderOnly>
             }
           />
           <Route path="/q/:token" element={<QrShortRedirect />} />
           <Route path="/erfassungen" element={<ReadingsListPage />} />
-          <Route path="/auswertungen" element={<ReportsPage />} />
+          <Route path="/auswertungen" element={<AnalysisPage />} />
           {/* Detail einer verrechneten Messstelle — kein AdminOnly: das
               Backend liefert 404, wenn der Recorder keinen Vollzugriff hat. */}
           <Route path="/verrechnung/:id" element={<VirtualPointDetailPage />} />
           <Route path="/sync" element={<PendingSyncPage />} />
           <Route path="/mehr" element={<MorePage />} />
           <Route path="/passwort-aendern" element={<ChangePasswordPage />} />
-          <Route path="/2fa-einrichten" element={<TwoFactorSetupPage />} />
+          {/* Nach der erzwungenen Einrichtung steht diese Adresse noch im Browser. */}
+          <Route path="/2fa-einrichten" element={<Navigate to="/" replace />} />
 
           {/* Abrechnungsmodul: Admins und Benutzer mit dem Merkmal „darf abrechnen". Eigener
               Block, damit das Merkmal nicht die uebrige Verwaltung oeffnet. */}

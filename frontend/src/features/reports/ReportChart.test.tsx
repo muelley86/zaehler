@@ -17,6 +17,7 @@ const CATEGORICAL: ReportChartGroup = {
   unit: 'kWh',
   mode: 'categorical',
   seriesKeys: ['value'],
+  totalSeries: 2,
   labelOf: { value: 'Verbrauch' },
   data: [
     { x: 'Halle', value: 120 },
@@ -30,6 +31,7 @@ const TIMESERIES: ReportChartGroup = {
   unit: 'm³',
   mode: 'timeseries',
   seriesKeys: ['r|1|Garten|water|m³|bezug', 'r|2|Haus|water|m³|bezug'],
+  totalSeries: 2,
   labelOf: { 'r|1|Garten|water|m³|bezug': 'Garten', 'r|2|Haus|water|m³|bezug': 'Haus' },
   data: [
     { x: '2026-08-31', 'r|1|Garten|water|m³|bezug': 5, 'r|2|Haus|water|m³|bezug': 8 },

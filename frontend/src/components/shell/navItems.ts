@@ -25,11 +25,12 @@ export interface ShellNavItem {
   end?: true;
 }
 
+export const HOME_PATH = '/';
 export const RECORD_PATH = '/erfassen';
 export const MORE_PATH = '/mehr';
 const BILLING_PATH = '/admin/abrechnungskreise';
 
-const HOME: ShellNavItem = { to: '/', label: 'Übersicht', icon: LayoutDashboard, end: true };
+const HOME: ShellNavItem = { to: HOME_PATH, label: 'Übersicht', icon: LayoutDashboard, end: true };
 const READINGS: ShellNavItem = { to: '/erfassungen', label: 'Erfassungen', icon: ClipboardList };
 const RECORD: ShellNavItem = { to: RECORD_PATH, label: 'Erfassen', icon: Plus };
 const REPORTS: ShellNavItem = { to: '/auswertungen', label: 'Auswertungen', icon: BarChart3 };
@@ -44,11 +45,22 @@ export function tabItems(me: Me | null): ShellNavItem[] {
   return [HOME, READINGS, ...(canRecord(me) ? [RECORD] : []), REPORTS, MORE];
 }
 
-/** Einträge der Leiste links. Admins erreichen die Abrechnung über die Verwaltung. */
-export function railItems(me: Me | null): ShellNavItem[] {
+/**
+ * Einträge der Leiste links. Admins erreichen die Abrechnung über die Verwaltung.
+ * `wide`: Erfassen ist dann die Spalte der Übersicht.
+ */
+export function railItems(me: Me | null, wide: boolean): ShellNavItem[] {
   const extra = me?.role === 'admin' ? [ADMIN] : me?.can_billing ? [BILLING] : [];
-  return [HOME, ...(canRecord(me) ? [RECORD] : []), READINGS, REPORTS, ...extra];
+  return [HOME, ...(canRecord(me) && !wide ? [RECORD] : []), READINGS, REPORTS, ...extra];
 }
+
+/**
+ * Vom offenen Formular (`/erfassen?mp=…`) führt „Erfassen“ zu Rundgang oder Auswahl,
+ * von der gewählten Messstelle (`/?mp=…`) „Übersicht“ zum Anfang. Das ersetzt den
+ * Eintrag im Verlauf, damit „Zurück“ nicht durch alle Zähler geht.
+ */
+export const replaceForm = (to: string, pathname: string): { replace?: true } =>
+  to === pathname && (to === RECORD_PATH || to === HOME_PATH) ? { replace: true } : {};
 
 /** Der Router behandelt `/admin/` wie `/admin`, hier muss es auch so sein. */
 function withoutTrailingSlash(pathname: string): string {

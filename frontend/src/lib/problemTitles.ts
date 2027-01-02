@@ -72,3 +72,12 @@ const TITEL: Record<string, string> = {
 export function problemTitleDe(title: string): string {
   return TITEL[title] ?? title;
 }
+
+/** Begründungen des Backends, die Namen aus der Schnittstelle enthalten. */
+const DETAIL: Record<string, string> = {
+  'from_at darf nicht nach to_at liegen.': 'Das Von-Datum darf nicht nach dem Bis-Datum liegen.',
+};
+
+export function problemDetailDe(detail: string): string {
+  return DETAIL[detail] ?? detail;
+}

@@ -4,7 +4,7 @@
  * auf der Verdrahtung des Switches mit dem FilterPrefs-Context.
  */
 
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { renderWithRouter } from '@/tests/render';
@@ -54,14 +54,13 @@ describe('MorePage — Filter merken', () => {
 describe('MorePage — Abmelden', () => {
   it('meldet einen fehlgeschlagenen Logout statt still Erfolg vorzutäuschen', async () => {
     logout.mockRejectedValue(new Error('Netzwerkfehler'));
-    const alert = vi.spyOn(window, 'alert').mockImplementation(() => undefined);
     renderWithRouter(<MorePage />);
 
     fireEvent.click(screen.getByText('Abmelden'));
 
-    await waitFor(() =>
-      expect(alert).toHaveBeenCalledWith(expect.stringContaining('Abmelden fehlgeschlagen')),
-    );
+    expect(
+      await screen.findByRole('dialog', { name: 'Abmelden fehlgeschlagen' }),
+    ).toBeInTheDocument();
   });
 });
 
@@ -99,5 +98,23 @@ describe('MorePage — Abrechnung', () => {
 
     expect(screen.getByRole('link', { name: /Verwaltung/ })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Abrechnung/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('MorePage — Reihenfolge', () => {
+  it('führt von der Verwaltung über die Einstellungen zum Abmelden und zur Version', () => {
+    const { container } = renderWithRouter(<MorePage />);
+    const text = container.textContent ?? '';
+    const order = [
+      'Verwaltung',
+      'Darstellung',
+      'Filter merken',
+      'Synchronisierung',
+      'Passwort ändern',
+      'Abmelden',
+      'self-hosted',
+    ].map((t) => text.indexOf(t));
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 });
