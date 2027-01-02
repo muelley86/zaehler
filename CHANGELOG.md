@@ -10,6 +10,14 @@ Ab v1.0.0 wird dieses File **automatisch** von
 generiert. Manuelle Einträge bitte oberhalb der nächsten Tag-Zeile
 ergänzen, sonst werden sie beim nächsten Lauf überschrieben.
 
+## [2.102.1](https://github.com/muelley86/zaehler/compare/v2.102.0...v2.102.1) (2027-01-02)
+
+
+### Fehlerbehebungen
+
+* **backend:** Zählerüberlauf bei Ständen über dem Höchstwert richtig berechnen ([ee28099](https://github.com/muelley86/zaehler/commit/ee280999eb03de61c3c5ab82056914a7227882db))
+* Zählerüberlauf bei Ständen über dem Höchstwert ([2e6f676](https://github.com/muelley86/zaehler/commit/2e6f6768c547aaf6053725ab084623e97ac8d4bc))
+
 ## [2.102.0](https://github.com/muelley86/zaehler/compare/v2.101.0...v2.102.0) (2027-01-02)
 
 
