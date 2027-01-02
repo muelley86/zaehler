@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { dashboardItem } from '@/features/dashboard/testFixtures';
 
-import { dueInRoundOrder, isItemDue } from './dueOrder';
+import { inRoundOrder, isItemDue } from './dueOrder';
 import type { OverviewItem } from './monthTable';
 
 const NOW = new Date('2027-01-15T12:00');
@@ -14,7 +14,7 @@ function item(overrides: Partial<OverviewItem> = {}): OverviewItem {
 const at = (id: number, name: string, main: string | null, location: string | null): OverviewItem =>
   item({ id, name, main_location_name: main, location_name: location });
 
-describe('dueInRoundOrder', () => {
+describe('inRoundOrder', () => {
   it('fällige nach Hauptstandort, Standort, Name; ohne Angabe zuletzt', () => {
     const items = [
       at(1, 'ohne alles', null, null),
@@ -25,7 +25,8 @@ describe('dueInRoundOrder', () => {
       at(6, 'Werk', 'Garten', 'Zaun'),
       item({ id: 7, name: 'abgelesen', last_reading_at: '2027-01-14T12:00:00' }),
     ];
-    expect(dueInRoundOrder(items, NOW).map((i) => i.id)).toEqual([6, 5, 3, 2, 4, 1]);
+    const due = items.filter((one) => isItemDue(one, NOW));
+    expect(inRoundOrder(due).map((i) => i.id)).toEqual([6, 5, 3, 2, 4, 1]);
     expect(items[0]!.id).toBe(1);
   });
 });

@@ -28,6 +28,8 @@ interface RecordColumnProps extends RecordColumnSource, Omit<ColumnSelection, 'i
   box: RefObject<HTMLElement | null>;
   months: string[];
   now: Date;
+  /** `false`: Die Messstellen stehen ohne ihre Verbräuche da. */
+  loaded: boolean;
   /** Wie oft der Benutzer in der Tabelle gewählt hat: Der Hinweis zum Code gilt dann nicht mehr. */
   picks: number;
 }
@@ -56,7 +58,7 @@ function usePublishedHeight(box: RefObject<HTMLElement | null>): void {
 type Column = ReturnType<typeof useRecordColumn>;
 
 export function RecordColumn(props: RecordColumnProps) {
-  const { box, item, months, now, picks } = props;
+  const { box, item, months, now, loaded, picks } = props;
   const isRecorder = canRecord(useAuth().me);
   const column = useRecordColumn(props);
   const { view, pending, qr } = column;
@@ -85,7 +87,7 @@ export function RecordColumn(props: RecordColumnProps) {
           mpId={item.id}
           mp={view.kind === 'form' ? view.mp : undefined}
         />
-        <MonthUsage item={item} months={months} now={now} />
+        <MonthUsage item={item} months={months} now={now} loaded={loaded} />
         <DetailLink item={item} />
       </div>
     </aside>

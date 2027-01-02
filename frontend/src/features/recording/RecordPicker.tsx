@@ -4,7 +4,7 @@ import { useRef } from 'react';
 import { QrCode } from 'lucide-react';
 
 import { Button, TextField } from '@/components/ui';
-import { compareNames, dueInRoundOrder, latestReadingAt } from '@/features/overview/dueOrder';
+import { compareNames, inRoundOrder, latestReadingAt } from '@/features/overview/dueOrder';
 import type { OverviewItem } from '@/features/overview/monthTable';
 import { PointRow, PointSection } from '@/features/overview/PointRows';
 import type { MeasuringPointRead } from '@/lib/types';
@@ -15,6 +15,8 @@ interface RecordPickerProps {
   /** Ablesbare Messstellen. */
   points: MeasuringPointRead[];
   items: OverviewItem[];
+  /** Dieselbe Regel wie in der Übersicht, siehe `useOpenPoints`. */
+  isDue: (item: OverviewItem) => boolean;
   query: string;
   onQuery: (query: string) => void;
   onScan: () => void;
@@ -43,9 +45,9 @@ function matches(mp: MeasuringPointRead, query: string): boolean {
 }
 
 /** Fällige in der Reihenfolge des Rundgangs, die übrigen nach Name. */
-function splitByDue(points: MeasuringPointRead[], items: OverviewItem[]) {
+function splitByDue(points: MeasuringPointRead[], dueItems: OverviewItem[]) {
   const byId = new Map(points.map((mp) => [mp.id, mp]));
-  const due = dueInRoundOrder(items, new Date()).flatMap(({ id }) => byId.get(id) ?? []);
+  const due = inRoundOrder(dueItems).flatMap(({ id }) => byId.get(id) ?? []);
   const dueIds = new Set(due.map(({ id }) => id));
   const others = points
     .filter(({ id }) => !dueIds.has(id))
@@ -54,10 +56,10 @@ function splitByDue(points: MeasuringPointRead[], items: OverviewItem[]) {
 }
 
 export function RecordPicker(props: RecordPickerProps) {
-  const { points, items, query, onQuery, onScan, onPick } = props;
+  const { points, items, isDue, query, onQuery, onScan, onPick } = props;
   const searchRef = useRef<HTMLInputElement>(null);
   const found = points.filter((mp) => matches(mp, query.trim()));
-  const { due, others } = splitByDue(found, items);
+  const { due, others } = splitByDue(found, items.filter(isDue));
   const readAt = new Map(items.map((item) => [item.id, latestReadingAt(item)]));
   const searching = query.trim() !== '';
 

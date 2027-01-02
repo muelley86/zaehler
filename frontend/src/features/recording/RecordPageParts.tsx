@@ -70,7 +70,7 @@ export function ParamWarning({ text, onClose, onList }: ParamWarningProps) {
             Zur Liste
           </Button>
         ) : null}
-        <Button size="sm" variant="plain" onClick={onClose} aria-label="Hinweis schließen">
+        <Button size="sm" variant="plain" onClick={onClose} aria-label="OK, Hinweis schließen">
           OK
         </Button>
       </div>

@@ -91,7 +91,7 @@ function RowHead({ row, href, link, selected, showDue }: RowHeadProps) {
       scope="row"
       className="relative border-b-hairline border-separator p-0 text-left align-middle font-medium tracking-normal @min-[52rem]:static"
     >
-      <div className="absolute top-0 left-0 flex h-10 w-[100cqw] items-center gap-2 px-1 text-caption md:h-8 @min-[52rem]:static @min-[52rem]:h-auto @min-[52rem]:w-auto @min-[52rem]:py-1">
+      <div className="row-head absolute top-0 left-0 flex h-10 w-[100cqw] items-center gap-2 px-1 text-caption md:h-8 @min-[52rem]:static @min-[52rem]:h-auto @min-[52rem]:w-auto @min-[52rem]:py-1">
         <TypeBadge type={row.type} size="sm" />
         <div className="flex min-w-0 flex-1 items-center gap-x-2 @min-[52rem]:flex-wrap">
           <Link

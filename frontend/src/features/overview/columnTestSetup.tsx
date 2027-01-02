@@ -18,6 +18,7 @@ import { OverviewPage } from './OverviewPage';
 
 export const WIDE = 1280;
 export const TABLET = 1024;
+export const PHONE = 390;
 
 /** `resize` wechselt die Breite, wie beim Drehen des Geräts. */
 export function mockWidth(initial: number): { resize: (width: number) => void } {

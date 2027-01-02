@@ -140,7 +140,7 @@ describe('Adresse', () => {
     const { user } = openPage(`/erfassen?mp=${mp}`);
     expect(await screen.findByTestId('record-param-warning')).toHaveTextContent(text);
     expect(names()).toHaveLength(4);
-    await user.click(button('Hinweis schließen'));
+    await user.click(button('OK, Hinweis schließen'));
     expect(screen.queryByTestId('record-param-warning')).not.toBeInTheDocument();
     expect(names()).toHaveLength(4);
   });

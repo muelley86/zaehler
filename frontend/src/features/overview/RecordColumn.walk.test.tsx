@@ -22,6 +22,7 @@ import { resetOfflineDbForTests } from '@/lib/offline/db';
 import { server } from '@/tests/server';
 
 import {
+  PHONE,
   TABLET,
   WIDE,
   column,
@@ -32,7 +33,7 @@ import {
   row,
 } from './columnTestSetup';
 import * as cells from './MonthTableCells';
-import { clearOverview } from './overviewStore';
+import { clearOverview, refreshOverview } from './overviewStore';
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(2027, 0, 1, 12) });
@@ -173,6 +174,37 @@ describe('Halb gespeichert', () => {
     expect(await screen.findByRole('region', { name: '2 Zähler sind fällig' })).toBeInTheDocument();
     await user.click(button('Rundgang starten'));
     await atPoint('Brunnen');
+  });
+
+  /** Die Übersicht kennt den gesicherten Stand: Fällig ist Brunnen nur noch wegen des Rests. */
+  const overviewKnows = () => act(() => refreshOverview());
+
+  it('heißt auch in seiner Zeile der Tabelle „Fällig“, bis der Rest gesichert ist', async () => {
+    mockWidth(WIDE);
+    const { user } = await halfSave('/?mp=2');
+    await overviewKnows();
+    expect(row('Brunnen').closest('tr')).toHaveTextContent('Fällig');
+    await user.click(button('Trotzdem speichern'));
+    await atPoint('Carport');
+    await waitFor(() => expect(row('Brunnen').closest('tr')).not.toHaveTextContent('Fällig'));
+  });
+
+  it('heißt auch in der Liste am Handy „Fällig“', async () => {
+    mockWidth(PHONE);
+    const { user } = await halfSave('/erfassen?mp=2');
+    await user.click(button('test-zurück'));
+    await overviewKnows();
+    expect(screen.getByRole('region', { name: '2 Zähler sind fällig' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Brunnen/ })).toHaveTextContent('Fällig');
+  });
+
+  it('steht auch in der Auswahl unter „Fällig“', async () => {
+    mockWidth(PHONE);
+    const { user } = await halfSave('/erfassen?mp=2');
+    await user.click(button('Andere Messstelle'));
+    await overviewKnows();
+    const due = await screen.findByRole('region', { name: 'Fällig (2)' });
+    expect(within(due).getByRole('link', { name: /Brunnen.*Fällig/ })).toBeInTheDocument();
   });
 
   it('ein nicht fälliger bleibt auch mit zwei Durchgängen gewählt', async () => {

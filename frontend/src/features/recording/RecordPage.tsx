@@ -9,7 +9,8 @@ import { StaleDataHint } from '@/components/StaleDataHint';
 import { useAuth } from '@/features/auth/auth-context';
 import { monthWindow } from '@/features/overview/monthWindow';
 import { pointsAsItems } from '@/features/overview/snapshotItems';
-import { useOverview } from '@/features/overview/useOverview';
+import { useOpenPoints } from '@/features/overview/useOpenPoints';
+import { useNow, useOverview } from '@/features/overview/useOverview';
 import type { ScannedQr } from '@/features/scanner/parseScannedUrl';
 import { isMeasuringPointReadable } from '@/lib/readingDue';
 import type { MeasuringPointRead } from '@/lib/types';
@@ -78,7 +79,7 @@ function useRecordView() {
   const [params] = useSearchParams();
   const data = useRecordData(parseMpId(params.get('mp')));
   const { points } = data;
-  const { items, refreshing } = useOverview(monthWindow(new Date()));
+  const { items, asOf, refreshing } = useOverview(monthWindow(new Date()));
   const flow = useRoundFlow({ userId, points, items });
   // Nur das erste Laden zählt: Ein späteres darf die Ansicht nicht wegnehmen.
   const [overviewSettled, setOverviewSettled] = useState(items !== null || !refreshing);
@@ -87,7 +88,7 @@ function useRecordView() {
     ? viewOf({ params, points, round: flow.round, overviewSettled })
     : { kind: 'loading' };
   useRoundUpkeep(viewKeyOf(view), flow);
-  return { data, items, flow, view, month: parseMonth(params.get('monat')) };
+  return { data, items, asOf, flow, view, month: parseMonth(params.get('monat')) };
 }
 
 /** Wechsel der Messstelle durch Code, Zuordnung und die Knöpfe der Seite. */
@@ -126,7 +127,7 @@ function warningOf(view: RecordView, qr: ReturnType<typeof useQrToken>, toList: 
 
 /** Zustand der Seite und was die Knöpfe auslösen. */
 function useRecordPage(box: RefObject<HTMLElement | null>) {
-  const { data, items, flow, view, month } = useRecordView();
+  const { data, items, asOf, flow, view, month } = useRecordView();
   const code = { ended: (target: number | null) => afterSave.onCodeEnded(target) };
   const go = useRecordNavigation(view, code.ended);
   const qr = useQrToken({ onResolved: go.toResolved, onFailed: () => code.ended(null) });
@@ -168,7 +169,8 @@ function useRecordPage(box: RefObject<HTMLElement | null>) {
   // Erst mit der neuen Adresse, zusammen mit dem freien Formular.
   const warning = { ...shown, text: pending ? null : shown.text };
   const handlers = { walk, handleSaved, handleScanned, cancelScan };
-  return { data, items, flow, view, month, go, qr, pending, undoNotices, warning, ...handlers };
+  const shownData = { data, items, asOf, flow, view, month };
+  return { ...shownData, go, qr, pending, undoNotices, warning, ...handlers };
 }
 
 type Page = ReturnType<typeof useRecordPage>;
@@ -232,7 +234,8 @@ interface ListViewProps {
 }
 
 function ListView({ page, recordable, query, onQuery, onScan }: ListViewProps) {
-  const { flow, items, walk, qr } = page;
+  const { flow, items, asOf, walk, qr } = page;
+  const { isDue } = useOpenPoints(useNow(), asOf);
   if (recordable.length === 0) return <NothingToRecord />;
   return (
     <>
@@ -240,6 +243,7 @@ function ListView({ page, recordable, query, onQuery, onScan }: ListViewProps) {
       <RecordPicker
         points={recordable}
         items={items ?? pointsAsItems(recordable)}
+        isDue={isDue}
         query={query}
         onQuery={onQuery}
         onScan={onScan}

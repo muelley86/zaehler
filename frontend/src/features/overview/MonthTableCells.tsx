@@ -11,6 +11,7 @@ import { formatCell, type MonthCell } from './monthTable';
 import { monthLabel } from './monthWindow';
 
 const PENDING_HINT = 'Offline erfasst, noch nicht übertragen';
+const UNLOADED = 'nicht geladen';
 /** So viele Stellen behält die Summe in `monthTable.ts`. */
 const EXACT = { maximumFractionDigits: 6 };
 
@@ -31,11 +32,11 @@ interface MonthValueProps {
 export function MonthValue({ cell, unit, lastReadingAt }: MonthValueProps) {
   const { state, value, share } = cell;
   if (value === null) {
-    const pending = state === 'pending';
+    const hint = state === 'pending' ? PENDING_HINT : state === 'unloaded' ? UNLOADED : undefined;
     return (
-      <div className={cx(VALUE_BOX, 'text-tertiary')} title={pending ? PENDING_HINT : undefined}>
-        <span aria-hidden>{pending ? '…' : '–'}</span>
-        <span className="sr-only">{pending ? PENDING_HINT : 'keine Daten'}</span>
+      <div className={cx(VALUE_BOX, 'text-tertiary')} title={hint}>
+        <span aria-hidden>{state === 'pending' ? '…' : '–'}</span>
+        <span className="sr-only">{hint ?? 'keine Daten'}</span>
       </div>
     );
   }

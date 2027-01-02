@@ -18,15 +18,20 @@ interface MonthUsageProps {
   item: OverviewItem;
   months: string[];
   now: Date;
+  /** `false`: Die Übersicht ist nicht geladen, die Werte sind nur unbekannt. */
+  loaded: boolean;
 }
 
-export const MonthUsage = memo(function MonthUsage({ item, months, now }: MonthUsageProps) {
+export const MonthUsage = memo(function MonthUsage(props: MonthUsageProps) {
+  const { item, months, now, loaded } = props;
   const rows = useMemo(() => itemRows(item, months, now), [item, months, now]);
   const withValues = rows.filter(({ cells }) => cells.some(({ value }) => value !== null));
   return (
     <ColumnSection title="Verbrauch je Monat">
       {withValues.length === 0 ? (
-        <p className="text-body-sm text-secondary">Keine Monatswerte in diesem Zeitraum.</p>
+        <p className="text-body-sm text-secondary">
+          {loaded ? 'Keine Monatswerte in diesem Zeitraum.' : 'Die Monatswerte sind nicht geladen.'}
+        </p>
       ) : (
         withValues.map((row) => <RowBars key={row.key} row={row} />)
       )}

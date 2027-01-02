@@ -65,6 +65,9 @@ describe('NavRail — Anzahl Fälliger', () => {
     renderRail();
     const link = await screen.findByRole('link', { name: 'Übersicht, 3 fällig' });
     expect(link).toHaveAttribute('href', '/');
+    // Der sichtbare Text bildet den Namen: Sprachsteuerung findet „Übersicht“ und „3“.
+    expect(link).not.toHaveAttribute('aria-label');
+    expect(link).toHaveTextContent('Übersicht, 3 fällig');
     expect(screen.getByText('3')).toHaveClass('num', 'bg-action', 'text-on-action');
   });
 

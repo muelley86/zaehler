@@ -91,7 +91,7 @@ describe('Auswahl', () => {
     await atPoint('Brunnen');
     expect(address()).toBe('/?mp=99');
     expect(screen.getByTestId('record-param-warning')).toHaveTextContent('ID 99');
-    await user.click(button('Hinweis schließen'));
+    await user.click(button('OK, Hinweis schließen'));
     expect(screen.queryByTestId('record-param-warning')).toBeNull();
     expect(address()).toBe('/');
   });

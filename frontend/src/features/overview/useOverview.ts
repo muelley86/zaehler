@@ -36,6 +36,12 @@ export interface Overview {
   retry: () => void;
 }
 
+/** Ohne sie stammen die Messstellen aus Abbild oder Liste: Werte sind nur nicht geladen. */
+export const hasConsumption = ({
+  snapshotOnly,
+  pointsOnly,
+}: Pick<Overview, 'snapshotOnly' | 'pointsOnly'>): boolean => !snapshotOnly && !pointsOnly;
+
 export function useOverview(range: MonthWindow, enabled = true): Overview {
   const { me } = useAuth();
   const userId = me?.id;

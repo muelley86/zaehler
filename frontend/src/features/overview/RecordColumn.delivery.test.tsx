@@ -178,6 +178,27 @@ describe('Laufendes Senden', () => {
     expect(button('Lieferung speichern')).toBeEnabled();
   });
 
+  it('ohne Verbindung nennt der Fehler den Grund', async () => {
+    mockWidth(WIDE);
+    const { post } = await sendDelivery();
+    post.answer(HttpResponse.error());
+    expect(
+      await screen.findByText('Konnte Lieferung nicht erfassen. Server nicht erreichbar.'),
+    ).toBeInTheDocument();
+    expectDelivery();
+  });
+
+  it('eine unlesbare Menge nennt weiter den genauen Fehler', async () => {
+    mockWidth(WIDE);
+    const post = holdDelivery();
+    const { user } = await fillDelivery();
+    await user.clear(amount());
+    await user.type(amount(), '5,5,5');
+    await user.click(button('Lieferung speichern'));
+    expect(await screen.findByText('Keine gültige Zahl: 5,5,5')).toBeInTheDocument();
+    expect(post.handler).not.toHaveBeenCalled();
+  });
+
   it('wer wechselt und zurückkommt, kann nicht noch einmal senden', async () => {
     mockWidth(WIDE);
     const { user, post } = await sendDelivery();

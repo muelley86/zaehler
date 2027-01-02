@@ -1,7 +1,7 @@
 /** Lieferung eingeben und senden; läuft wie das Speichern der Stände ohne Ansicht weiter. */
 
 import { refreshOverview } from '@/features/overview/overviewStore';
-import { ApiError, api } from '@/lib/api';
+import { api, errorMessage } from '@/lib/api';
 import { formatDateTimeDe, formatDe, localInputToIso, nowForInput, parseDe } from '@/lib/format';
 import type { DeliveryRead } from '@/lib/types';
 
@@ -27,10 +27,8 @@ export function editDelivery(key: FormKey, change: Partial<DeliveryInput>): void
   }));
 }
 
-function errorText(err: unknown): string {
-  if (err instanceof ApiError) return err.problem.detail ?? err.problem.title;
-  return err instanceof RangeError ? err.message : 'Konnte Lieferung nicht erfassen.';
-}
+const errorText = (err: unknown): string =>
+  err instanceof RangeError ? err.message : errorMessage(err, 'Konnte Lieferung nicht erfassen.');
 
 const successText = ({ amount, delivery_at }: DeliveryRead): string =>
   `Lieferung gespeichert: ${formatDe(amount)} (${formatDateTimeDe(delivery_at)}).`;

@@ -70,7 +70,6 @@ export function NavRail({
               onClick={(e) => tapTab(to, e)}
               {...replaceForm(to, pathname)}
               className={itemClass}
-              aria-label={due > 0 ? `${label}, ${due} fällig` : undefined}
               {...(label === 'Abrechnung' ? { 'data-testid': 'sidebar-billing' } : {})}
             >
               {to === RECORD_PATH ? (
@@ -82,12 +81,13 @@ export function NavRail({
               )}
               {label}
               {due > 0 ? (
-                <span
-                  aria-hidden
-                  className="num absolute top-1 right-3 flex h-5 min-w-5 items-center justify-center rounded-full bg-action px-1 text-micro font-bold text-on-action ring-2 ring-brand"
-                >
-                  {due}
-                </span>
+                <>
+                  <span className="sr-only">,</span>{' '}
+                  <span className="num absolute top-1 right-3 flex h-5 min-w-5 items-center justify-center rounded-full bg-action px-1 text-micro font-bold text-on-action ring-2 ring-brand">
+                    {due}
+                  </span>{' '}
+                  <span className="sr-only">fällig</span>
+                </>
               ) : null}
             </NavLink>
           );

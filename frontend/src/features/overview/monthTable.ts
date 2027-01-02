@@ -16,7 +16,7 @@ import { compareNames, isItemDue } from './dueOrder';
 import { dayKey, monthKey } from './monthWindow';
 
 export type OverviewItem = DashboardMeasuringPoint & { pending_reading_at: string | null };
-export type CellState = 'full' | 'partial' | 'gap' | 'open' | 'pending' | 'none';
+export type CellState = 'full' | 'partial' | 'gap' | 'open' | 'pending' | 'none' | 'unloaded';
 
 export interface MonthCell {
   month: string;
@@ -106,7 +106,7 @@ interface ItemContext {
   due: boolean;
 }
 
-function contextOf(item: OverviewItem, now: Date): ItemContext {
+function contextOf(item: OverviewItem, now: Date, due: boolean): ItemContext {
   const { last_reading_at: last, pending_reading_at: pending } = item;
   const months = item.consumption.map((p) => p.period_start.slice(0, 7)).sort();
   return {
@@ -114,7 +114,7 @@ function contextOf(item: OverviewItem, now: Date): ItemContext {
     pendingMonth: pending === null ? null : monthKey(new Date(pending)),
     lastValueMonth: months.at(-1) ?? null,
     currentMonth: monthKey(now),
-    due: isItemDue(item, now),
+    due,
   };
 }
 
@@ -157,12 +157,26 @@ function gapMonthOf(cells: MonthCell[], currentMonth: string): string | null {
   return closed.at(-1)?.month ?? null;
 }
 
-export function itemRows(item: OverviewItem, months: string[], now: Date): MonthRow[] {
-  const ctx = contextOf(item, now);
+export interface RowOptions {
+  /** Dieselbe Regel wie im Kopf der Übersicht (`useOpenPoints`); ohne Angabe nach Ablesung. */
+  isDue?: (item: OverviewItem) => boolean;
+  /** `false`: Die Verbräuche fehlen nur, weil die Übersicht nicht geladen ist. */
+  loaded?: boolean;
+}
+
+export function itemRows(
+  item: OverviewItem,
+  months: string[],
+  now: Date,
+  { isDue = (one) => isItemDue(one, now), loaded = true }: RowOptions = {},
+): MonthRow[] {
+  const ctx = contextOf(item, now, isDue(item));
+  const unknown = (state: CellState): CellState =>
+    state === 'none' && !loaded ? 'unloaded' : state;
   return channelsOf(item.registers, item.consumption).map(({ unit, direction, active, values }) => {
     const cells = cellsOf(months, values, (month, hasValue) =>
       // Ohne aktives Register lässt sich nichts nachtragen.
-      hasValue || active ? stateOf(month, hasValue, ctx) : 'none',
+      unknown(hasValue || active ? stateOf(month, hasValue, ctx) : 'none'),
     );
     return {
       key: `mp-${item.id}-${direction}-${unit}`,
@@ -226,11 +240,12 @@ export function buildMonthGroups(
   virtual: DashboardVirtualMeasuringPoint[],
   months: string[],
   now: Date,
+  options: RowOptions = {},
 ): MonthGroup[] {
   const groups = groupByLocation(items).map(({ key, label, items: located }) => ({
     key,
     label,
-    rows: located.flatMap((item) => itemRows(item, months, now)),
+    rows: located.flatMap((item) => itemRows(item, months, now, options)),
   }));
   if (virtual.length === 0) return groups;
   const rows = byName(virtual).flatMap((item) => virtualRows(item, months));

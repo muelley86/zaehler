@@ -34,6 +34,3 @@ export const inRoundOrder = (items: OverviewItem[]): OverviewItem[] =>
       compareNames(a.location_name, b.location_name) ||
       compareNames(a.name, b.name),
   );
-
-export const dueInRoundOrder = (items: OverviewItem[], now: Date): OverviewItem[] =>
-  inRoundOrder(items.filter((item) => isItemDue(item, now)));

@@ -212,7 +212,7 @@ async function fromSnapshot({ id, role }: User): Promise<OverviewEntry | null> {
   };
 }
 
-/** Antwortet nur `/dashboard` nicht, lässt sich mit der Liste der Messstellen weiter erfassen. */
+/** Antwortet `/dashboard` nicht und gibt es kein Abbild, lässt sich mit der Liste der Messstellen weiter erfassen. */
 async function fromPoints({ role }: User, request: number): Promise<OverviewEntry | null> {
   try {
     const { data, servedAt, fromCache } =
@@ -242,10 +242,13 @@ async function fetchEntry(
   } catch (err) {
     const error = errorMessage(err, LOAD_ERROR);
     const noServerData = previous.items === null || previous.snapshotOnly || previous.pointsOnly;
-    if (noServerData && user !== null) {
-      const isOffline = err instanceof NetworkError;
-      const fallback = isOffline ? await fromSnapshot(user) : await fromPoints(user, request);
-      if (fallback) return { ...fallback, error: isOffline ? null : error };
+    const current = user;
+    if (noServerData && current !== null) {
+      const snapshot = err instanceof NetworkError ? await fromSnapshot(current) : null;
+      // Ohne Netz erwartet: Das Abbild trägt, seinen Stand nennt die Seite.
+      if (snapshot) return snapshot;
+      const points = await fromPoints(current, request);
+      if (points) return { ...points, error };
     }
     return { ...previous, refreshing: false, error, fetchedAt: 0 };
   }

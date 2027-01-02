@@ -17,7 +17,8 @@ import { LoadError } from './OverviewParts';
 import { columnGapHref, gapHref } from './rowLinks';
 import type { MonthPages } from './useMonthPages';
 import type { MonthView, ShownMonths } from './useMonthView';
-import { useNow } from './useOverview';
+import { useOpenPoints } from './useOpenPoints';
+import { hasConsumption, useNow } from './useOverview';
 
 /** „Juni bis September 2026“, über den Jahreswechsel mit beiden Jahren. */
 function rangeLabel(months: string[]): string {
@@ -73,9 +74,11 @@ export function MonthPanel(props: MonthPanelProps) {
   const { me } = useAuth();
   const { months, overview } = shown;
   const now = useNow();
+  const { isDue } = useOpenPoints(now, overview.asOf);
+  const loaded = hasConsumption(overview);
   const groups = useMemo(
-    () => buildMonthGroups(items, virtualItems, months, now),
-    [items, virtualItems, months, now],
+    () => buildMonthGroups(items, virtualItems, months, now, { isDue, loaded }),
+    [items, virtualItems, months, now, isDue, loaded],
   );
   return (
     <>

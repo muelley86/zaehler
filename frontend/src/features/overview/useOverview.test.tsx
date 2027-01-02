@@ -263,8 +263,30 @@ describe('useOverview', () => {
     expect(urls).toHaveLength(1);
   });
 
+  it('Netzfehler ohne Abbild: die Messstellen kommen aus der Liste, die Meldung bleibt', async () => {
+    mockNetworkDown();
+    server.use(
+      http.get('/api/v1/measuring-points', () => HttpResponse.json([snapshotPoint(3, [31])])),
+    );
+    const { result } = renderOverview();
+    await waitFor(() => expect(result.current.items?.map(({ id }) => id)).toEqual([3]));
+    expect(result.current).toMatchObject({ pointsOnly: true, snapshotOnly: false });
+    expect(result.current.error).toContain('Server nicht erreichbar');
+  });
+
+  it('offline mit Abbild fragt nicht nach der Liste', async () => {
+    mockNetworkDown();
+    await putSnapshot();
+    const points = vi.fn(() => HttpResponse.json([]));
+    server.use(http.get('/api/v1/measuring-points', points));
+    const { result } = renderOverview();
+    await waitFor(() => expect(result.current.snapshotOnly).toBe(true));
+    expect(points).not.toHaveBeenCalled();
+  });
+
   it('offline ohne Abbild: Fehlermeldung, retry versucht es erneut', async () => {
     mockNetworkDown();
+    server.use(http.get('/api/v1/measuring-points', () => HttpResponse.error()));
     const { result } = renderOverview();
     await waitFor(() => expect(result.current.error).toContain('Server nicht erreichbar'));
     expect(result.current.items).toBeNull();

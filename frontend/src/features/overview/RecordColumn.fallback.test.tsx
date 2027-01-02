@@ -71,6 +71,29 @@ describe('Übersicht gescheitert', () => {
     await atPoint('Brunnen');
   });
 
+  it.each([
+    ['Serverfehler', broken],
+    ['Netzfehler', () => HttpResponse.error()],
+  ])('%s: Tabelle und Spalte sagen „nicht geladen“ statt „keine Daten“', async (_, answer) => {
+    mockWidth(WIDE);
+    mockServer(points());
+    let isBroken = true;
+    server.use(http.get('/api/v1/dashboard', () => (isBroken ? answer() : undefined)));
+    const { user } = openOverview('/?mp=2');
+    await atPoint('Brunnen');
+    const cells = row('Brunnen').closest('tr')!;
+    expect(within(cells).getAllByText('nicht geladen').length).toBeGreaterThan(0);
+    expect(within(cells).queryByText('keine Daten')).toBeNull();
+    const usage = () => within(column()).getByRole('region', { name: 'Verbrauch je Monat' });
+    expect(usage()).toHaveTextContent('Die Monatswerte sind nicht geladen.');
+    expect(usage()).not.toHaveTextContent('Keine Monatswerte');
+
+    isBroken = false;
+    await user.click(button('Erneut versuchen'));
+    await waitFor(() => expect(usage()).toHaveTextContent('Keine Monatswerte in diesem Zeitraum.'));
+    expect(screen.queryByText('nicht geladen')).toBeNull();
+  });
+
   it('scheitern auch die Messstellen, bleibt nur die Meldung', async () => {
     mockWidth(WIDE);
     mockServer(points());

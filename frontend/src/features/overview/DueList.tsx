@@ -2,20 +2,20 @@
 
 import type { DashboardVirtualMeasuringPoint } from '@/lib/types';
 
-import { isItemDue, latestReadingAt } from './dueOrder';
+import { latestReadingAt } from './dueOrder';
 import { VIRTUAL_LABEL, byName, groupByLocation, type OverviewItem } from './monthTable';
 import { PointRow, PointSection } from './PointRows';
 import type { RowTarget } from './rowLinks';
-import { useNow } from './useOverview';
 
 interface DueListProps {
   items: OverviewItem[];
   virtualItems: DashboardVirtualMeasuringPoint[];
+  /** Dieselbe Regel wie im Kopf, siehe `useOpenPoints`. */
+  isDue: (item: OverviewItem) => boolean;
   rowHref: (row: RowTarget) => string;
 }
 
-export function DueList({ items, virtualItems, rowHref }: DueListProps) {
-  const now = useNow();
+export function DueList({ items, virtualItems, isDue, rowHref }: DueListProps) {
   return (
     <div className="space-y-6">
       {groupByLocation(items).map((group) => (
@@ -27,7 +27,7 @@ export function DueList({ items, virtualItems, rowHref }: DueListProps) {
               type={item.type}
               name={item.name}
               lastAt={latestReadingAt(item)}
-              due={isItemDue(item, now)}
+              due={isDue(item)}
             />
           ))}
         </PointSection>

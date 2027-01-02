@@ -33,7 +33,7 @@ import { useColumnSelection } from './useColumnSelection';
 import { useMoveToRecordPage } from './useMoveToRecordPage';
 import { useMonthView, type MonthView, type ShownMonths } from './useMonthView';
 import { useOpenPoints } from './useOpenPoints';
-import { useNow } from './useOverview';
+import { hasConsumption, useNow } from './useOverview';
 import { useSelection } from './useSelection';
 
 const NO_ITEMS: OverviewItem[] = [];
@@ -82,8 +82,8 @@ function useOverviewContent({ shown, filter }: OverviewContentProps) {
   useMoveToRecordPage(chosen.item?.id ?? null);
 
   return {
-    ...{ isDesktop, isWide, now, dueOnly, setDueOnly, all, selection, due, open, isOpen },
-    ...{ visible, box, focus, chosen },
+    ...{ isDesktop, isWide, now, dueOnly, setDueOnly, all, selection, due, open },
+    ...{ isDue, isOpen, visible, box, focus, chosen },
   };
 }
 
@@ -119,6 +119,7 @@ function OverviewContent(props: OverviewContentProps) {
           {...column}
           {...{ item, all, open, isOpen, now, box, focus }}
           months={props.shown.months}
+          loaded={hasConsumption(props.shown.overview)}
           picks={picks}
         />
       ) : null}
@@ -186,10 +187,10 @@ interface PointsProps extends Pick<MainProps, 'view' | 'shown' | 'content' | 'on
 
 function Points({ view, shown, content, filtered, onSelect }: PointsProps) {
   const pageHref = canRecord(useAuth().me) ? recordHref : readingsHref;
-  const { isDesktop, isWide, dueOnly, selection, visible, chosen } = content;
+  const { isDesktop, isWide, dueOnly, selection, isDue, visible, chosen } = content;
   const virtualItems = dueOnly ? NO_VIRTUAL : selection.virtualItems;
   if (!isDesktop) {
-    return <DueList items={visible} virtualItems={virtualItems} rowHref={pageHref} />;
+    return <DueList items={visible} {...{ virtualItems, isDue }} rowHref={pageHref} />;
   }
   if (dueOnly && visible.length === 0) {
     return (

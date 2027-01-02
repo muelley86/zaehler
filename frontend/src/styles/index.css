@@ -380,6 +380,15 @@
   outline: none;
 }
 
+/* Zeilenkopf der Monatstabelle: Um den Namen läge der Rahmen auf Einheit und „Fällig“. */
+.row-head:has(> div > a:focus-visible) {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+.row-head > div > a:focus-visible {
+  outline: none;
+}
+
 /* Auf dem dunklen Rahmen wäre der grüne Fokusrahmen nicht zu sehen. */
 .on-brand *:focus-visible {
   outline-color: var(--action);
