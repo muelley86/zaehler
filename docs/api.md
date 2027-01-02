@@ -99,8 +99,10 @@ Verrechnete Messstellen (Summe/Differenz echter Messstellen).
 
 ## Dashboard
 
+Liefert die Daten für Übersicht, „Auswertungen ▸ Monate“ und „Auswertungen ▸ Verbrauch“.
+
 - `GET /dashboard?granularity=day|week|month|year&from_at=YYYY-MM-DD&to_at=YYYY-MM-DD`
-  — ein Request für die ganze Dashboard-Seite. Je zugänglicher Messstelle:
+  — ein Request für alle Messstellen. Je zugänglicher Messstelle:
   Stammdaten-Minimum (Name, Typ, Standort, Hauptstandort, Eigentümer,
   Kostenstelle), aktive Register, `last_reading_at`, Verbrauchsreihe
   (`consumption[]`, Buckets der gewählten Granularität) und `totals[]`
@@ -119,9 +121,10 @@ Verrechnete Messstellen (Summe/Differenz echter Messstellen).
   Die Reihe liest bei `granularity=month|year` und ganzen Monaten die Tabelle
   `monthly_consumption`, sonst die Roh-Ablesungen; `totals[]` rechnen mit
   Zeitraum immer aus den Roh-Ablesungen.
-  `from_at > to_at` → 422. Die Dashboard-UI sendet seit v2.72 fest
-  `granularity=month` (sie zeigt keine Verbrauchsreihe mehr; `totals[]` sind
-  granularitätsunabhängig) — die anderen Werte bleiben für API-Clients gültig.
+  `from_at > to_at` → 422. Die Oberfläche sendet immer `granularity=month`:
+  Monatstabelle und Verbrauch-Hinweis beim Erfassen lesen `consumption[]` eines
+  Zwölf-Monats-Fensters, „Verbrauch“ liest `totals[]` und `consumption[]` des
+  gewählten Zeitraums. Die anderen Werte bleiben für API-Clients gültig.
 
 ## Reports
 

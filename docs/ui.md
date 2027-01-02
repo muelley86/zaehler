@@ -16,14 +16,29 @@
   - **Kopf** (`DueHeader.tsx`): „3 Zähler sind fällig“, höchstens drei Orte, „Rundgang starten“. Gezählt wird die
     gefilterte Auswahl, ein Zusatz sagt das; die Zahl in der Leiste bleibt ungefiltert. Läuft heute schon ein
     Rundgang, heißt der Knopf „Rundgang fortsetzen“, daneben „Neu starten“. Er ist das einzige Gelb im Inhalt.
-  - **Handy** (`DueList.tsx`): alle Messstellen nach Zählerstandort, „Ohne Standort“ und „Verrechnet“ zuletzt.
-  - **Ab 768 px**: Monatstabelle mit Blättern (`MonthPages.tsx`, gemeinsam mit „Monate“) und „Nur fällige“.
-    Liste und Tabelle stehen nie zugleich im DOM.
+  - **Handy** (`DueList.tsx`): alle Messstellen nach Zählerstandort, „Ohne Standort“ und „Verrechnet“ zuletzt;
+    je Zeile Name, letzte Ablesung und „Fällig“. Die sechs Filter liegen im Dialog hinter „Filter“, aktive
+    stehen als entfernbare Marken darunter.
+  - **Ab 768 px**: Filter inline, „Nur fällige“ und die Monatstabelle mit Blättern (`MonthPages.tsx`, gemeinsam
+    mit „Monate“). Liste und Tabelle stehen nie zugleich im DOM.
+  - **Monatstabelle** (Regeln in `monthTable.ts`): je Messstelle eine Zeile pro Einheit und Richtung (HT und NT
+    summiert, h und L nie addiert), „Verrechnet“ als letzte Gruppe ohne Lücken, Werte taggenau verteilt. Ab 100
+    ohne, darunter mit einer Nachkommastelle. L ist die letzte Ablesung der Messstelle:
+
+    | Zelle | Bedingung | Anzeige |
+    |---|---|---|
+    | vollständig | Wert, L am oder nach dem Monatsende | Zahl, Tönung nach Anteil am Zeilenmaximum |
+    | teilweise | Wert, L vor dem Monatsende | Zahl ohne Tönung, „bis TT.MM.“ im Hinweistext |
+    | Lücke | nach L bis zum laufenden Monat, fällig | ein gestricheltes Band mit Plus über alle Monate |
+    | offen | wie Lücke, nicht fällig | leer, antippbar |
+    | ausstehend | nur offline erfasst | „…“ |
+    | keine Daten | übrige Monate ohne Wert | Strich |
   - Antippen führt Admins und Erfasser zu `/erfassen?mp=`, Leser zu `/erfassungen?mp=` (`rowLinks.ts`).
     Leser sehen Fällige und Lücken, aber weder Rundgang noch Erfassen.
   - **Ab 1200 px** (`useIsWide`) steht rechts die Spalte `RecordColumn.tsx` mit demselben Formular wie „Erfassen“,
     darunter letzte Ablesungen und Verbrauch je Monat; Leser sehen Notizen statt des Formulars. Rundgang-Knopf
     und „Erfassen“ in der Leiste entfallen.
+    - Im Formular heißt der Knopf „Speichern und weiter“, solange nach einem fälligen Zähler ein weiterer folgt.
     - `?mp=` nennt die gewählte Messstelle (`useColumnSelection.ts`). Ohne Angabe gilt die erste offene, sonst die
       erste Zeile, sonst die erste überhaupt; sie wechselt nie von selbst, solange die Seite offen ist. Blendet ein Filter die gewählte aus,
       springt die Auswahl, außer dort steht noch eine Eingabe.
@@ -44,8 +59,8 @@
     Zählerart, Abweichungen über 30 %, größte Verbraucher. Je Einheit und Richtung ein eigenes Diagramm
     (`monthlyByType.ts`), nie eine gemeinsame Achse. Monate, die in der Antwort fehlen, sind „keine Daten“,
     nie 0. Jedes Diagramm hat eine Tabelle für Vorleseprogramme.
-  - Beide teilen sich mit der Übersicht die sechs Filter `filters.dashboard.*` (`useDashboardFilters`, am Handy
-    im Dialog mit entfernbaren Marken); „Bericht“ hat eigene.
+  - Beide teilen sich mit der Übersicht die sechs Filter `filters.dashboard.*` (`useDashboardFilters`);
+    „Bericht“ hat eigene.
   - Scheitert das Laden, bleiben die alten Zahlen stehen; die Meldung nennt den Grund und den Zeitraum der Zahlen.
   - Der Seitentitel klebt hier nicht (`sticky={false}`), er läge über dem klebenden Tabellenkopf.
 - Ansicht „Bericht“ (`features/reports/`): **kein Auto-Load**
@@ -112,6 +127,9 @@
   oben (`MobileHeader`) und Reiter unten (`TabBar`), darüber die Leiste links (`NavRail`, 104 px,
   am Fenster fest). Die Einträge je Rolle stehen nur in `navItems.ts`. Die App-Version steht unter
   „Mehr“. ⌘K bzw. Strg+K öffnet die Suche.
+  - **Reiter**: Übersicht, Erfassungen, Erfassen, Auswertungen, Mehr. **Leiste**: Übersicht (mit der Zahl der
+    Fälligen), Erfassen (nur unter 1200 px), Erfassungen, Auswertungen, Verwaltung bzw. Abrechnung, Suchen,
+    bei offenen Einträgen Synchronisierung, unten Profil („Mehr“) und Abmelden.
   - **Gescrollt wird immer das Dokument**, `<main>` ist nie Scroll-Container, sonst kleben Titel
     und Leisten nicht. Klebende und feste Elemente richten sich nach `--app-header`,
     `--app-tabbar` und `--app-bottom` aus `index.css`, nie nach festen Pixelwerten.
@@ -133,13 +151,25 @@
 - `Sheet` mit `dismissible={false}` schließt nur per Knopf, nicht per Escape, Hintergrund oder
   Wegziehen: während des Speicherns (sonst geht die Fehlermeldung verloren) und bei Backup-Codes.
 - **Erfassen** (`features/recording/`): Die Adresse nennt immer, was zu sehen ist, und übersteht so das
-  Neuladen nach einem App-Update. Nie still eine Messstelle vorwählen, der Stand landete sonst beim
-  falschen Zähler. Ab 1200 px ersetzt die Spalte der Übersicht diese Seite.
+  Neuladen nach einem App-Update. Die Seite wählt nie still eine Messstelle vor, der Stand landete
+  sonst beim falschen Zähler. Ab 1200 px ersetzt die Spalte der Übersicht diese Seite.
+  - **Auswahl** (`RecordPicker.tsx`): „QR-Code scannen“, Suche nach Name, Standort, Einbauort oder
+    Zählernummer, Fällige zuerst.
+  - **Formular** (`RecordPanel.tsx`, auf Seite und Spalte gleich): je Register der letzte Stand über dem Feld,
+    darunter Verbrauch seit der letzten Ablesung bzw. Warnung („kleiner“, „mehr als das Dreifache des
+    stärksten Monats“; nur Hinweis). Leere Felder werden nicht gespeichert. Zugeklappt **Zeitpunkt** („Jetzt“,
+    Datum und Uhrzeit, Monatsende), **Foto** und **Notiz**. Eine angetippte Lücke bietet „Stand vom TT.MM.“ an,
+    datiert aber nie selbst zurück. Die Warnung des Servers steht am Register mit „Trotzdem speichern“ und
+    „Korrigieren“. Nachfüllbare Register haben den Umschalter „Stand | Lieferung“.
+  - **Nach dem Speichern** 8 Sekunden „Rückgängig“ (`UndoNotice.tsx`; Zeiger und Fokus halten die Meldung,
+    ein Fehlschlag bleibt stehen). Lieferungen lassen sich so nicht zurücknehmen.
   - `/erfassen` setzt den Rundgang fort, ohne Rundgang zeigt es die Auswahl. `?mp=7` ist das Formular,
     `&monat=2026-12` die angetippte Lücke, `?token=` wird durch `?mp=` ersetzt. `?ansicht=liste` zeigt
     die Auswahl neben einem laufenden Rundgang, `?ansicht=abschluss` dessen Ergebnis
     (`recordAddress.ts`).
-  - Der Rundgang (`round.ts`) liegt mit den Entwürfen im `sessionStorage` und gilt nur am selben Tag.
+  - Der Rundgang (`round.ts`) geht die Fälligen der gefilterten Auswahl nach Hauptstandort, Standort und Name
+    durch. Oben stehen „2 von 7“, Balken, „Überspringen“ und „Beenden“, am Ende der Abschluss mit
+    „Übersprungene nachholen“. Er liegt mit den Entwürfen im `sessionStorage` und gilt nur am selben Tag.
     Gestartet wird er mit `writeRound(userId, startRound(ids))` und dem Wechsel zu `/erfassen`.
   - Wechsel im Rundgang ersetzen den Verlaufseintrag, damit „Zurück“ zur Übersicht führt; nur die Auswahl
     aus der Liste ist ein eigener Schritt.
@@ -207,9 +237,9 @@
     aufgerufen werden — sonst gibt der Browser `null` zurück und das
     `document.write` greift nie (weiße Seite).
   - Vor Ort: Mitarbeiter scannt mit Smartphone-Kamera (oder In-App-Scanner
-    `html5-qrcode`, lazy-loaded), landet auf `/erfassen?token=…`. Backend
+    `html5-qrcode`, lazy-loaded), landet auf `/erfassen?token=…` (ab 1200 px in der Spalte). Backend
     löst über `GET /api/v1/qr-tokens/{token}/resolve` auf:
-    - zugeordnet → MP wird vorausgewählt, sofort erfassen
+    - zugeordnet → Formular dieser Messstelle, im Rundgang geht es danach beim nächsten offenen weiter
     - frei + Berechtigung → Assign-Modal mit MP-Dropdown
     - frei ohne Berechtigung → Hinweis "Bitte Admin um Zuordnung bitten"
     - unbekannt → "Ungültiger QR-Code"

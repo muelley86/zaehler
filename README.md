@@ -31,26 +31,21 @@ Die fachliche Spezifikation steht in [`CLAUDE.md`](./CLAUDE.md).
 - **Übersicht** mit allem, was fällig ist (Ableseintervall je Messstelle
   einstellbar, Standard 35 Tage), und einem Rundgang, der von Zähler zu Zähler
   führt. Ab Tablet-Breite zeigt eine Monatstabelle zwölf Monate aller Zähler
-  samt Lücken.
-- **Auswertungen**: Monatstabelle, Verbrauch im Zeitraum mit Vergleich zum
-  Vorzeitraum, Balken je Monat, Abweichungen über ±30 % und größte Verbraucher,
-  dazu frei zusammenstellbare Berichte. Filter nach Hauptstandort, Eigentümer,
-  Zählerstandort, Zählerart, Messstelle und verrechneter Messstelle.
-  Der Zeitraum gilt app-weit (Erfassungen und Auswertungen), startet
-  standardmäßig mit dem letzten und dem laufenden Monat, lässt sich mit den
-  Pfeilen monatsweise blättern und über „Datum zurücksetzen" jederzeit wieder
-  auf den Standard stellen. Zurückblättern zeigt bereits geladene Zeiträume
-  sofort aus dem Client-Cache.
-- **Auswertungen** mit explizitem „Auswerten"-Button: Gruppierung, Zeitraum,
-  Auflösung, Perioden-Vergleich und Filter einstellen (oder eine gespeicherte
-  Auswertung anklicken — sie steht immer ganz oben und übernimmt nur die
-  Filter), dann auswerten. Das Ergebnis lässt sich als Tabelle oder auf Wunsch
-  als Diagramm anzeigen (Balken je Gruppe bei „Gesamt"/Vergleich, Verlauf als
-  Linie oder Balken bei Tag/Woche/Monat/Jahr); das Diagramm wird erst beim
-  Umschalten geladen. Im Perioden-Vergleich stehen die beiden Zeiträume als
-  Spalten nebeneinander, beschriftet mit ihrem Datumsbereich; Periode 2 ist
-  wahlweise Vorjahr, Vorperiode oder frei wählbar. Filter nach einzelnen
-  Messstellen und „Filter zurücksetzen" für den Standardzustand.
+  samt Lücken; auf breiten Bildschirmen wird direkt daneben erfasst. Gespeichertes
+  lässt sich 8 Sekunden lang zurücknehmen.
+- **Auswertungen** in drei Ansichten:
+  - **Monate**: die Monatstabelle.
+  - **Verbrauch**: Summen im Zeitraum mit Vergleich zum Vorzeitraum, Balken je
+    Monat, Abweichungen über 30 % und größte Verbraucher.
+  - **Bericht**: Gruppierung, Zeitraum, Auflösung, Perioden-Vergleich (Vorjahr,
+    Vorperiode oder frei) und Filter einstellen oder eine gespeicherte Auswertung
+    anklicken, dann „Auswerten“. Ergebnis als Tabelle oder Diagramm.
+
+  Übersicht, Monate und Verbrauch teilen sich die Filter Hauptstandort,
+  Eigentümer, Zählerstandort, Zählerart, Messstelle und verrechnete Messstelle.
+  Der Zeitraum von Verbrauch, Bericht und Erfassungen ist app-weit derselbe,
+  beginnt mit dem letzten und dem laufenden Monat und lässt sich mit den Pfeilen
+  monatsweise blättern.
 - **CSV-Export** auf der Erfassungs-Seite und in den Auswertungen.
 - **Offline-Erfassung (PWA)** — als App installierbar („Zum Home-Bildschirm");
   Zählerstände (inkl. Fotos) lassen sich ohne Serververbindung erfassen und

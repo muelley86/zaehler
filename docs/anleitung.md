@@ -1,6 +1,6 @@
 # Schritt-für-Schritt-Anleitung für Anfänger
 
-Diese Anleitung beschreibt sieben Dinge in voller Länge — auch wenn du
+Diese Anleitung beschreibt acht Dinge in voller Länge — auch wenn du
 Linux, Git oder Container noch nie wirklich benutzt hast:
 
 1. **Teil 1** — Wie du die Zählerstand-App in einen LXC-Container installierst.
@@ -10,6 +10,7 @@ Linux, Git oder Container noch nie wirklich benutzt hast:
 5. **Teil 5** — HTTPS-Reverse-Proxy mit Caddy einrichten.
 6. **Teil 6** — Zwei-Faktor-Authentisierung (2FA) aktivieren.
 7. **Teil 7** — Versionen taggen und im Notfall zurückrollen.
+8. **Teil 8** — Zähler ablesen und Verbräuche ansehen.
 
 Was du **vorab brauchst**:
 
@@ -859,6 +860,72 @@ der App ändert sich dadurch nichts.
 Solange der Release-PR offen ist, kannst du dir den Diff anschauen
 (GitHub → Pull-Requests → "chore(main): release …") — und siehst auf
 einen Blick alles, was seit dem letzten Release passiert ist.
+
+---
+
+## Teil 8 — Zähler ablesen und Verbräuche ansehen
+
+Erfassen dürfen Admins und Erfasser. Leser sehen alles an, tragen aber nichts ein.
+
+### 8.1 Sehen, was fällig ist
+
+Nach dem Anmelden bist du auf der **Übersicht**. Oben steht, wie viele Zähler fällig sind
+und wo. Am Handy folgt eine Liste, auf Tablet und Rechner eine Tabelle mit den letzten
+Monaten. Mit **Filter** (Handy) bzw. den Auswahlfeldern (größerer Bildschirm) zeigst du nur
+einen Teil, mit **Nur fällige** (ab Tablet) nur die offenen Zähler.
+
+### 8.2 Einen Zähler ablesen
+
+1. Tippe unten bzw. links auf **Erfassen**. Auf breiten Bildschirmen gibt es den Knopf
+   nicht: Dort klickst du in der Übersicht auf den Zähler und trägst rechts daneben ein.
+2. Wähle den Zähler: **QR-Code scannen**, **Messstelle suchen** oder aus der Liste.
+3. Gib den Stand ein. Über dem Feld steht der letzte Stand, darunter der Verbrauch seitdem.
+   Ein leeres Feld wird nicht gespeichert.
+4. Bei Bedarf aufklappen:
+   - **Zeitpunkt**: **Jetzt** ist vorgegeben. Für früher abgelesene Werte **Datum und
+     Uhrzeit**, für im Zähler gespeicherte Monatswerte **Monatsende**.
+   - **Foto**: **Foto aufnehmen** oder **Aus Galerie**, bis zu 6 Stück.
+   - **Notiz**.
+5. Tippe auf **Speichern**.
+
+Fragt die App nach, weil der Wert nicht passt, wähle **Korrigieren** oder, wenn er wirklich
+stimmt, **Trotzdem speichern**. Bei Tank oder Vorrat schaltest du für eine Lieferung von
+**Stand** auf **Lieferung** um und tippst auf **Lieferung speichern**.
+
+### 8.3 Rundgang
+
+1. Tippe auf der Übersicht auf **Rundgang starten**. Die App führt dich nacheinander zu allen
+   fälligen Zählern, geordnet nach Standort. Gesetzte Filter begrenzen den Rundgang.
+2. Gib den Stand ein und tippe auf **Speichern und weiter**.
+3. Kommst du an einen Zähler nicht heran: **Überspringen**. Mit **Beenden** hörst du auf.
+4. Am Ende kannst du mit **Übersprungene nachholen** noch einmal durchgehen.
+
+Unterbrichst du, geht es am selben Tag mit **Rundgang fortsetzen** weiter, **Neu starten**
+beginnt von vorn. Auf breiten Bildschirmen braucht es keinen Start: Nach dem Speichern
+wählt die App selbst den nächsten fälligen Zähler.
+
+### 8.4 Vertippt?
+
+Nach dem Speichern erscheint 8 Sekunden lang **Rückgängig**. Danach änderst oder löschst du
+den Eintrag unter **Erfassungen** (Erfasser nur eigene Einträge der letzten 24 Stunden).
+Lieferungen haben kein Rückgängig.
+
+### 8.5 Ohne Verbindung
+
+Ablesen geht auch ohne Netz, wenn die App vorher einmal mit Verbindung geöffnet war (zum
+Öffnen ohne Netz braucht es HTTPS, Teil 5). Die Werte werden später von selbst übertragen.
+Steht unter **Mehr** eine Zahl, warten noch Einträge; antippen und nachsehen.
+
+### 8.6 Auswertungen
+
+Unter **Auswertungen** gibt es drei Ansichten:
+
+- **Monate**: der Verbrauch je Zähler und Monat. Die Pfeile blättern. Ein gestricheltes Feld
+  bedeutet, dass eine Ablesung fehlt, ein Strich, dass es keine Daten gibt.
+- **Verbrauch**: Summen für einen Zeitraum mit Vergleich, Balken je Monat, auffällige
+  Abweichungen und die größten Verbraucher.
+- **Bericht**: Zeitraum, Gruppierung und Filter wählen, dann **Auswerten**. Das Ergebnis
+  lässt sich als CSV- oder Excel-Datei herunterladen; die gewählten Filter kannst du speichern.
 
 ---
 
