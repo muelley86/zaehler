@@ -7,6 +7,7 @@ import { Route, Routes, useLocation, useNavigate } from 'react-router';
 import { vi } from 'vitest';
 
 import { AuthContext, type AuthState } from '@/features/auth/auth-context';
+import { GlobalDateRange } from '@/components/GlobalDateRange';
 import { FilterPrefsProvider } from '@/features/prefs/FilterPrefsProvider';
 import { RecordPage } from '@/features/recording/RecordPage';
 import { RecordRoute } from '@/features/recording/RecordRoute';
@@ -128,6 +129,8 @@ export function openOverview(entryPath = '/', role: UserRole = 'admin') {
       <FilterPrefsProvider>
         <AuthContext.Provider value={auth}>
           <Probe />
+          {/* Steht sonst im App-Rahmen. */}
+          <GlobalDateRange variant="rail" />
           <Routes>
             <Route path="/" element={<OverviewPage />} />
             <Route

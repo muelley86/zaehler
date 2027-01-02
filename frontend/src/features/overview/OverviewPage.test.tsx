@@ -1,6 +1,6 @@
 /** Übersicht: Fällige, Rundgang, Liste am Handy, Monatstabelle ab 768 px, Rollen. */
 
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -11,7 +11,7 @@ import type { DashboardMeasuringPoint } from '@/lib/types';
 
 import { address, pickFilter, railCount, renderOverview } from './overviewTestSetup';
 import { clearOverview } from './overviewStore';
-import { mockDashboard, mockDesktop } from './testSetup';
+import { chooseRange, mockDashboard, mockDesktop } from './testSetup';
 
 const OLD = '2026-11-30T23:59:59';
 const RECENT = '2027-01-10T12:00:00';
@@ -104,6 +104,25 @@ describe('Fällige', () => {
     expect(await lead('1 Zähler ist fällig')).toHaveTextContent(
       'In der gefilterten Auswahl: Garten',
     );
+    expect(railCount()).toBe('3');
+  });
+
+  it('Handy: ein früherer Zeitraum ändert nichts, hier stehen keine Monate', async () => {
+    chooseRange('2020-01-01', '2020-12-31');
+    const urls = mockDashboard({ items: ALL });
+    renderOverview();
+    await lead('3 Zähler sind fällig');
+    expect(urls.map((url) => url.searchParams.get('from_at'))).toEqual(['2026-02-01']);
+  });
+
+  it('fällig bleibt fällig, auch wenn ein früherer Zeitraum gewählt ist', async () => {
+    mockDesktop();
+    chooseRange('2020-01-01', '2020-12-31');
+    mockDashboard({ items: ALL });
+    renderOverview();
+    await table();
+    expect(firstColumn()).toBe('Januar 2020');
+    expect(await lead('3 Zähler sind fällig')).toBeInTheDocument();
     expect(railCount()).toBe('3');
   });
 
@@ -289,11 +308,11 @@ describe('Rollen', () => {
 describe('Monatstabelle ab 768 px', () => {
   beforeEach(() => mockDesktop());
 
-  it('zwölf Monate mit Blättern, Rundgang und ohne Liste', async () => {
+  it('Monate des Zeitraums, Rundgang und ohne Liste', async () => {
     mockDashboard({ items: ALL, virtual_items: [SALDO] });
     renderOverview();
     await table();
-    expect(firstColumn()).toBe('Februar 2026');
+    expect(firstColumn()).toBe('Dezember 2026');
     expect(screen.getAllByRole('link', { name: /Strom Haus/ })[0]).toHaveAttribute(
       'href',
       '/erfassen?mp=7',
@@ -304,8 +323,8 @@ describe('Monatstabelle ab 768 px', () => {
     );
     expect(button('Rundgang starten')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Keller' })).toBeNull();
-    fireEvent.click(button('Zurück, frühere Monate'));
-    await waitFor(() => expect(firstColumn()).toBe('Februar 2025'));
+    fireEvent.click(button('Einen Monat zurück'));
+    expect(firstColumn()).toBe('November 2026');
   });
 
   it('„Nur fällige“ blendet den Rest aus, die Überschrift bleibt', async () => {

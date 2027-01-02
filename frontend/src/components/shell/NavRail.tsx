@@ -2,6 +2,7 @@ import { CloudUpload, Gauge, LogOut, Search } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { NavLink, useLocation } from 'react-router';
 
+import { GlobalDateRange } from '@/components/GlobalDateRange';
 import { cx } from '@/components/ui/cx';
 import { useAuth } from '@/features/auth/auth-context';
 import { useDueCount } from '@/features/overview/useOverview';
@@ -58,10 +59,12 @@ export function NavRail({
         </span>
       </div>
 
+      <GlobalDateRange variant="rail" />
+
       <nav
         data-testid="sidebar-nav"
         aria-label="Hauptnavigation"
-        className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto"
+        className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto pt-1"
       >
         {railItems(me, isWide).map(({ to, label, icon: Icon, end }) => {
           const due = to === HOME_PATH ? dueCount : 0;

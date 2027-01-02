@@ -21,6 +21,7 @@ import { server } from '@/tests/server';
 
 import { TABLET, WIDE, column, mockEntries, mockWidth, openOverview, row } from './columnTestSetup';
 import { clearOverview } from './overviewStore';
+import { chooseRange } from './testSetup';
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date(2027, 0, 1, 12) });
@@ -76,6 +77,7 @@ describe('Übersicht gescheitert', () => {
     ['Netzfehler', () => HttpResponse.error()],
   ])('%s: Tabelle und Spalte sagen „nicht geladen“ statt „keine Daten“', async (_, answer) => {
     mockWidth(WIDE);
+    chooseRange('2026-02-01', '2027-01-31');
     mockServer(points());
     let isBroken = true;
     server.use(http.get('/api/v1/dashboard', () => (isBroken ? answer() : undefined)));
@@ -106,14 +108,15 @@ describe('Übersicht gescheitert', () => {
     expect(screen.queryByRole('table')).toBeNull();
   });
 
-  it('beim Blättern bleiben die geladenen Monate stehen', async () => {
+  it('beim Wechsel des Zeitraums bleiben die geladenen Monate stehen', async () => {
     mockWidth(WIDE);
+    chooseRange('2026-02-01', '2026-03-31');
     mockServer(points());
     const { user } = openOverview();
     await atPoint('Brunnen');
     breakDashboard();
-    await user.click(button('Zurück, frühere Monate'));
-    expect(await screen.findByText(/^Februar 2025 bis Januar 2026: Kaputt/)).toBeInTheDocument();
+    await user.click(button('Einen Monat zurück'));
+    expect(await screen.findByText(/^Januar bis Februar 2026: Kaputt/)).toBeInTheDocument();
     expect(screen.queryByText(/Verbräuche fehlen/)).toBeNull();
   });
 

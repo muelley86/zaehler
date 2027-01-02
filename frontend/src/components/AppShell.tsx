@@ -5,15 +5,18 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useLocation } from 'react-router';
 
 import { GlobalSearchSheet } from '@/features/_shell/GlobalSearchSheet';
 import { useLogoutFlow } from '@/features/auth/useLogoutFlow';
 import { useOnlineStatus } from '@/features/offline/offline-context';
 import { pendingAgeLevel, pendingBadgeClass } from '@/lib/offline/pendingAge';
 
+import { GlobalDateRange } from './GlobalDateRange';
 import { OfflineBanner } from './OfflineBanner';
 import { MobileHeader } from './shell/MobileHeader';
 import { NavRail } from './shell/NavRail';
+import { usesDateRange } from './shell/navItems';
 import { PageHeaderContext } from './shell/page-header-context';
 import { TabBar } from './shell/TabBar';
 import { useKeyboardInset } from './shell/useKeyboardInset';
@@ -39,6 +42,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   // Die Anzahl färbt sich, wenn Einträge zu lange liegen (iOS verwirft sie sonst).
   const pendingBadge = pendingBadgeClass(pendingAgeLevel(oldestPendingAt));
   const handleLogout = useLogoutFlow();
+  const { pathname } = useLocation();
 
   const [searchOpen, setSearchOpen] = useState(false);
   const openSearch = useCallback(() => setSearchOpen(true), []);
@@ -65,6 +69,11 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <MobileHeader onSearch={openSearch} titleRef={setTitle} actionRef={setAction} />
+        {usesDateRange(pathname) ? (
+          <div className="border-b-hairline border-border bg-surface px-2 py-1 md:hidden">
+            <GlobalDateRange variant="mobile" />
+          </div>
+        ) : null}
         <OfflineBanner />
         {/* Abstand ohne Tastatur gerechnet: Ändert sich beim Scrollen die Seitenhöhe, springt die Seite. */}
         <main

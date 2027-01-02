@@ -4,14 +4,12 @@ import { useRef, useState, type ReactNode } from 'react';
 import { Filter, X } from 'lucide-react';
 
 import { Button } from './Button';
-import { cx } from './cx';
 import { Sheet } from './Sheet';
 
 export interface ActiveFilter {
   key: string;
   label: string;
-  /** Fehlt bei Angaben, die immer gelten (Zeitraum): Antippen öffnet dann die Filter. */
-  onRemove?: () => void;
+  onRemove: () => void;
 }
 
 interface FilterSheetProps {
@@ -70,7 +68,6 @@ export function FilterSheet(props: FilterSheetProps) {
             <Chip
               key={chip.key}
               chip={chip}
-              onOpen={open}
               // Die Marke verschwindet samt Fokus; die Tastatur soll hier weitermachen.
               onRemoved={() => box.current?.focus()}
             />
@@ -92,30 +89,23 @@ export function FilterSheet(props: FilterSheetProps) {
 
 interface ChipProps {
   chip: ActiveFilter;
-  onOpen: () => void;
   onRemoved: () => void;
 }
 
-function Chip({ chip, onOpen, onRemoved }: ChipProps) {
+function Chip({ chip, onRemoved }: ChipProps) {
   const { label, onRemove } = chip;
   return (
     <button
       type="button"
-      aria-label={onRemove ? `${label} entfernen` : `${label} ändern`}
+      aria-label={`${label} entfernen`}
       onClick={() => {
-        if (!onRemove) return onOpen();
         onRemove();
         onRemoved();
       }}
-      className={cx(
-        'flex min-h-10 shrink-0 items-center gap-1 rounded-pill border-hairline px-2.5 text-caption font-medium',
-        onRemove
-          ? 'border-primary bg-primary-soft text-primary-deep'
-          : 'border-border bg-fill text-secondary',
-      )}
+      className="flex min-h-10 shrink-0 items-center gap-1 rounded-pill border-hairline border-primary bg-primary-soft px-2.5 text-caption font-medium text-primary-deep"
     >
       {label}
-      {onRemove ? <X size={12} aria-hidden /> : null}
+      <X size={12} aria-hidden />
     </button>
   );
 }

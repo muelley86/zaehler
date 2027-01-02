@@ -2,6 +2,7 @@
 
 import { vi } from 'vitest';
 
+import { GlobalDateRange } from '@/components/GlobalDateRange';
 import { AuthContext, type AuthState } from '@/features/auth/auth-context';
 import { api } from '@/lib/api';
 import type { UserRole } from '@/lib/types';
@@ -14,6 +15,8 @@ export function renderAnalysis(path = '/auswertungen', role: UserRole = 'admin')
   const auth = { me: { id: 1, username: 'test', role } } as unknown as AuthState;
   return renderWithRouter(
     <AuthContext.Provider value={auth}>
+      {/* Steht sonst im App-Rahmen. */}
+      <GlobalDateRange variant="mobile" />
       <AnalysisPage />
     </AuthContext.Provider>,
     { initialEntries: [path] },

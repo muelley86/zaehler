@@ -96,7 +96,7 @@ describe('Zellzustände', () => {
   });
 
   it('geblättertes Fenster ganz nach L ist komplett Lücke', () => {
-    const { months } = monthWindow(NOW, -12);
+    const { months } = monthWindow(new Date('2026-01-15T12:00'));
     const row = onlyRow({ last_reading_at: '2025-01-31T12:00:00' }, months);
     expect(months).not.toContain('2026-12');
     expect(states(row)).toEqual(Array<string>(12).fill('gap'));
@@ -110,7 +110,7 @@ describe('Zellzustände', () => {
   });
 
   it('nie abgelesen: im zurückgeblätterten Fenster keine Lücke', () => {
-    const row = onlyRow({}, monthWindow(NOW, -12).months);
+    const row = onlyRow({}, monthWindow(new Date('2026-01-15T12:00')).months);
     expect(states(row)).toEqual(Array<string>(12).fill('none'));
   });
 

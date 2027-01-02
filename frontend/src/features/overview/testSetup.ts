@@ -8,6 +8,11 @@ import type { DashboardResponse } from '@/lib/types';
 import { DESKTOP_QUERY } from '@/lib/useMediaQuery';
 import { server } from '@/tests/server';
 
+/** Gewählter Zeitraum, vor dem Anzeigen zu setzen. */
+export function chooseRange(from: string, to: string): void {
+  window.sessionStorage.setItem('app.dateRange', JSON.stringify({ from, to }));
+}
+
 export function mockDesktop(): void {
   vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => {
     const mql = {

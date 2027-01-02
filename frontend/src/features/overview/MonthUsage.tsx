@@ -1,6 +1,6 @@
 /**
- * Verbrauch je Monat der gewählten Messstelle, aus den Daten der Tabelle daneben und
- * im selben Zeitraum. Die Werte stehen als Tabelle für Vorleseprogramme dabei.
+ * Verbrauch je Monat der gewählten Messstelle, aus den geladenen
+ * Daten: das laufende Jahresfenster, bei einem früheren Zeitraum dessen Monate. Die Werte stehen als Tabelle für Vorleseprogramme dabei.
  */
 
 import { memo, useMemo } from 'react';

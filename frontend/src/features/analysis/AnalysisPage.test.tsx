@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearDashboardCache } from '@/features/dashboard/useDashboardData';
 import { cp, dashboardItem, virtualItem } from '@/features/dashboard/testFixtures';
 import { clearOverview } from '@/features/overview/overviewStore';
-import { mockDashboard, mockDesktop } from '@/features/overview/testSetup';
+import { chooseRange, mockDashboard, mockDesktop } from '@/features/overview/testSetup';
 import { mockEndpoints, runReport } from '@/features/reports/reportsTestUtils';
 import type { ReportConfigRead } from '@/lib/types';
 
@@ -48,8 +48,8 @@ const columns = () =>
     .map((th) => th.querySelector(':scope > .sr-only')?.textContent);
 const view = (name: string) =>
   within(screen.getByRole('navigation', { name: 'Ansicht' })).getByRole('link', { name });
-const older = () => screen.getByRole('button', { name: /^Zurück/ });
-const newer = () => screen.getByRole('button', { name: /^Weiter/ });
+const older = () => screen.getByRole('button', { name: 'Einen Monat zurück' });
+const newer = () => screen.getByRole('button', { name: 'Einen Monat vor' });
 
 describe('Umschalter', () => {
   it('/auswertungen zeigt „Monate“, ?ansicht=verbrauch und ?ansicht=bericht die anderen', async () => {
@@ -58,7 +58,6 @@ describe('Umschalter', () => {
     renderAnalysis();
     expect(await table()).toBeInTheDocument();
     expect(view('Monate')).toHaveAttribute('aria-current', 'page');
-    expect(screen.queryByTestId('global-date-range')).toBeNull();
 
     fireEvent.click(view('Verbrauch'));
     expect(
@@ -149,103 +148,113 @@ describe('Umschalter', () => {
 });
 
 describe('Monate', () => {
-  it('Handy: vier Monate, Blättern in Viererschritten über das Fenster hinaus', async () => {
+  it('zeigt die Monate des gewählten Zeitraums und folgt den Pfeilen', async () => {
     const urls = mockDashboard({ items: [STROM] });
     renderAnalysis();
     await table();
-    expect(columns()).toEqual([
-      'Oktober 2026',
-      'November 2026',
-      'Dezember 2026',
-      'Januar 2027, laufender Monat',
-    ]);
-    expect(screen.getByRole('status')).toHaveTextContent('Oktober 2026 bis Januar 2027');
+    expect(columns()).toEqual(['Dezember 2026', 'Januar 2027, laufender Monat']);
+    expect(screen.getByRole('status')).toHaveTextContent('Dezember 2026 bis Januar 2027');
 
     fireEvent.click(older());
-    expect(screen.getByRole('status')).toHaveTextContent('Juni bis September 2026');
-    fireEvent.click(older());
+    expect(columns()).toEqual(['November 2026', 'Dezember 2026']);
+    expect(screen.getByRole('status')).toHaveTextContent('November bis Dezember 2026');
+    // Liegt noch im geladenen Jahresfenster.
     expect(urls).toHaveLength(1);
-    fireEvent.click(older());
-    await waitFor(() => expect(columns()[0]).toBe('Oktober 2025'));
-    expect(urls.map((u) => u.searchParams.get('to_at'))).toEqual(['2027-01-31', '2026-01-31']);
     fireEvent.click(newer());
-    expect(columns()[0]).toBe('Februar 2026');
+    expect(columns()).toHaveLength(2);
   });
 
-  it('ab 768 px zwölf Monate; „Weiter“ ist am laufenden Monat gesperrt', async () => {
-    mockDesktop();
+  it('ein einzelner Monat steht allein in der Überschrift', async () => {
+    chooseRange('2026-12-01', '2026-12-31');
     mockDashboard({ items: [STROM] });
     renderAnalysis();
     await table();
+    expect(columns()).toEqual(['Dezember 2026']);
+    expect(screen.getByRole('status')).not.toHaveTextContent('bis');
+  });
+
+  it('Handy: höchstens die letzten vier Monate, mit Hinweis', async () => {
+    chooseRange('2026-01-01', '2026-12-31');
+    mockDashboard({ items: [STROM] });
+    renderAnalysis();
+    await table();
+    expect(columns()).toEqual(['September 2026', 'Oktober 2026', 'November 2026', 'Dezember 2026']);
+    expect(screen.getByRole('status')).toHaveTextContent('Nur die letzten 4 Monate des Zeitraums.');
+  });
+
+  it('ab 768 px das ganze Jahr ohne Hinweis', async () => {
+    chooseRange('2026-01-01', '2026-12-31');
+    mockDesktop();
+    const urls = mockDashboard({ items: [STROM] });
+    renderAnalysis();
+    await table();
     expect(columns()).toHaveLength(12);
-    expect(newer()).toBeDisabled();
-    fireEvent.click(older());
-    await waitFor(() => expect(columns()[0]).toBe('Februar 2025'));
-    expect(newer()).toBeEnabled();
-    fireEvent.click(newer());
-    await waitFor(() => expect(columns()[0]).toBe('Februar 2026'));
-    expect(newer()).toBeDisabled();
+    expect(columns()[0]).toBe('Januar 2026');
+    expect(screen.getByRole('status')).not.toHaveTextContent('Nur die letzten');
+    expect(urls.map((u) => u.searchParams.get('from_at'))).toEqual(['2026-01-01']);
   });
 
-  it('beim Nachladen bleibt der alte Inhalt stehen, mit Hinweis', async () => {
-    mockDesktop();
-    let release = () => {};
-    const gate = new Promise<void>((resolve) => (release = resolve));
-    mockDashboard({ items: [STROM] }, (url) =>
-      url.searchParams.get('to_at') === '2026-01-31' ? gate : undefined,
-    );
-    renderAnalysis();
-    await table();
-    fireEvent.click(older());
-    expect(columns()[0]).toBe('Februar 2026');
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Februar 2026 bis Januar 2027Lädt Februar 2025 bis Januar 2026…',
-    );
-    release();
-    await waitFor(() => expect(columns()[0]).toBe('Februar 2025'));
-    expect(screen.getByRole('status')).not.toHaveTextContent('Lädt');
-  });
-
-  it('Weiterblättern, während noch geladen wird, führt zum zuletzt gewählten Fenster', async () => {
-    mockDesktop();
-    let release = () => {};
-    const gate = new Promise<void>((resolve) => (release = resolve));
-    const answered: (string | null)[] = [];
-    mockDashboard({ items: [STROM] }, async (url) => {
-      const to = url.searchParams.get('to_at');
-      if (to === '2026-01-31') await gate;
-      answered.push(to);
-      return undefined;
+  describe('Wechsel zu Monaten, die noch nicht geladen sind', () => {
+    beforeEach(() => {
+      mockDesktop();
+      chooseRange('2026-02-01', '2026-03-31');
     });
-    renderAnalysis();
-    await table();
-    fireEvent.click(older());
-    fireEvent.click(older());
-    await waitFor(() => expect(columns()[0]).toBe('Februar 2024'));
-    release();
-    await waitFor(() => expect(answered).toContain('2026-01-31'));
-    expect(columns()[0]).toBe('Februar 2024');
-    fireEvent.click(newer());
-    await waitFor(() => expect(columns()[0]).toBe('Februar 2025'));
-  });
 
-  it('scheitert das Nachladen, bleibt die Tabelle mit Meldung und neuem Versuch', async () => {
-    mockDesktop();
-    let broken = true;
-    mockDashboard({ items: [STROM] }, (url) =>
-      broken && url.searchParams.get('to_at') === '2026-01-31'
-        ? HttpResponse.json({ title: 'Kaputt' }, { status: 500 })
-        : undefined,
-    );
-    renderAnalysis();
-    await table();
-    fireEvent.click(older());
-    expect(await screen.findByRole('alert')).toHaveTextContent('Februar 2025 bis Januar 2026');
-    expect(columns()[0]).toBe('Februar 2026');
-    broken = false;
-    fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }));
-    await waitFor(() => expect(columns()[0]).toBe('Februar 2025'));
-    expect(screen.queryByRole('alert')).toBeNull();
+    it('der alte Inhalt bleibt stehen, mit Hinweis', async () => {
+      let release = () => {};
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      mockDashboard({ items: [STROM] }, (url) =>
+        url.searchParams.get('to_at') === '2026-02-28' ? gate : undefined,
+      );
+      renderAnalysis();
+      await table();
+      fireEvent.click(older());
+      expect(columns()[0]).toBe('Februar 2026');
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Februar bis März 2026Lädt Januar bis Februar 2026…',
+      );
+      release();
+      await waitFor(() => expect(columns()[0]).toBe('Januar 2026'));
+      expect(screen.getByRole('status')).not.toHaveTextContent('Lädt');
+    });
+
+    it('weiter verschoben, während noch geladen wird: es gilt der zuletzt gewählte', async () => {
+      let release = () => {};
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      const answered: (string | null)[] = [];
+      mockDashboard({ items: [STROM] }, async (url) => {
+        const to = url.searchParams.get('to_at');
+        if (to === '2026-02-28') await gate;
+        answered.push(to);
+        return undefined;
+      });
+      renderAnalysis();
+      await table();
+      fireEvent.click(older());
+      fireEvent.click(older());
+      await waitFor(() => expect(columns()[0]).toBe('Dezember 2025'));
+      release();
+      await waitFor(() => expect(answered).toContain('2026-02-28'));
+      expect(columns()[0]).toBe('Dezember 2025');
+    });
+
+    it('scheitert das Laden, bleibt die Tabelle mit Meldung und neuem Versuch', async () => {
+      let broken = true;
+      mockDashboard({ items: [STROM] }, (url) =>
+        broken && url.searchParams.get('to_at') === '2026-02-28'
+          ? HttpResponse.json({ title: 'Kaputt' }, { status: 500 })
+          : undefined,
+      );
+      renderAnalysis();
+      await table();
+      fireEvent.click(older());
+      expect(await screen.findByRole('alert')).toHaveTextContent('Januar bis Februar 2026');
+      expect(columns()[0]).toBe('Februar 2026');
+      broken = false;
+      fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }));
+      await waitFor(() => expect(columns()[0]).toBe('Januar 2026'));
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
   });
 
   it.each([

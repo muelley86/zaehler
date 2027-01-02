@@ -3,6 +3,7 @@
 import { fireEvent, screen, within } from '@testing-library/react';
 import { useLocation } from 'react-router';
 
+import { GlobalDateRange } from '@/components/GlobalDateRange';
 import { AuthContext, type AuthState } from '@/features/auth/auth-context';
 import type { UserRole } from '@/lib/types';
 import { renderWithRouter } from '@/tests/render';
@@ -25,6 +26,8 @@ export function renderOverview(role: UserRole = 'admin') {
   const auth = { me: { id: 1, username: 'test', role } } as unknown as AuthState;
   return renderWithRouter(
     <AuthContext.Provider value={auth}>
+      {/* Steht sonst im App-Rahmen. */}
+      <GlobalDateRange variant="rail" />
       <OverviewPage />
       <Probe />
     </AuthContext.Provider>,

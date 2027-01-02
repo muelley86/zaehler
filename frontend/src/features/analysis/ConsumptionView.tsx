@@ -3,7 +3,6 @@
 import { useId, useMemo, type ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
 
-import { GlobalDateRange } from '@/components/GlobalDateRange';
 import { StaleDataHint } from '@/components/StaleDataHint';
 import { PageSkeleton, Section } from '@/components/ui';
 import {
@@ -39,7 +38,6 @@ export function ConsumptionView({ filter }: { filter: DashboardFiltersState }) {
 
   return (
     <>
-      <GlobalDateRange />
       <StaleDataHint servedAt={servedAt} fromCache={fromCache} />
       {refreshing && data !== null ? <RefreshHint /> : null}
       {error !== null ? <LoadError message={errorText(error, data)} onRetry={retry} /> : null}
