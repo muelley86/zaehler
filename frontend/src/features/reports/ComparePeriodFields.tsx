@@ -12,7 +12,7 @@ import type { CompareKind, Period } from './reportUtils';
 const COMPARE_KINDS: CompareKind[] = ['previous_year', 'previous_period', 'custom'];
 
 export const DATE_INPUT_CLASS =
-  'ml-2 rounded-lg border-hairline border-border bg-fill px-2 py-1 text-label';
+  'ml-2 rounded-lg border-hairline border-border bg-fill px-2 py-1 text-body text-label md:text-caption';
 
 export interface ComparePeriodFieldsProps {
   /** Aufgelöste Periode 1 (gewählter Zeitraum). */

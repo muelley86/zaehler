@@ -494,7 +494,7 @@ function MainLocationSelect({
       <select
         value={value === null ? '' : String(value)}
         onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}
-        className="block w-full rounded-pill border-hairline border-border bg-fill px-3 py-2 text-body-sm text-label"
+        className="block w-full rounded-pill border-hairline border-border bg-fill px-3 py-2 text-body text-label md:text-body-sm"
       >
         <option value="">— keiner —</option>
         {options.map((opt) => (
