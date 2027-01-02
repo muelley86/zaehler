@@ -16,8 +16,8 @@ Konventionen (deckungsgleich mit ``consumption.py``):
 - Beginn = Stand am Ende des Tages VOR ``Periode_von``, Ende = Stand am Ende
   von ``Periode_bis``; offene Enden -> erste bzw. letzte Ablesung.
 - Staende wie am Display (Rohwert, NICHT mal Wandlerfaktor). Bei einem
-  Ueberlauf (Rollover bei ``max_value``) in der Periode ist daher Ende < Beginn;
-  der Verbrauch ist dann ``(Ende - Beginn + max_value) x Wandlerfaktor``.
+  Ueberlauf (``rollover_span``) in der Periode ist daher Ende < Beginn;
+  der Verbrauch ist dann ``(Ende - Beginn + Ueberlaufpunkt) x Wandlerfaktor``.
 - Mehrere Register derselben Richtung/Einheit (HT/NT) werden summiert — die
   Ergebniszeile summiert deren Verbrauch ebenfalls.
 - Zaehlerwechsel: Beginn vom ersten, Ende vom letzten in der Periode
@@ -40,7 +40,7 @@ from sqlalchemy.orm import Session as DbSession
 from sqlalchemy.orm import selectinload
 
 from meters.models import MeasuringPoint, PhysicalMeter, Register, ReportDimension
-from meters.services.consumption import direction_of, local_date
+from meters.services.consumption import direction_of, local_date, rollover_span
 from meters.services.report_aggregation import GroupBucketRow, ReportDirection
 
 SERIAL_SEPARATOR = " / "
@@ -88,7 +88,7 @@ EMPTY_METER_COLUMNS = MeterColumns()
 def value_at(series: RegisterSeries, day: date) -> Decimal:
     """Stand am Ende von ``day``: taggenau interpoliert, ausserhalb der
     Ablesungen auf den ersten/letzten Stand begrenzt. Ein Rueckgang gilt wie in
-    ``consumption_for_register`` als Ueberlauf bei ``max_value``."""
+    ``consumption_for_register`` als Ueberlauf (``rollover_span``)."""
     values = series.values
     if not values:
         raise ValueError("value_at braucht mindestens einen Stand")
@@ -101,13 +101,11 @@ def value_at(series: RegisterSeries, day: date) -> Decimal:
     if prev.day == day:
         # Ablesung auf der Grenze: echten Wert unveraendert (sonst 10 + 2.5*0 = "10.0").
         return prev.value
-    delta = cur.value - prev.value
-    rolled_over = delta < 0 and series.max_value > 0
-    if rolled_over:
-        delta = (series.max_value - prev.value) + cur.value
+    span = rollover_span(series.max_value, prev.value, cur.value)
+    delta = cur.value - prev.value + span
     value = prev.value + delta * (day - prev.day).days / (cur.day - prev.day).days
-    if rolled_over and value >= series.max_value:
-        value -= series.max_value
+    if span > 0 and value >= span:
+        value -= span
     return value
 
 

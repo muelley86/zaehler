@@ -92,7 +92,10 @@ aktuell gültigen PhysicalMeter abgefragt.
   PhysicalMeter im jeweiligen Zeitraum
 - Rollover (mechanischer Zähler): wenn value_neu < value_alt
   und kein Zählerwechsel dazwischen, als Überlauf behandeln
-  (Konfiguration: max_value pro Register, default 99999.9)
+  (Konfiguration: max_value pro Register, default 99999.9). Lag der alte Stand
+  schon über max_value, hat der Zähler mehr Stellen als eingestellt: dann gilt die
+  nächste Zehnerpotenz als Überlaufpunkt (`rollover_span` in `services/consumption.py`,
+  gemeinsam für Verbrauch, Berichte und Abrechnung). max_value = 0 schaltet ab.
 - Eigenverbrauch PV NICHT berechnen (aus Bezug+Einspeisung allein
   nicht ableitbar, dafür wäre ein Smart-Meter-Reader nötig)
 - Monats-/Bucket-Aggregation interpoliert **taggenau**: ein Verbrauchs-Delta,

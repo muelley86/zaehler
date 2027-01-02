@@ -173,3 +173,11 @@ def test_no_readings_gives_empty_columns() -> None:
         == EMPTY_METER_COLUMNS
     )
     assert meter_columns([], start_day=date.min, end_day=date.max) == EMPTY_METER_COLUMNS
+
+
+def test_value_at_ueberlauf_bei_stand_ueber_dem_hoechstwert() -> None:
+    """Sechsstelliger Zaehler mit dem Standard-Hoechstwert 99999.9: laeuft bei 1.000.000 ueber."""
+    reg = _reg((date(2024, 1, 1), "999990"), (date(2024, 1, 11), "10"))
+    assert value_at(reg, date(2024, 1, 3)) == Decimal("999994")
+    assert value_at(reg, date(2024, 1, 6)) == Decimal("0")
+    assert value_at(reg, date(2024, 1, 8)) == Decimal("4")

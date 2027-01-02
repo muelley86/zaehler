@@ -50,6 +50,20 @@ def local_date(dt: datetime) -> date:
     return dt.replace(tzinfo=UTC).astimezone(ZoneInfo(settings.timezone)).date()
 
 
+def rollover_span(max_value: Decimal, prev: Decimal, cur: Decimal) -> Decimal:
+    """Punkt, an dem der Zaehler zwischen zwei Staenden uebergelaufen ist; 0 = kein Ueberlauf.
+
+    Lag schon der alte Stand ueber ``max_value``, hat der Zaehler mehr Stellen als
+    eingestellt (Standard: fuenf). Dann laeuft er an der naechsten Zehnerpotenz ueber.
+    ``max_value=0`` schaltet die Ueberlauf-Rechnung ab.
+    """
+    if cur >= prev or max_value <= 0:
+        return Decimal("0")
+    if prev <= max_value:
+        return max_value
+    return Decimal(10) ** (prev.adjusted() + 1)
+
+
 def consumption_for_register(
     register: Register,
     *,
@@ -88,9 +102,7 @@ def consumption_for_register(
 
     rollover = rollover_max if rollover_max is not None else register.max_value
     for prev, cur in _pairwise(sorted_readings):
-        delta = cur.value - prev.value
-        if delta < 0 and rollover > 0:
-            delta = (rollover - prev.value) + cur.value
+        delta = cur.value - prev.value + rollover_span(rollover, prev.value, cur.value)
         if transformer_factor is not None:
             delta = delta * transformer_factor
         out.append(

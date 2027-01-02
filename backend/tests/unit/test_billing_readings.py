@@ -220,3 +220,29 @@ def test_zaehlertausch_ohne_anfangsstand_behaelt_verbrauch_des_alten_zaehlers() 
     assert "ALT" in w.korrektur_notizen[0]
     assert w.stand_neu is None and w.kwh is None
     assert _codes(w.befunde) == ["zaehlertausch", "ohne_ablesung"]
+
+
+def test_ueberlauf_bei_stand_ueber_dem_hoechstwert() -> None:
+    """Zwei Register: nur das uebergelaufene bekommt seinen Ueberlaufpunkt als Zuschlag."""
+    ht = _reg((ALT, "999990"), (NEU, "20"), max_value="99999.9")
+    nt = _reg((ALT, "500"), (NEU, "510"), max_value="99999.9")
+    w = monatswerte([_geraet(ht, nt, faktor=2)], ALT, NEU, 3)
+    assert w.korrektur_kwh == D("2000000")
+    assert w.kwh == D("80")  # (30 + 10) x 2
+    assert _codes(w.befunde) == ["ueberlauf"]
+
+
+def test_ueberlauf_ueber_monatsgrenze_ergibt_in_summe_den_verbrauch() -> None:
+    """Ablesungen neben dem Monatsende: die Monate zusammen ergeben genau den Verbrauch."""
+    reg = _reg(
+        (date(2026, 7, 31), "999900"),
+        (date(2026, 8, 25), "999990"),
+        (date(2026, 9, 5), "100"),
+        (date(2026, 9, 30), "150"),
+        max_value="99999.9",
+    )
+    august = monatswerte([_geraet(reg)], ALT, NEU, 30)
+    september = monatswerte([_geraet(reg)], NEU, date(2026, 9, 30), 30)
+    assert august.kwh is not None
+    assert september.kwh is not None
+    assert august.kwh + september.kwh == D("250")

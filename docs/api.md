@@ -159,7 +159,8 @@ Liefert die Daten für Übersicht, „Auswertungen ▸ Monate“ und „Auswertu
   Wert; offener Zeitraum = erste/letzte Ablesung). Stände wie am Display,
   daher `Verbrauch = (Ende − Beginn) × Wandlerfaktor`; bei Überlauf eines
   mechanischen Zählers in der Periode ist Ende < Beginn und es gilt
-  `Verbrauch = (Ende − Beginn + Maximalwert) × Wandlerfaktor`. HT/NT-Register
+  `Verbrauch = (Ende − Beginn + Überlaufpunkt) × Wandlerfaktor` (Maximalwert des Registers,
+  bei Ständen darüber die nächste Zehnerpotenz). HT/NT-Register
   einer Zeile summiert. Bei Zählerwechsel im Zeitraum: Seriennummern `alt / neu`,
   Beginn vom alten, Ende vom neuen Gerät (Differenz geht dann nicht auf).
 - `GET|POST /report-configs`, `PATCH|DELETE /report-configs/{id}`: `filters`
