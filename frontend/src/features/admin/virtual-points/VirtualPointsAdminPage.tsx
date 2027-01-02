@@ -78,7 +78,7 @@ export function VirtualPointsAdminPage() {
       <p className="text-body-sm text-secondary">
         Eine verrechnete Messstelle kombiniert die Verbräuche echter Messstellen mit Plus und Minus
         — z.&nbsp;B. realer Verbrauch der Biogasanlage = Netzbezug + Solar-Produktion −
-        Solar-Einspeisung. Sie erscheint im Dashboard und in den Auswertungen als eigene Reihe.
+        Solar-Einspeisung. Sie erscheint in der Übersicht und in den Auswertungen als eigene Reihe.
       </p>
       {error ? (
         <div className="rounded-card border-hairline border-danger/40 bg-danger/10 p-3 text-danger">
@@ -93,11 +93,13 @@ export function VirtualPointsAdminPage() {
           description="Sie entstehen aus Messstellen, die zusammengezählt oder abgezogen werden."
         />
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2">
-          {(vmps ?? []).map((v) => (
-            <VmpCard key={v.id} vmp={v} onEdit={() => setEditing(v)} />
-          ))}
-        </div>
+        <Card padded={false}>
+          <div className="divide-y divide-separator">
+            {(vmps ?? []).map((v) => (
+              <VmpRow key={v.id} vmp={v} onEdit={() => setEditing(v)} />
+            ))}
+          </div>
+        </Card>
       )}
 
       <Sheet
@@ -134,9 +136,9 @@ export function VirtualPointsAdminPage() {
   );
 }
 
-function VmpCard({ vmp, onEdit }: { vmp: VirtualMeasuringPointRead; onEdit: () => void }) {
+function VmpRow({ vmp, onEdit }: { vmp: VirtualMeasuringPointRead; onEdit: () => void }) {
   return (
-    <Card>
+    <div className="p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
           <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-card bg-primary-fill text-white">
@@ -153,14 +155,14 @@ function VmpCard({ vmp, onEdit }: { vmp: VirtualMeasuringPointRead; onEdit: () =
             </div>
             <div className="text-caption text-tertiary">{TYPE_LABELS[vmp.type]}</div>
             {vmp.location_name ? (
-              <div className="truncate text-caption text-tertiary">
+              <div className="text-caption break-words text-tertiary">
                 {vmp.main_location_name
                   ? `${vmp.location_name} · ${vmp.main_location_name}`
                   : vmp.location_name}
               </div>
             ) : null}
             {vmp.note ? (
-              <div className="mt-0.5 truncate text-caption text-tertiary">{vmp.note}</div>
+              <div className="mt-0.5 text-caption break-words text-tertiary">{vmp.note}</div>
             ) : null}
           </div>
         </div>
@@ -171,7 +173,7 @@ function VmpCard({ vmp, onEdit }: { vmp: VirtualMeasuringPointRead; onEdit: () =
         </div>
       </div>
 
-      <ul className="mt-4 space-y-1.5">
+      <ul className="mt-3 max-w-2xl space-y-1.5">
         {vmp.components.map((c) => (
           <li
             key={c.id}
@@ -184,7 +186,7 @@ function VmpCard({ vmp, onEdit }: { vmp: VirtualMeasuringPointRead; onEdit: () =
             >
               {c.sign < 0 ? '−' : '+'}
             </span>
-            <span className="min-w-0 flex-1 truncate text-label">{c.measuring_point_name}</span>
+            <span className="min-w-0 flex-1 break-words text-label">{c.measuring_point_name}</span>
             {vmp.type === 'electricity' ? (
               <span className="shrink-0 text-caption text-tertiary">
                 {c.direction === 'einspeisung' ? 'Einspeisung' : 'Bezug'}
@@ -193,7 +195,7 @@ function VmpCard({ vmp, onEdit }: { vmp: VirtualMeasuringPointRead; onEdit: () =
           </li>
         ))}
       </ul>
-    </Card>
+    </div>
   );
 }
 
@@ -279,10 +281,6 @@ function VmpForm({
           ...stammdaten,
           components: componentsPayload,
         });
-        setName('');
-        setNote('');
-        setLocationId(null);
-        setComponents([{ ...EMPTY_COMPONENT }]);
       }
       onSaved();
     } catch (err) {

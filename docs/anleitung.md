@@ -384,7 +384,7 @@ sudo bash /opt/zaehler/repo/deploy/lxc/zaehler.sh restore /opt/zaehler/backups/m
 
 Das gilt für die `.db.gz`-Sicherungen des Skripts. Ein **Voll-Backup aus der App**
 (ZIP mit Datenbank und Fotos, geladen über Admin ▸ System & Backup ▸ „Backup laden“)
-spielst du in der App wieder ein: Admin ▸ System ▸ Wiederherstellung, ZIP auswählen,
+spielst du in der App wieder ein: Verwaltung ▸ Sicherung ▸ Wiederherstellung, ZIP auswählen,
 Vorschau prüfen, bestätigen. Danach neu anmelden — es gelten die Zugangsdaten aus dem Backup.
 
 Meldet der Upload **„Nicht angemeldet oder Sitzung abgelaufen“** (bis v2.93 irreführend

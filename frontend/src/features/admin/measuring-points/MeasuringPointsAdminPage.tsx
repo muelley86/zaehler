@@ -222,6 +222,7 @@ export function MeasuringPointsAdminPage() {
               close();
               refresh();
             }}
+            onCancel={close}
           />
         )}
       </CreateTitle>

@@ -13,6 +13,7 @@ import { Save, Trash2, X } from 'lucide-react';
 
 import { Button, Select, Sheet, Switch, TextField, askConfirm } from '@/components/ui';
 import { ApiError, api } from '@/lib/api';
+import { ROLE_LABELS } from '@/lib/roleLabels';
 import type { Me, UserRead, UserRole } from '@/lib/types';
 
 interface UserEditSheetProps {
@@ -127,7 +128,7 @@ export function UserEditSheet({ user, me, onClose, onSaved }: UserEditSheetProps
             data-testid="user-edit-self-hint"
             className="rounded-card border-hairline border-border bg-fill p-3 text-caption text-secondary"
           >
-            Du bearbeitest dein eigenes Konto. Rolle, Aktiv-Status und Loeschen sind gesperrt, damit
+            Du bearbeitest dein eigenes Konto. Rolle, Aktiv-Status und Löschen sind gesperrt, damit
             du dich nicht versehentlich aussperrst.
           </div>
         ) : null}
@@ -147,9 +148,9 @@ export function UserEditSheet({ user, me, onClose, onSaved }: UserEditSheetProps
           disabled={busy || isSelf}
           data-testid="user-edit-role-select"
         >
-          <option value="recorder">recorder</option>
-          <option value="reader">reader</option>
-          <option value="admin">admin</option>
+          <option value="recorder">{ROLE_LABELS.recorder}</option>
+          <option value="reader">{ROLE_LABELS.reader}</option>
+          <option value="admin">{ROLE_LABELS.admin}</option>
         </Select>
 
         {role === 'reader' && user.role === 'recorder' ? (
@@ -185,8 +186,8 @@ export function UserEditSheet({ user, me, onClose, onSaved }: UserEditSheetProps
             <div className="min-w-0 flex-1">
               <div className="text-body font-semibold text-label">QR-Codes zuweisen</div>
               <div className="text-caption text-tertiary">
-                Erlaubt diesem Recorder, einen frisch geklebten QR-Sticker selbst einer
-                zugaenglichen Messstelle zuzuordnen.
+                Erlaubt diesem Erfasser, einen frisch geklebten QR-Sticker selbst einer zugänglichen
+                Messstelle zuzuordnen.
               </div>
             </div>
           </label>

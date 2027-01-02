@@ -106,7 +106,7 @@ export function MorePage() {
               <Row
                 icon={<Filter size={20} />}
                 label="Filter merken"
-                sublabel="Je Seite, bis der Browser schließt"
+                sublabel="Je Seite, bis dieser Tab geschlossen wird"
                 trailing={
                   <Switch
                     checked={rememberFilters}

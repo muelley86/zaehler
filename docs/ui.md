@@ -298,9 +298,10 @@ Verbindlich für alle Ansichten. Farbwerte stehen nur in `frontend/src/styles/in
   kommt das Untermenü dazu; eine Reiterleiste gibt es nicht.
   - **Anlegen** steht neben dem Titel (`admin/_shared/CreateTitle.tsx`), am Handy als Plus in der Kopfzeile. Der
     Dialog schließt nicht durch Danebentippen oder Escape, damit Eingaben nicht verloren gehen.
-  - **Löschen** steht nie in der Zeile, sondern unter dem Formular im Bearbeiten-Dialog oder am Ende der
+  - **Löschen** von Stammdaten steht nie in der Zeile, sondern unter dem Formular im Bearbeiten-Dialog oder am Ende der
     Detailseite (`DeleteAction.tsx`). Die Rückfrage nennt den Datensatz und was mit seinen Daten geschieht.
-    Ausnahme: QR-Codes, sie haben weder Dialog noch Detailseite.
+    In der Zeile löschen nur untergeordnete Einträge ohne eigene Seite: QR-Codes, Lieferungen, Rechnungen,
+    Register und Perioden der Zuordnungen.
   - Namen brechen um, statt abgeschnitten zu werden. Lange Titel stehen am Handy kleiner und zweizeilig im Kopf.
 - **Seiten vor der App** (Anmelden, Passwort setzen, 2FA einrichten) teilen sich `auth/AuthFrame.tsx`.
 - **Backup-Codes** gibt es nur einmal zu sehen: Das Konto wird erst nach dem Schließen neu geladen, sonst baut

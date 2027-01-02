@@ -32,12 +32,15 @@ export function TwoFactorSection() {
   const [sheet, setSheet] = useState<SheetMode>({ kind: 'closed' });
   const [error, setError] = useState<string | null>(null);
 
+  const isSheetClosed = sheet.kind === 'closed';
+  // Nach jedem Dialog neu laden: Er kann die Zahl der Backup-Codes geändert haben.
   useEffect(() => {
+    if (!isSheetClosed) return;
     api
       .get<TotpStatusResponse>('/auth/2fa/status')
       .then(setStatus)
       .catch(() => setStatus(null));
-  }, [me?.totp_enabled]);
+  }, [me?.totp_enabled, isSheetClosed]);
 
   async function startSetup() {
     setError(null);
@@ -102,7 +105,12 @@ export function TwoFactorSection() {
         <SetupSheet
           data={sheet.data}
           onClose={() => setSheet({ kind: 'closed' })}
-          onActivated={(codes) => setSheet({ kind: 'codes', codes })}
+          onActivated={(codes) => {
+            setSheet({ kind: 'codes', codes });
+            // Bei erzwungener Einrichtung baut der neue Stand diese Seite ab, und die nur einmal
+            // gezeigten Codes wären weg: dann erst nach dem Schließen laden.
+            if (!me?.must_setup_totp) void refresh();
+          }}
         />
       ) : null}
 
@@ -111,9 +119,7 @@ export function TwoFactorSection() {
           codes={sheet.codes}
           onClose={() => {
             setSheet({ kind: 'closed' });
-            // Erst jetzt: Bei erzwungener Einrichtung baut der neue Stand die Seite ab, und die
-            // nur einmal gezeigten Codes wären weg.
-            void refresh();
+            if (me?.must_setup_totp) void refresh();
           }}
         />
       ) : null}

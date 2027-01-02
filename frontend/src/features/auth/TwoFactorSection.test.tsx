@@ -12,7 +12,7 @@ import { renderWithRouter } from '@/tests/render';
 import { server } from '@/tests/server';
 import { TwoFactorSection } from './TwoFactorSection';
 
-const authState = vi.hoisted(() => ({ enabled: true }));
+const authState = vi.hoisted(() => ({ enabled: true, forced: false }));
 const refresh = vi.fn().mockResolvedValue(undefined);
 
 vi.mock('@/features/auth/auth-context', () => ({
@@ -25,6 +25,7 @@ vi.mock('@/features/auth/auth-context', () => ({
       is_active: true,
       force_password_change: false,
       totp_enabled: authState.enabled,
+      must_setup_totp: authState.forced,
       can_assign_qr_tokens: false,
       can_billing: false,
       last_login_at: null,
@@ -37,6 +38,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   refresh.mockClear();
   authState.enabled = true;
+  authState.forced = false;
 });
 
 describe('TwoFactorSection — Backup-Codes neu generieren', () => {
@@ -102,8 +104,9 @@ describe('TwoFactorSection — Backup-Codes neu generieren', () => {
 });
 
 describe('TwoFactorSection — Einrichten', () => {
-  it('lädt das Konto erst neu, wenn die nur einmal gezeigten Codes geschlossen sind', async () => {
+  it('lädt das Konto bei erzwungener Einrichtung erst neu, wenn die nur einmal gezeigten Codes geschlossen sind', async () => {
     authState.enabled = false;
+    authState.forced = true;
     server.use(
       http.get('/api/v1/auth/2fa/status', () =>
         HttpResponse.json({ enabled: false, backup_codes_remaining: 0 }),

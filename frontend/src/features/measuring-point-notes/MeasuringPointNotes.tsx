@@ -85,8 +85,10 @@ export function MeasuringPointNotes(props: MeasuringPointNotesProps) {
   }
 
   async function remove(note: MeasuringPointNoteRead) {
+    setActionError(null);
     const deleted = await askConfirm({
       title: 'Notiz löschen?',
+      text: note.text,
       confirmLabel: 'Löschen',
       destructive: true,
       run: () => api.delete<void>(`/measuring-point-notes/${note.id}`),

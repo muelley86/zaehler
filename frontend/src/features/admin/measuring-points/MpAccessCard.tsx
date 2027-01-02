@@ -97,7 +97,7 @@ export function MpAccessCard({ mpId }: MpAccessCardProps) {
           )}
         </div>
         <div>
-          <div className="mb-1 text-caption text-tertiary">Recorder (zugewiesen)</div>
+          <div className="mb-1 text-caption text-tertiary">Erfasser (zugewiesen)</div>
           {recorders.length === 0 ? (
             <div className="text-caption text-tertiary italic">
               Niemand zugewiesen — Zugriff in der Benutzer-Verwaltung vergeben.

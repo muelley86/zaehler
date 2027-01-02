@@ -1,5 +1,6 @@
 /** Löschen am Ende eines Bearbeiten-Dialogs oder einer Detailseite, immer mit Rückfrage. */
 
+import { useEffect, useRef } from 'react';
 import { Trash2 } from 'lucide-react';
 
 import { Button, askConfirm } from '@/components/ui';
@@ -17,6 +18,14 @@ interface DeleteActionProps {
 }
 
 export function DeleteAction({ label, question, text, path, onDeleted }: DeleteActionProps) {
+  const isMounted = useRef(false);
+  useEffect(() => {
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+    };
+  }, []);
+
   async function remove() {
     const deleted = await askConfirm({
       title: question,
@@ -26,7 +35,8 @@ export function DeleteAction({ label, question, text, path, onDeleted }: DeleteA
       run: () => api.delete<void>(path),
       errorText: 'Löschen fehlgeschlagen.',
     });
-    if (deleted) onDeleted();
+    // Wer die Seite inzwischen verlassen hat, soll nicht weggeholt werden.
+    if (deleted && isMounted.current) onDeleted();
   }
   return (
     <div className="mt-5 border-t-hairline border-separator pt-4">

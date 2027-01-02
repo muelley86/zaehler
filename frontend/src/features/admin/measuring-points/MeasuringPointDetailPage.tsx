@@ -275,7 +275,7 @@ export function MeasuringPointDetailPage() {
       <DeleteAction
         label="Messstelle löschen"
         question={`Messstelle „${mp.name}“ löschen?`}
-        text="Das lässt sich nicht rückgängig machen."
+        text="Notizen und Zuordnungen gehen mit verloren, und sie fällt aus verrechneten Messstellen heraus. Mit Erfassungen, Lieferungen oder einer Abrechnungsposition lässt sie sich nicht löschen."
         path={`/measuring-points/${mp.id}`}
         onDeleted={() => void navigate('/admin/messstellen', { replace: true })}
       />

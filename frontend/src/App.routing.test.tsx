@@ -200,3 +200,9 @@ describe('App — /erfassen ab 1200 px', () => {
     expect(screen.getByTestId('query').textContent).toBe(query);
   });
 });
+
+it('führt nach der erzwungenen 2FA-Einrichtung in die App statt auf die Einrichtungsseite', async () => {
+  renderAt('/2fa-einrichten');
+  expect(await screen.findByText('uebersicht-seite')).toBeInTheDocument();
+  expect(screen.getByTestId('pfad')).toHaveTextContent(/^\/$/);
+});

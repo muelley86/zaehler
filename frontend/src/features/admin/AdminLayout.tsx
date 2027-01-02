@@ -34,8 +34,10 @@ export function AdminLayout() {
             Alle Bereiche
           </NavLink>
           {groupsFor(me).map(({ label, items }) => (
-            <div key={label} className="flex flex-col gap-0.5">
-              <div className="px-2.5 pb-1 text-caption-bold text-tertiary">{label}</div>
+            <div key={label} role="group" aria-label={label} className="flex flex-col gap-0.5">
+              <div aria-hidden className="px-2.5 pb-1 text-caption-bold text-tertiary">
+                {label}
+              </div>
               {items.map((section) => (
                 <NavLink key={section.to} to={section.to} className={subNavLink}>
                   <span aria-hidden className="shrink-0 opacity-70">

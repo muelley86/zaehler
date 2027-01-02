@@ -59,12 +59,13 @@ export function DeliveriesSheet({
     }
   }
 
-  async function remove(id: number) {
+  async function remove(delivery: DeliveryRead) {
     const deleted = await askConfirm({
       title: 'Lieferung löschen?',
+      text: `${formatDe(delivery.amount)} ${register.unit} vom ${formatDateTimeDe(delivery.delivery_at)}`,
       confirmLabel: 'Löschen',
       destructive: true,
-      run: () => api.delete<void>(`/deliveries/${id}`),
+      run: () => api.delete<void>(`/deliveries/${delivery.id}`),
       errorText: 'Löschen fehlgeschlagen.',
     });
     if (deleted) setTick((t) => t + 1);
@@ -139,7 +140,7 @@ export function DeliveriesSheet({
                   </div>
                   <button
                     type="button"
-                    onClick={() => void remove(d.id)}
+                    onClick={() => void remove(d)}
                     aria-label="Löschen"
                     className="flex h-10 w-10 items-center justify-center rounded-full text-danger transition-colors hover:bg-danger/10 md:h-8 md:w-8"
                   >

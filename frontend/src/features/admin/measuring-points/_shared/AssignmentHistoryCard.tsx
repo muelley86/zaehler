@@ -70,7 +70,7 @@ export interface AssignmentHistoryConfig<TAssignment, TMaster> {
     selectRequired: string;
     changeSubmitLabel: string;
     changeErrorText: string;
-    /** Praefix der Loesch-Bestaetigung: `<noun> "<name>" wirklich loeschen?` */
+    /** Anfang der Rückfrage: „<noun> „<name>“ löschen?“ */
     deleteConfirmNoun: string;
     /** aria-labels der Zeilen-Buttons (bei Mieter/Lieferant entity-spezifisch). */
     editAriaLabel: string;

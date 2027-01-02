@@ -357,7 +357,7 @@ function UserListItem({
           ariaLabel={`${user.username} aktiv`}
         />
       </div>
-      <div className="mt-2 flex flex-wrap justify-end gap-1">
+      <div className="mt-2 -ml-3.5 flex flex-wrap gap-x-1 pl-12">
         <Button
           variant="plain"
           size="sm"
@@ -384,9 +384,8 @@ function UserListItem({
           leftIcon={<KeyRound size={14} />}
           onClick={() => void resetPassword()}
           disabled={busy}
-          aria-label="Passwort zurücksetzen"
         >
-          Passwort
+          Passwort zurücksetzen
         </Button>
       </div>
       {accessOpen ? (

@@ -132,6 +132,7 @@ function Recipient({
 
   async function zuruecknehmen() {
     if (!transfer) return;
+    onError(null);
     let next: BillingTransferView | null = null;
     await askConfirm({
       title: 'Markierung „übertragen“ zurücknehmen?',

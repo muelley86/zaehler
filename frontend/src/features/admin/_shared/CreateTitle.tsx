@@ -9,14 +9,13 @@ import { useIsDesktop } from '@/lib/useMediaQuery';
 
 interface CreateTitleProps {
   title: string;
-  subtitle?: ReactNode;
   /** Beschriftet Knopf und Dialog, etwa „Eigentümer anlegen“. */
   createLabel: string;
   /** Das Formular; `close` nach dem Anlegen aufrufen. */
   children: (close: () => void) => ReactNode;
 }
 
-export function CreateTitle({ title, subtitle, createLabel, children }: CreateTitleProps) {
+export function CreateTitle({ title, createLabel, children }: CreateTitleProps) {
   const [isOpen, setIsOpen] = useState(false);
   const isDesktop = useIsDesktop();
   const isInHeader = use(PageHeaderContext) !== null && !isDesktop;
@@ -26,7 +25,6 @@ export function CreateTitle({ title, subtitle, createLabel, children }: CreateTi
     <>
       <LargeTitle
         title={title}
-        subtitle={subtitle}
         trailing={
           isInHeader ? undefined : (
             <Button leftIcon={<Plus size={16} aria-hidden />} onClick={open}>

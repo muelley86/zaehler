@@ -178,6 +178,24 @@ describe('UsersAdminPage — schnelle Handlungen', () => {
     await waitFor(() => expect(body).toEqual({ new_password: ' langes passwort ' }));
   });
 
+  it('sendet kein Passwort mit weniger als zwölf Zeichen', async () => {
+    mockRecorder();
+    let sent = 0;
+    server.use(
+      http.post('/api/v1/users/2/reset-password', () => {
+        sent += 1;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderWithRouter(<UsersAdminPage />);
+    await user.click((await screen.findAllByRole('button', { name: /Passwort zurücksetzen/ }))[0]!);
+    const dialog = await screen.findByRole('dialog', { name: 'Passwort von rec1 zurücksetzen' });
+    await user.type(within(dialog).getByLabelText(/Neues Passwort/), 'elf-zeichen{Enter}');
+    expect(within(dialog).getByRole('button', { name: 'Zurücksetzen' })).toBeDisabled();
+    expect(sent).toBe(0);
+  });
+
   it('sagt, wenn das Umschalten von „aktiv“ scheitert', async () => {
     mockRecorder();
     server.use(

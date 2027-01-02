@@ -196,7 +196,7 @@ function CreateForm({ onCreated }: { onCreated: () => void }) {
     <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
       <TextField
         label="Name"
-        placeholder="z. B. Hauptgebaeude"
+        placeholder="z. B. Hauptgebäude"
         value={name}
         onChange={(e) => setName(e.target.value)}
         required

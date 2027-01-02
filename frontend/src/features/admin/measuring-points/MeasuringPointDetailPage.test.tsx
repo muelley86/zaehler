@@ -40,13 +40,14 @@ vi.mock('@/features/auth/auth-context', () => ({
   }),
 }));
 
+const { stableNavigate } = vi.hoisted(() => ({ stableNavigate: vi.fn() }));
+
 vi.mock('react-router', async () => {
   const actual = await vi.importActual<typeof import('react-router')>('react-router');
   // STABILE Referenzen für useParams/useNavigate, sonst sieht React bei
   // jedem Render eine neue navigate-Identity und der useEffect mit
   // [mpId, navigate, tick] läuft endlos. Dependency-Stable-Mocks sind
   // hier kritisch.
-  const stableNavigate = vi.fn();
   const stableParams = { id: '1' };
   return {
     ...actual,
@@ -999,5 +1000,18 @@ describe('MeasuringPointDetailPage Löschen', () => {
     await answerDialog(/^Messstelle „.*“ löschen\?$/, 'Löschen');
     expect(await screen.findByText('Es existieren bereits 3 Erfassungen.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Messstelle löschen' })).toBeInTheDocument();
+  });
+
+  it('führt nach dem Löschen zur Liste, ohne Zurück auf die gelöschte Messstelle', async () => {
+    _mockMp(_strom);
+    server.use(
+      http.delete('/api/v1/measuring-points/1', () => new HttpResponse(null, { status: 204 })),
+    );
+    renderWithRouter(<MeasuringPointDetailPage />, { initialEntries: ['/admin/messstellen/1'] });
+    fireEvent.click(await screen.findByRole('button', { name: 'Messstelle löschen' }));
+    await answerDialog(/^Messstelle „.*“ löschen\?$/, 'Löschen');
+    await waitFor(() =>
+      expect(stableNavigate).toHaveBeenCalledWith('/admin/messstellen', { replace: true }),
+    );
   });
 });

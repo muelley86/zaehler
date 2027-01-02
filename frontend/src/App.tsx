@@ -280,7 +280,8 @@ export function App() {
           <Route path="/sync" element={<PendingSyncPage />} />
           <Route path="/mehr" element={<MorePage />} />
           <Route path="/passwort-aendern" element={<ChangePasswordPage />} />
-          <Route path="/2fa-einrichten" element={<TwoFactorSetupPage />} />
+          {/* Nach der erzwungenen Einrichtung steht diese Adresse noch im Browser. */}
+          <Route path="/2fa-einrichten" element={<Navigate to="/" replace />} />
 
           {/* Abrechnungsmodul: Admins und Benutzer mit dem Merkmal „darf abrechnen". Eigener
               Block, damit das Merkmal nicht die uebrige Verwaltung oeffnet. */}

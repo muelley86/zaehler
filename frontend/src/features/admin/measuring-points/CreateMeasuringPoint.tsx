@@ -20,6 +20,7 @@ interface CreateMeasuringPointProps {
   owners: OwnerRead[];
   suppliers: SupplierRead[];
   onCreated: () => void;
+  onCancel: () => void;
 }
 
 export function CreateMeasuringPoint(props: CreateMeasuringPointProps) {
@@ -52,6 +53,7 @@ function CreateFormFields({
   owners,
   suppliers,
   onBack,
+  onCancel,
   onCreated,
 }: CreateMeasuringPointProps & { type: MeterType; onBack: () => void }) {
   const [name, setName] = useState('');
@@ -325,7 +327,7 @@ function CreateFormFields({
         <Button type="submit" variant="filled" fullWidth disabled={busy}>
           {busy ? 'Speichere…' : 'Anlegen'}
         </Button>
-        <Button type="button" variant="bordered" onClick={onBack}>
+        <Button type="button" variant="bordered" onClick={onCancel}>
           Abbrechen
         </Button>
       </div>
