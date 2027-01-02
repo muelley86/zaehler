@@ -10,6 +10,14 @@ Ab v1.0.0 wird dieses File **automatisch** von
 generiert. Manuelle Einträge bitte oberhalb der nächsten Tag-Zeile
 ergänzen, sonst werden sie beim nächsten Lauf überschrieben.
 
+## [2.104.0](https://github.com/muelley86/zaehler/compare/v2.103.0...v2.104.0) (2027-01-02)
+
+
+### Funktionen
+
+* **frontend:** Summenspalte in der Monatstabelle ([8452122](https://github.com/muelley86/zaehler/commit/84521228a850539dee2f9e9dc7fca0968b5126eb))
+* **frontend:** Summenspalte in der Monatstabelle über den ganzen Zeitraum ([85e92d5](https://github.com/muelley86/zaehler/commit/85e92d5ca1ed3fe43e44b0fd2ba52bf6282f8369))
+
 ## [2.103.0](https://github.com/muelley86/zaehler/compare/v2.102.6...v2.103.0) (2027-01-02)
 
 
