@@ -81,6 +81,7 @@ describe('TransferSection', () => {
       screen.getByLabelText(/^Menge Strom \(gewerblich\) Kostenstelle 10101 kopieren/),
     );
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('700'));
+    expect(await screen.findByText('Kopiert')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText(/Belegnummer/), { target: { value: 'RE-4711' } });
     fireEvent.click(screen.getByRole('button', { name: 'Übertragen' }));

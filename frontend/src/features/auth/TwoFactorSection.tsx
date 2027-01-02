@@ -12,12 +12,14 @@
 
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Copy, Printer, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { Check, Copy, Printer, ShieldAlert, ShieldCheck } from 'lucide-react';
 
-import { Button, Row, RowGroup, Section, Sheet, TextField, askConfirm } from '@/components/ui';
+import { Button, Row, RowGroup, Section, Sheet, TextField, askConfirm, cx } from '@/components/ui';
 import { ApiError, api } from '@/lib/api';
 import { useAuth } from '@/features/auth/auth-context';
 import type { BackupCodesResponse, TotpSetupResponse, TotpStatusResponse } from '@/lib/types';
+import { useCopy } from '@/lib/useCopy';
+import type { CopyState } from '@/lib/useCopy';
 
 type SheetMode =
   | { kind: 'closed' }
@@ -180,9 +182,7 @@ function SetupSheet({
     }
   }
 
-  function copySecret() {
-    void navigator.clipboard?.writeText(data.secret);
-  }
+  const { state: copyState, copy } = useCopy();
 
   return (
     <Sheet open onClose={onClose} title="2FA einrichten">
@@ -206,13 +206,14 @@ function SetupSheet({
             <code className="num flex-1 text-body-sm break-all text-label">{data.secret}</code>
             <button
               type="button"
-              onClick={copySecret}
+              onClick={() => void copy(data.secret)}
               aria-label="Kopieren"
               className="flex h-10 w-10 items-center justify-center rounded-full bg-fill-strong text-secondary transition-colors hover:text-label md:h-8 md:w-8"
             >
-              <Copy size={14} />
+              {copyState === 'copied' ? <Check size={14} /> : <Copy size={14} />}
             </button>
           </div>
+          <CopyFeedback state={copyState} failedText="Kopieren nicht möglich. Bitte abtippen." />
         </div>
         <TextField
           label="6-stelliger Code aus der App"
@@ -239,11 +240,20 @@ function SetupSheet({
   );
 }
 
+function CopyFeedback({ state, failedText }: { state: CopyState; failedText: string }) {
+  return (
+    <div
+      role="status"
+      className={cx('text-caption', state === 'failed' ? 'text-danger' : 'text-success')}
+    >
+      {state === 'copied' ? 'Kopiert' : state === 'failed' ? failedText : ''}
+    </div>
+  );
+}
+
 function BackupCodesSheet({ codes, onClose }: { codes: string[]; onClose: () => void }) {
   const text = codes.join('\n');
-  function copy() {
-    void navigator.clipboard?.writeText(text);
-  }
+  const { state: copyState, copy } = useCopy();
   function print() {
     const w = window.open('', '_blank');
     if (!w) return;
@@ -284,7 +294,7 @@ function BackupCodesSheet({ codes, onClose }: { codes: string[]; onClose: () => 
             type="button"
             variant="bordered"
             leftIcon={<Copy size={14} />}
-            onClick={copy}
+            onClick={() => void copy(text)}
             fullWidth
           >
             Kopieren
@@ -299,6 +309,10 @@ function BackupCodesSheet({ codes, onClose }: { codes: string[]; onClose: () => 
             Drucken
           </Button>
         </div>
+        <CopyFeedback
+          state={copyState}
+          failedText="Kopieren nicht möglich. Bitte drucken oder abschreiben."
+        />
         <Button type="button" variant="filled" fullWidth onClick={onClose}>
           Codes gespeichert — schließen
         </Button>
