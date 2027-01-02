@@ -33,6 +33,9 @@ function readAppVersion(): string {
 }
 const APP_VERSION = readAppVersion();
 
+/** Große Bibliotheken, die erst die Seite laden darf, die sie braucht. */
+const LAZY_CHUNKS = ['recharts', 'leaflet'];
+
 export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(APP_VERSION),
@@ -64,6 +67,26 @@ export default defineConfig({
             .join('\n');
           return html.replace('</head>', `${tags}\n  </head>`);
         },
+      },
+    },
+    {
+      name: 'check-start-bundle',
+      // Bricht den Build ab, wenn Diagramme oder Karten schon beim Start der App
+      // geladen würden. Das fällt sonst nicht auf: Alles funktioniert, nur langsamer.
+      generateBundle(_options, bundle) {
+        const pending = Object.values(bundle).flatMap((file) =>
+          file.type === 'chunk' && file.isEntry ? [file.fileName] : [],
+        );
+        const seen = new Set<string>();
+        for (let name = pending.pop(); name !== undefined; name = pending.pop()) {
+          const file = bundle[name];
+          if (seen.has(name) || file?.type !== 'chunk') continue;
+          seen.add(name);
+          if (LAZY_CHUNKS.includes(file.name)) {
+            this.error(`Der Chunk "${file.name}" gehört nicht ins Startpaket.`);
+          }
+          pending.push(...file.imports);
+        }
       },
     },
     react(),
@@ -164,14 +187,17 @@ export default defineConfig({
         // gibt es dort nicht mehr, ``codeSplitting.groups`` ersetzt sie.)
         codeSplitting: {
           groups: [
+            {
+              name: 'react-vendor',
+              test: /[\\/]node_modules[\\/](react|react-dom|react-router|scheduler)[\\/]/,
+              // Eine Gruppe nimmt ihre Abhängigkeiten mit. Ohne Vorrang landete React
+              // im recharts-Chunk, und jeder Start der App lud die Diagramme mit.
+              priority: 1,
+            },
             { name: 'recharts', test: /[\\/]node_modules[\\/]recharts[\\/]/ },
             {
               name: 'leaflet',
               test: /[\\/]node_modules[\\/](leaflet|react-leaflet|@react-leaflet[\\/]core)[\\/]/,
-            },
-            {
-              name: 'react-vendor',
-              test: /[\\/]node_modules[\\/](react|react-dom|react-router|scheduler)[\\/]/,
             },
           ],
         },
