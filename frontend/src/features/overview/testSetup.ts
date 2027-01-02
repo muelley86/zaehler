@@ -13,10 +13,10 @@ export function chooseRange(from: string, to: string): void {
   window.sessionStorage.setItem('app.dateRange', JSON.stringify({ from, to }));
 }
 
-export function mockDesktop(): void {
+export function mockDesktop(matching = DESKTOP_QUERY): void {
   vi.spyOn(window, 'matchMedia').mockImplementation((query: string) => {
     const mql = {
-      matches: query === DESKTOP_QUERY,
+      matches: query === matching,
       media: query,
       addEventListener: () => {},
       removeEventListener: () => {},

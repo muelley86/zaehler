@@ -37,6 +37,9 @@
     | ausstehend | nur offline erfasst | „…“ |
     | keine Daten | übrige Monate ohne Wert | Strich |
     | nicht geladen | wie keine Daten, aber die Übersicht fehlt | Strich, im Hinweistext „nicht geladen“ |
+    Rechts steht die **Summe** (Σ) je Zeile. Sie zählt immer alle Monate des Zeitraums, auch solche, die keinen Platz
+    haben (`MonthSpan`); angefangene Monate zählen mit. Eine Summenzeile gibt es nicht: Haupt- und Unterzähler
+    zählten doppelt.
   - Antippen führt Admins und Erfasser zu `/erfassen?mp=`, Leser zu `/erfassungen?mp=` (`rowLinks.ts`).
     Leser sehen Fällige und Lücken, aber weder Rundgang noch Erfassen.
   - **Ab 1200 px** (`useIsWide`) steht rechts die Spalte `RecordColumn.tsx` mit demselben Formular wie „Erfassen“,
@@ -68,8 +71,8 @@
   Adresse als `?ansicht=`. Ohne Angabe „Monate“, sonst `verbrauch` oder `bericht`. Nur die gezeigte
   Ansicht ist eingehängt und lädt.
   - **Monate** (`MonthsView.tsx`): die Monatstabelle aus `features/overview/` mit `useOverview`. Sie zeigt die vollen
-    Monate des zentralen Zeitraums (`monthsOfRange`), höchstens die letzten zwölf, am Handy vier, und sagt es, wenn
-    sie kürzt. Künftige Monate entfallen, sobald der Zeitraum begonnen hat. Liegt er im laufenden Jahresfenster,
+    Monate des zentralen Zeitraums (`monthsOfRange`), höchstens die letzten zwölf, unter 640 px Breite vier, und sagt
+    es, wenn sie kürzt. Geladen wird trotzdem der ganze Zeitraum, für die Summe. Künftige Monate entfallen, sobald der Zeitraum begonnen hat. Liegt er im laufenden Jahresfenster,
     wird nichts nachgeladen. Bis neue Monate geladen sind, bleiben die alten stehen. Namen führen Admins zur Detailseite, alle anderen zu den Erfassungen.
   - **Verbrauch** (`ConsumptionView.tsx`): Kennzahlen mit Vergleich, Balken je Monat für eine
     Zählerart, Abweichungen über 30 %, größte Verbraucher. Je Einheit und Richtung ein eigenes Diagramm

@@ -7,7 +7,7 @@ import { cx } from '@/components/ui/cx';
 import { TypeBadge } from '@/components/ui';
 
 import type { MonthRow } from './monthTable';
-import { GapBand, MonthValue, OpenMonth } from './MonthTableCells';
+import { GapBand, MonthValue, OpenMonth, RowTotal } from './MonthTableCells';
 
 export type SelectRow = (mpId: number, byKeyboard: boolean) => void;
 
@@ -35,7 +35,7 @@ function selecting(row: MonthRow, onSelect: SelectRow | undefined): Partial<Link
 
 /** Schmal liegt der Zeilenkopf in diesem Streifen über den Werten. */
 const CELL =
-  'border-b-hairline border-separator p-0 pt-10 align-middle md:pt-8 @min-[52rem]:py-0.5';
+  'border-b-hairline border-separator p-0 pt-10 align-middle md:pt-8 @min-[58rem]:py-0.5';
 
 export const MonthTableRow = memo(function MonthTableRow(props: MonthTableRowProps) {
   const { row, selected, showDue, rowHref, gapHref, onSelect } = props;
@@ -73,6 +73,9 @@ export const MonthTableRow = memo(function MonthTableRow(props: MonthTableRowPro
           </td>
         );
       })}
+      <td className={CELL}>
+        <RowTotal row={row} />
+      </td>
     </tr>
   );
 });
@@ -89,22 +92,22 @@ function RowHead({ row, href, link, selected, showDue }: RowHeadProps) {
   return (
     <th
       scope="row"
-      className="relative border-b-hairline border-separator p-0 text-left align-middle font-medium tracking-normal @min-[52rem]:static"
+      className="relative border-b-hairline border-separator p-0 text-left align-middle font-medium tracking-normal @min-[58rem]:static"
     >
-      <div className="row-head absolute top-0 left-0 flex h-10 w-[100cqw] items-center gap-2 px-1 text-caption md:h-8 @min-[52rem]:static @min-[52rem]:h-auto @min-[52rem]:w-auto @min-[52rem]:py-1">
+      <div className="row-head absolute top-0 left-0 flex h-10 w-[100cqw] items-center gap-2 px-1 text-caption md:h-8 @min-[58rem]:static @min-[58rem]:h-auto @min-[58rem]:w-auto @min-[58rem]:py-1">
         <TypeBadge type={row.type} size="sm" />
-        <div className="flex min-w-0 flex-1 items-center gap-x-2 @min-[52rem]:flex-wrap">
+        <div className="flex min-w-0 flex-1 items-center gap-x-2 @min-[58rem]:flex-wrap">
           <Link
             {...link}
             to={href}
             title={row.name}
             aria-current={selected ? 'true' : undefined}
             className={cx(
-              'flex min-h-10 min-w-0 items-center text-body-sm leading-4 text-label hover:underline md:min-h-8 @min-[52rem]:min-h-6 @min-[52rem]:basis-full',
+              'flex min-h-10 min-w-0 items-center text-body-sm leading-4 text-label hover:underline md:min-h-8 @min-[58rem]:min-h-6 @min-[58rem]:basis-full',
               selected ? 'font-bold' : 'font-semibold',
             )}
           >
-            <span className="line-clamp-2 min-w-0 break-words hyphens-auto @min-[52rem]:line-clamp-none">
+            <span className="line-clamp-2 min-w-0 break-words hyphens-auto @min-[58rem]:line-clamp-none">
               {row.name}
             </span>
           </Link>

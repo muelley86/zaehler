@@ -17,6 +17,9 @@ export const DESKTOP_QUERY = '(min-width: 768px)';
 /** Ab hier steht das Erfassen als Spalte auf der Übersicht. */
 export const WIDE_QUERY = '(min-width: 1200px)';
 
+/** Ab hier passen zwölf Monate und die Summe nebeneinander, auch kleine Handys im Querformat. */
+export const TWELVE_MONTHS_QUERY = '(min-width: 640px)';
+
 function hasMatchMedia(): boolean {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function';
 }

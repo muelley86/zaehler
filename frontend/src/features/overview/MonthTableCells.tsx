@@ -7,7 +7,7 @@ import { Link, type LinkProps } from 'react-router';
 import { cx } from '@/components/ui/cx';
 import { formatDateDe, formatDe } from '@/lib/format';
 
-import { formatCell, type MonthCell } from './monthTable';
+import { formatCell, type MonthCell, type MonthRow } from './monthTable';
 import { monthLabel } from './monthWindow';
 
 const PENDING_HINT = 'Offline erfasst, noch nicht übertragen';
@@ -17,10 +17,13 @@ const EXACT = { maximumFractionDigits: 6 };
 
 /** Der helle Rand links trennt auch sechsstellige Nachbarn; 40 px passen zum Finger. */
 const VALUE_BOX =
-  'flex min-h-10 flex-col items-end justify-center border-l border-bg pr-(--cell-pad) text-right';
+  'flex min-h-10 flex-col items-end justify-center border-l pr-(--cell-pad) text-right';
 const TINT = 'bg-[color-mix(in_srgb,var(--primary-soft)_var(--share),transparent)]';
 
 const recordLabel = (name: string): string => `Stand für ${name} nachtragen`;
+
+const exactText = (value: number, unit: string): string =>
+  [formatDe(value, EXACT), unit].filter(Boolean).join(' ');
 
 interface MonthValueProps {
   cell: MonthCell;
@@ -34,28 +37,49 @@ export function MonthValue({ cell, unit, lastReadingAt }: MonthValueProps) {
   if (value === null) {
     const hint = state === 'pending' ? PENDING_HINT : state === 'unloaded' ? UNLOADED : undefined;
     return (
-      <div className={cx(VALUE_BOX, 'text-tertiary')} title={hint}>
+      <div className={cx(VALUE_BOX, 'border-bg text-tertiary')} title={hint}>
         <span aria-hidden>{state === 'pending' ? '…' : '–'}</span>
         <span className="sr-only">{hint ?? 'keine Daten'}</span>
       </div>
     );
   }
-  const exact = [formatDe(value, EXACT), unit].filter(Boolean).join(' ');
+  const exact = exactText(value, unit);
   const until = state === 'partial' ? `bis ${formatDateDe(lastReadingAt).slice(0, 6)}` : null;
   const title = until ? `${exact}, ${until}` : exact;
   const style: CSSProperties & Record<'--share', string> = {
     '--share': `${Math.round((share ?? 0) * 100)}%`,
   };
   return (
-    <div className={cx(VALUE_BOX, share !== null && TINT)} style={style} title={title}>
+    <div className={cx(VALUE_BOX, 'border-bg', share !== null && TINT)} style={style} title={title}>
       <span aria-hidden>{formatCell(value)}</span>
       <span className="sr-only">{exact}</span>
       {until ? (
-        // Schnitt und Laufweite so, dass der Zusatz ab 47 px Platz einzeilig bleibt.
-        <span className="text-[11px] leading-3 font-normal tracking-[-0.04em] whitespace-nowrap text-tertiary @min-[52rem]:tracking-normal">
+        // Schnitt und Laufweite so, dass der Zusatz ab 47 px Platz einzeilig bleibt, bei zwölf schmalen Spalten ab 43 px.
+        <span className="text-[11px] leading-3 font-normal tracking-[-0.04em] whitespace-nowrap text-tertiary @min-[30rem]:@max-[42rem]:text-[10px] @min-[30rem]:@max-[42rem]:tracking-[-0.06em] @min-[58rem]:tracking-normal">
           {until}
         </span>
       ) : null}
+    </div>
+  );
+}
+
+/** Summe des Zeitraums; der Strich davor trennt sie von den Monaten. */
+export function RowTotal({ row: { total, unit, cells } }: { row: MonthRow }) {
+  const box = cx(VALUE_BOX, 'border-border-strong font-bold @min-[42rem]:pr-1.5');
+  if (total === null) {
+    const unloaded = cells.some(({ state }) => state === 'unloaded');
+    return (
+      <div className={cx(box, 'text-tertiary')} title={unloaded ? UNLOADED : undefined}>
+        <span aria-hidden>–</span>
+        <span className="sr-only">{unloaded ? UNLOADED : 'keine Daten'}</span>
+      </div>
+    );
+  }
+  const exact = exactText(total, unit);
+  return (
+    <div className={box} title={exact}>
+      <span aria-hidden>{formatCell(total)}</span>
+      <span className="sr-only">{exact}</span>
     </div>
   );
 }

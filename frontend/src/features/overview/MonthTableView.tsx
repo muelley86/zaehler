@@ -3,7 +3,7 @@
  * kommen von außen. Die Datei heißt nicht `MonthTable.tsx`, weil `./MonthTable` auf
  * Dateisystemen ohne Groß-/Kleinschreibung die Regeln in `monthTable.ts` träfe.
  *
- * Schmal (unter 52rem eigener Breite) steht der Zeilenkopf über den Werten, sonst
+ * Schmal (unter 58rem eigener Breite) steht der Zeilenkopf über den Werten, sonst
  * blieben für zwölf Spalten keine sechs Stellen. Der Kopf klebt am Fenster: Kein
  * Vorfahre darf einen eigenen Überlauf haben.
  */
@@ -35,12 +35,27 @@ interface MonthTableProps {
 /** Bis hierhin (Handy) ist Platz für die größere Schrift. */
 const MAX_ROOMY_MONTHS = 4;
 const ROOMY = 'text-body-sm [--cell-pad:6px]';
-/** Schrift und Abstand so, dass „123.456“ ab 591 px Breite in eine von zwölf Spalten passt. */
+/** Schrift und Abstand so, dass „12.345“ ab 591 px Breite in eine von zwölf Spalten passt. */
 const DENSE = cx(
   'text-micro font-medium tracking-[-0.02em] [--cell-pad:1px]',
-  '@min-[52rem]:text-caption @min-[52rem]:tracking-normal @min-[52rem]:[--cell-pad:2px]',
-  '@5xl:text-body-sm @5xl:[--cell-pad:6px]',
+  '@min-[58rem]:text-caption @min-[58rem]:tracking-normal @min-[58rem]:[--cell-pad:2px]',
+  '@min-[66rem]:text-body-sm @min-[66rem]:[--cell-pad:6px]',
 );
+
+/** Ab sechs Stellen im Monat; damit passt auch „1.234.567“ in die Summe. */
+const LONG_FROM = 99_999.5;
+const LONG_ROOMY =
+  '@max-[21rem]:text-caption @max-[21rem]:tracking-[-0.04em] @max-[21rem]:[--cell-pad:2px]';
+const LONG_DENSE = '@max-[42rem]:text-[10px] @max-[42rem]:tracking-[-0.04em]';
+
+/** Die Summe hat bis zu zwei Stellen mehr als ein Monat. */
+const ROOMY_TOTAL = 'w-1/4 @min-[58rem]:w-auto';
+const DENSE_TOTAL = 'w-14 @min-[42rem]:w-19 @min-[66rem]:w-22';
+
+const hasLongValues = (groups: MonthGroup[]): boolean =>
+  groups.some(({ rows }) =>
+    rows.some(({ cells }) => cells.some(({ value }) => Math.abs(value ?? 0) >= LONG_FROM)),
+  );
 
 const shortMonth = new Intl.DateTimeFormat('de-DE', { month: 'short' });
 
@@ -52,25 +67,28 @@ const showsDue = (rows: MonthRow[], index: number): boolean =>
 
 export const MonthTable = memo(function MonthTable(props: MonthTableProps) {
   const { groups, months, selectedMpId = null, rowHref, gapHref, onSelect } = props;
+  const roomy = months.length <= MAX_ROOMY_MONTHS;
   return (
     <div className="@container">
       <table
         className={cx(
           'num w-full table-fixed border-separate border-spacing-0 text-label',
-          months.length <= MAX_ROOMY_MONTHS ? ROOMY : DENSE,
+          roomy ? ROOMY : DENSE,
+          hasLongValues(groups) && (roomy ? LONG_ROOMY : LONG_DENSE),
         )}
       >
         <caption className="sr-only">Verbrauch je Messstelle und Monat</caption>
         <colgroup>
-          <col className="w-px @min-[52rem]:w-40 @5xl:w-52" />
+          <col className="w-px @min-[58rem]:w-40 @min-[66rem]:w-52" />
           <col span={months.length} />
+          <col className={roomy ? ROOMY_TOTAL : DENSE_TOTAL} />
         </colgroup>
         <MonthHead months={months} />
         {groups.map((group) => (
           <GroupRows
             key={group.key}
             group={group}
-            columns={months.length + 1}
+            columns={months.length + 2}
             selectedMpId={selectedMpId}
             rowHref={rowHref}
             gapHref={gapHref}
@@ -126,7 +144,7 @@ function MonthHead({ months }: { months: string[] }) {
     <thead>
       <tr className="align-bottom">
         <th scope="col" className={cx(cell, 'text-left font-semibold text-tertiary')}>
-          <span className="sr-only @min-[52rem]:not-sr-only">Messstelle</span>
+          <span className="sr-only @min-[58rem]:not-sr-only">Messstelle</span>
         </th>
         {months.map((month, index) => {
           const current = month === currentMonth;
@@ -155,6 +173,18 @@ function MonthHead({ months }: { months: string[] }) {
             </th>
           );
         })}
+        <th
+          scope="col"
+          className={cx(
+            cell,
+            'pr-(--cell-pad) text-right font-bold text-label @min-[42rem]:pr-1.5',
+          )}
+        >
+          <span aria-hidden title="Summe des Zeitraums">
+            Σ
+          </span>
+          <span className="sr-only">Summe des Zeitraums</span>
+        </th>
       </tr>
     </thead>
   );

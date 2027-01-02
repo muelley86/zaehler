@@ -66,8 +66,9 @@ function table(groups: MonthGroup[], options: Options = {}) {
 const show = (items: OverviewItem[], options?: Options) => render(table(groupsOf(items), options));
 
 const rowNamed = (name: RegExp) => screen.getByRole('row', { name });
-/** Zellen hinter dem Zeilenkopf. */
-const cellsIn = (row: HTMLElement) => within(row).getAllByRole('cell');
+const allCells = (row: HTMLElement) => within(row).getAllByRole('cell');
+/** Die Monate: Zellen zwischen Zeilenkopf und Summe. */
+const cellsIn = (row: HTMLElement) => allCells(row).slice(0, -1);
 
 describe('Aufbau', () => {
   it('der laufende Monat wechselt mit dem gemeinsamen Zeitpunkt', () => {
@@ -82,7 +83,8 @@ describe('Aufbau', () => {
     show([item()]);
     expect(screen.getByRole('table', { name: /Verbrauch je Messstelle und Monat/ })).toBeVisible();
     const columns = screen.getAllByRole('columnheader').map((th) => th.textContent);
-    expect(columns).toHaveLength(13);
+    expect(columns).toHaveLength(14);
+    expect(screen.getByRole('columnheader', { name: 'Summe des Zeitraums' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Februar 2026' })).toBeInTheDocument();
     expect(screen.getByRole('rowheader', { name: /Strom Werkstatt/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Strom Werkstatt' })).toHaveAttribute('href', '/?mp=7');
@@ -110,7 +112,7 @@ describe('Aufbau', () => {
   it('am Handy nur die übergebenen Monate', () => {
     const months = MONTHS.slice(-4);
     render(table(buildMonthGroups([item()], [], months, NOW), { months }));
-    expect(screen.getAllByRole('columnheader')).toHaveLength(5);
+    expect(screen.getAllByRole('columnheader')).toHaveLength(6);
   });
 
   it('Fußzeile erklärt die taggenaue Verteilung', () => {
@@ -260,6 +262,29 @@ describe('Zellen', () => {
     const cell = cellsIn(rowNamed(/Strom Werkstatt/))[0]!;
     expect(within(cell).getByText('–')).toHaveAttribute('aria-hidden', 'true');
     expect(within(cell).getByText('keine Daten')).toHaveClass('sr-only');
+  });
+});
+
+describe('Summe', () => {
+  const sumOf = (name: RegExp) => allCells(rowNamed(name)).at(-1)!;
+
+  it('steht als letzte Zelle, gerundet sichtbar und genau für Vorleseprogramme', () => {
+    show([item()]);
+    const cell = sumOf(/Strom Werkstatt/);
+    expect(within(cell).getByText('1.852')).toHaveAttribute('aria-hidden', 'true');
+    expect(within(cell).getByText('1.851,817 kWh')).toHaveClass('sr-only');
+  });
+
+  it('ohne Werte ein Strich', () => {
+    show([item({ consumption: [] })]);
+    expect(sumOf(/Strom Werkstatt/)).toHaveTextContent('–keine Daten');
+  });
+
+  it('nicht geladen ist nicht „keine Daten“', () => {
+    render(
+      table(buildMonthGroups([item({ consumption: [] })], [], MONTHS, NOW, { loaded: false })),
+    );
+    expect(sumOf(/Strom Werkstatt/)).toHaveTextContent('–nicht geladen');
   });
 });
 

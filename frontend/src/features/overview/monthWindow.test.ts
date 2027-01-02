@@ -27,14 +27,17 @@ describe('monthsOfRange', () => {
     expect([range.from, range.to]).toEqual(['2026-02-01', '2027-01-31']);
   });
 
-  it('lädt sonst genau die gezeigten Monate', () => {
+  it('lädt sonst genau den Zeitraum', () => {
     const { range, months } = pick('2025-01-10', '2025-03-05');
     expect([range.from, range.to]).toEqual(['2025-01-01', '2025-03-31']);
     expect(months).toEqual(['2025-01', '2025-02', '2025-03']);
   });
 
-  it('kürzt lange Zeiträume auf die letzten Monate und sagt es', () => {
-    const { months, isCut } = pick('2020-01-01', '2024-12-31', 4);
+  it('kürzt lange Zeiträume auf die letzten Monate und sagt es, lädt sie aber ganz', () => {
+    const { months, isCut, range, span, loadedMonths } = pick('2020-01-10', '2024-12-31', 4);
+    expect([range.from, range.to]).toEqual(['2020-01-01', '2024-12-31']);
+    expect(span).toEqual({ first: '2020-01', last: '2024-12' });
+    expect(loadedMonths).toEqual(months);
     expect(months).toEqual(['2024-09', '2024-10', '2024-11', '2024-12']);
     expect(isCut).toBe(true);
     expect(pick('2024-01-01', '2024-12-31').isCut).toBe(false);
@@ -49,7 +52,9 @@ describe('monthsOfRange', () => {
   });
 
   it('offene Enden: bis heute, höchstens die erlaubten Monate', () => {
-    const { months, isCut } = pick('', '', 4);
+    const { months, isCut, range, span } = pick('', '', 4);
+    expect([range.from, range.to]).toEqual(['', '2027-01-31']);
+    expect(span).toEqual({ first: '', last: '2027-01' });
     expect(months).toEqual(['2026-10', '2026-11', '2026-12', '2027-01']);
     expect(isCut).toBe(true);
   });

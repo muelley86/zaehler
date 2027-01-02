@@ -3,7 +3,7 @@
 import type { DateRange } from '@/lib/dateRange';
 
 export const MONTHS_PER_WINDOW = 12;
-/** Mehr Spalten passen am Handy nicht nebeneinander. */
+/** Mehr Spalten passen am Handy im Hochformat nicht nebeneinander. */
 export const MAX_PHONE_MONTHS = 4;
 
 export interface MonthWindow {
@@ -12,11 +12,21 @@ export interface MonthWindow {
   months: string[]; // 'YYYY-MM'
 }
 
+/** Erster und letzter Monat des Zeitraums; `first` leer = offener Anfang. */
+export interface MonthSpan {
+  first: string;
+  last: string;
+}
+
 export interface RangeMonths {
-  /** Was geladen wird: volle Monate, mindestens die gezeigten. */
-  range: MonthWindow;
+  /** Was geladen wird: volle Monate, mindestens der ganze Zeitraum. `from` leer = offen. */
+  range: Pick<MonthWindow, 'from' | 'to'>;
   /** Was die Tabelle zeigt. */
   months: string[];
+  /** Was die Summe zählt: auch Monate, die keinen Platz haben. */
+  span: MonthSpan;
+  /** Für den Jahresblick neben der Tabelle: höchstens ein Jahr, mindestens die gezeigten. */
+  loadedMonths: string[];
   /** Der Zeitraum ist länger, gezeigt werden nur seine letzten Monate. */
   isCut: boolean;
 }
@@ -66,7 +76,14 @@ export function monthsOfRange({ from, to }: DateRange, now: Date, max: number): 
   const length = first ? Math.max(1, monthsBetween(first, last) + 1) : Infinity;
   const shown = windowUntil(last, Math.min(length, max));
   const usual = monthWindow(now);
+  const start = length === 1 ? last : first;
   // Das laufende Fenster ist für die Zahl in der Leiste ohnehin geladen.
-  const isLoaded = shown.months.every((month) => usual.months.includes(month));
-  return { range: isLoaded ? usual : shown, months: shown.months, isCut: length > max };
+  const isLoaded = start >= usual.months[0]! && last <= current;
+  return {
+    range: isLoaded ? usual : { from: start && `${start}-01`, to: shown.to },
+    months: shown.months,
+    span: { first: start, last },
+    loadedMonths: isLoaded ? usual.months : shown.months,
+    isCut: length > max,
+  };
 }

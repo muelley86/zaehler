@@ -3,20 +3,24 @@
 import { useMemo, useState } from 'react';
 
 import { useFilterPrefs } from '@/features/prefs/filter-prefs-context';
-import { useIsDesktop } from '@/lib/useMediaQuery';
+import { TWELVE_MONTHS_QUERY, useIsDesktop, useMediaQuery } from '@/lib/useMediaQuery';
 
 import {
   MAX_PHONE_MONTHS,
   MONTHS_PER_WINDOW,
   monthKey,
   monthsOfRange,
+  monthWindow,
+  type MonthSpan,
   type RangeMonths,
 } from './monthWindow';
 import { useNow, useOverview, type Overview } from './useOverview';
 
 export interface ShownMonths {
   months: string[];
-  /** Alle geladenen Monate, mindestens die gezeigten: für den Jahresblick neben der Tabelle. */
+  /** Was die Summe zählt: der ganze Zeitraum, auch wenn weniger Monate Platz haben. */
+  span: MonthSpan;
+  /** Für den Jahresblick neben der Tabelle, siehe `RangeMonths`. */
   loadedMonths: string[];
   isCut: boolean;
   overview: Overview;
@@ -31,27 +35,28 @@ export interface MonthView {
   shown: ShownMonths | null;
 }
 
-/** Ohne Monatstabelle gilt das laufende Fenster, gleich welcher Zeitraum gewählt ist. */
-const NO_RANGE = { from: '', to: '' };
-
 /** Stabil, solange sich weder Zeitraum noch Monat ändern. */
 function useRangeMonths(withTable: boolean): RangeMonths {
-  const max = useIsDesktop() ? MONTHS_PER_WINDOW : MAX_PHONE_MONTHS;
+  const isDesktop = useIsDesktop();
+  const fitsYear = useMediaQuery(TWELVE_MONTHS_QUERY);
+  const max = isDesktop || fitsYear ? MONTHS_PER_WINDOW : MAX_PHONE_MONTHS;
   const { dateRange } = useFilterPrefs();
-  const { from, to } = withTable ? dateRange : NO_RANGE;
+  const { from, to } = dateRange;
   const currentMonth = monthKey(useNow());
-  return useMemo(
-    () => monthsOfRange({ from, to }, new Date(`${currentMonth}-01T00:00`), max),
-    [from, to, currentMonth, max],
-  );
+  return useMemo(() => {
+    const now = new Date(`${currentMonth}-01T00:00`);
+    // Ohne Monatstabelle gilt das laufende Fenster, gleich welcher Zeitraum gewählt ist.
+    return monthsOfRange(withTable ? { from, to } : monthWindow(now), now, max);
+  }, [withTable, from, to, currentMonth, max]);
 }
 
-function useShown({ range, months, isCut }: RangeMonths, overview: Overview): ShownMonths | null {
+function useShown(chosen: RangeMonths, overview: Overview): ShownMonths | null {
+  const { months, span, loadedMonths, isCut } = chosen;
   const [kept, setKept] = useState<ShownMonths | null>(null);
   // Messstellen ohne Verbräuche ersetzen geladene Monate nicht.
   const isPoorer = overview.pointsOnly && kept !== null && !kept.overview.pointsOnly;
   if (overview.items === null || isPoorer) return kept;
-  const shown = { months, loadedMonths: range.months, isCut, overview };
+  const shown = { months, span, loadedMonths, isCut, overview };
   if (kept?.months !== months || kept.overview.items !== overview.items) setKept(shown);
   return shown;
 }
