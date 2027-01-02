@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-from typing import Literal
+from typing import Literal, NamedTuple
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
@@ -31,7 +31,15 @@ class ConsumptionPoint:
 PointsCache = dict[int, list["ConsumptionPoint"]]
 
 
-def _pairwise(readings: list[Reading]) -> Iterator[tuple[Reading, Reading]]:
+class ReadingValue(NamedTuple):
+    """Die Spalten eines Standes, die der Verbrauch braucht — ohne ORM-Objekt."""
+
+    id: int
+    reading_at: datetime
+    value: Decimal
+
+
+def _pairwise[T](readings: list[T]) -> Iterator[tuple[T, T]]:
     it = iter(readings)
     try:
         prev = next(it)
@@ -69,6 +77,7 @@ def consumption_for_register(
     *,
     rollover_max: Decimal | None = None,
     transformer_factor: int | None = None,
+    readings: Sequence[ReadingValue] | None = None,
 ) -> list[ConsumptionPoint]:
     """Berechnet Verbrauch zwischen aufeinanderfolgenden Readings eines Registers.
 
@@ -76,9 +85,13 @@ def consumption_for_register(
     Wandlerzähler nur den Sekundärwert anzeigen. Mathematisch identisch zu
     "Stände multiplizieren, dann Differenz". Auf Deliveries-Pfaden (Heizöl-Tank)
     nicht anwendbar — der Validator schließt das oben aus.
+
+    ``readings`` übergibt bereits geladene Stände; sonst gilt ``register.readings``.
     """
     out: list[ConsumptionPoint] = []
-    sorted_readings = sorted(register.readings, key=lambda r: (r.reading_at, r.id))
+    if readings is None:
+        readings = [ReadingValue(r.id, r.reading_at, r.value) for r in register.readings]
+    sorted_readings = sorted(readings, key=lambda r: (r.reading_at, r.id))
 
     if register.accepts_deliveries:
         deliveries = sorted(register.deliveries, key=lambda d: d.delivery_at)
@@ -118,32 +131,49 @@ def consumption_for_register(
     return out
 
 
-# selectinload-Kette fuer eine MeasuringPoint samt aller fuer die Verbrauchs-
-# Berechnung noetigen Kind-Objekte (physical_meters -> registers -> readings,
-# deliveries). Gemeinsam genutzt vom Single- (``consumption_for_measuring_point``)
-# und dem Bulk-Loader (``consumption_for_measuring_points``), damit beide exakt
-# dieselben Daten laden.
+# selectinload-Kette fuer eine MeasuringPoint samt der fuer die Verbrauchs-
+# Berechnung noetigen Kind-Objekte. Die Staende fehlen hier bewusst: davon gibt
+# es viele, sie kommen als Spalten aus ``_readings_by_register``.
 _MP_LOAD_OPTIONS = (
-    selectinload(MeasuringPoint.physical_meters)
-    .selectinload(PhysicalMeter.registers)
-    .selectinload(Register.readings),
     selectinload(MeasuringPoint.physical_meters)
     .selectinload(PhysicalMeter.registers)
     .selectinload(Register.deliveries),
 )
 
 
-def _points_for_loaded_mp(mp: MeasuringPoint) -> list[ConsumptionPoint]:
+def _readings_by_register(
+    db: DbSession, measuring_point_ids: Iterable[int]
+) -> dict[int, list[ReadingValue]]:
+    """Staende aller Register der Messstellen in EINER Query, nach Register gruppiert."""
+    rows = db.execute(
+        select(Reading.register_id, Reading.id, Reading.reading_at, Reading.value)
+        .join(Register, Reading.register_id == Register.id)
+        .join(PhysicalMeter, Register.physical_meter_id == PhysicalMeter.id)
+        .where(PhysicalMeter.measuring_point_id.in_(measuring_point_ids))
+    )
+    out: dict[int, list[ReadingValue]] = {}
+    for register_id, reading_id, reading_at, value in rows:
+        out.setdefault(register_id, []).append(ReadingValue(reading_id, reading_at, value))
+    return out
+
+
+def _points_for_loaded_mp(
+    mp: MeasuringPoint, readings: dict[int, list[ReadingValue]]
+) -> list[ConsumptionPoint]:
     """Verbrauchspunkte einer bereits (mit ``_MP_LOAD_OPTIONS``) geladenen
-    MeasuringPoint — Schleifenkörper von ``consumption_for_measuring_point``,
-    ausgelagert damit der Bulk-Loader ihn wiederverwenden kann."""
+    MeasuringPoint und ihrer Staende aus ``_readings_by_register`` — gemeinsam
+    genutzt vom Single- und vom Bulk-Loader."""
     out: list[ConsumptionPoint] = []
     for (
         meter
     ) in mp.physical_meters:  # Faktor je Geraet (seit 0035), nicht der aktuelle der Messstelle
         for register in meter.registers:
             out.extend(
-                consumption_for_register(register, transformer_factor=meter.transformer_factor)
+                consumption_for_register(
+                    register,
+                    transformer_factor=meter.transformer_factor,
+                    readings=readings.get(register.id, []),
+                )
             )
     out.sort(key=lambda p: (p.period_end, p.obis_code))
     return out
@@ -171,7 +201,7 @@ def consumption_for_measuring_point(
     )
     if mp is None:
         return []
-    out = _points_for_loaded_mp(mp)
+    out = _points_for_loaded_mp(mp, _readings_by_register(db, [mp.id]))
     if cache is not None:
         cache[measuring_point_id] = out
     return out
@@ -184,7 +214,7 @@ def consumption_for_measuring_points(
     cache: PointsCache,
 ) -> None:
     """Bulk-Pendant zu ``consumption_for_measuring_point``: füllt ``cache`` für
-    ALLE noch fehlenden IDs mit EINER Query (statt einer Query je Messstelle) —
+    ALLE noch fehlenden IDs mit wenigen Queries (statt einer Query je Messstelle) —
     damit die Query-Zahl nicht mit der Anzahl Messstellen skaliert. IDs, die
     bereits im ``cache`` stehen, werden nicht erneut geladen; IDs ohne
     passende MeasuringPoint bleiben unverändert (kein Eintrag)."""
@@ -194,8 +224,9 @@ def consumption_for_measuring_points(
     mps = db.scalars(
         select(MeasuringPoint).where(MeasuringPoint.id.in_(missing)).options(*_MP_LOAD_OPTIONS)
     )
+    readings = _readings_by_register(db, missing)
     for mp in mps:
-        cache[mp.id] = _points_for_loaded_mp(mp)
+        cache[mp.id] = _points_for_loaded_mp(mp, readings)
 
 
 Granularity = Literal["day", "week", "month", "year"]
@@ -309,29 +340,29 @@ def split_across_buckets(
             )
         ]
 
-    # Jeden Tag d mit period_start < d <= period_end dem Bucket von d zuordnen.
-    order: list[tuple[date, date]] = []
-    days_in: dict[tuple[date, date], int] = {}
-    for i in range(1, total_days + 1):
-        bounds = _bucket_bounds(point.period_start + timedelta(days=i), granularity)
-        if bounds not in days_in:
-            days_in[bounds] = 0
-            order.append(bounds)
-        days_in[bounds] += 1
+    # Von Bucket zu Bucket springen und die Tage d mit period_start < d <= period_end
+    # zaehlen — nicht Tag fuer Tag, das dauert bei langen Zeitraeumen zu lange.
+    buckets: list[tuple[date, date, int]] = []
+    covered_until = point.period_start
+    while covered_until < point.period_end:
+        start, end = _bucket_bounds(covered_until + timedelta(days=1), granularity)
+        last_day = min(end, point.period_end)
+        buckets.append((start, end, (last_day - covered_until).days))
+        covered_until = last_day
 
     out: list[ConsumptionPoint] = []
     allocated = Decimal("0")
-    for idx, bounds in enumerate(order):
-        if idx < len(order) - 1:
-            amount = point.consumption * days_in[bounds] / total_days
+    for idx, (start, end, days) in enumerate(buckets):
+        if idx < len(buckets) - 1:
+            amount = point.consumption * days / total_days
             allocated += amount
         else:
             # Letzter Bucket bekommt den Rest -> Summe exakt erhalten.
             amount = point.consumption - allocated
         out.append(
             ConsumptionPoint(
-                period_start=bounds[0],
-                period_end=bounds[1],
+                period_start=start,
+                period_end=end,
                 register_id=point.register_id,
                 obis_code=point.obis_code,
                 consumption=amount,

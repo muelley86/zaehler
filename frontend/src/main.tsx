@@ -15,9 +15,6 @@ import { BrowserRouter } from 'react-router';
 // die Vite zur Hash-URL aufloest.
 import './styles/fonts.css';
 
-// Leaflet-Stylesheet für die Standort-Karte (LocationMap).
-import 'leaflet/dist/leaflet.css';
-
 import { App } from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { DialogHost } from './components/ui';

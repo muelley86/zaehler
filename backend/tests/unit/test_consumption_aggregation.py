@@ -6,11 +6,15 @@ Arbeitet direkt auf dem ``ConsumptionPoint``-Dataclass, daher ohne DB-Fixture.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
+import pytest
+
+from meters.services import consumption
 from meters.services.consumption import (
     ConsumptionPoint,
+    Granularity,
     aggregate_consumption,
     clip_consumption_to_range,
     split_across_buckets,
@@ -294,3 +298,60 @@ def test_year_bucket_from_month_points_covers_part_of_a_year() -> None:
     assert [(p.period_start, p.period_end, p.consumption) for p in out] == [
         (date(2024, 3, 1), date(2024, 4, 30), Decimal("61"))
     ]
+
+
+def _days_per_bucket(
+    point: ConsumptionPoint, granularity: Granularity
+) -> list[tuple[date, date, int]]:
+    """Referenz: jeden Tag einzeln seinem Bucket zuordnen."""
+    days: dict[tuple[date, date], int] = {}
+    day = point.period_start + timedelta(days=1)
+    while day <= point.period_end:
+        bounds = consumption._bucket_bounds(day, granularity)
+        days[bounds] = days.get(bounds, 0) + 1
+        day += timedelta(days=1)
+    return [(start, end, count) for (start, end), count in days.items()]
+
+
+@pytest.mark.parametrize("granularity", ["day", "week", "month", "year"])
+@pytest.mark.parametrize(
+    ("start", "end"),
+    [
+        ("2024-01-31", "2024-02-01"),
+        ("2024-01-31", "2024-02-29"),
+        ("2024-02-10", "2024-03-01"),
+        ("2023-12-30", "2024-01-02"),
+        ("2023-06-15", "2026-03-10"),
+    ],
+)
+def test_split_matches_day_by_day_reference(start: str, end: str, granularity: Granularity) -> None:
+    point = _interval(start, end, "1234.567")
+    total_days = (point.period_end - point.period_start).days
+    reference = _days_per_bucket(point, granularity)
+
+    parts = split_across_buckets(point, granularity)
+
+    assert [(p.period_start, p.period_end) for p in parts] == [(s, e) for s, e, _ in reference]
+    assert [p.consumption for p in parts[:-1]] == [
+        point.consumption * days / total_days for _, _, days in reference[:-1]
+    ]
+    assert sum((p.consumption for p in parts[:-1]), Decimal("0")) + parts[-1].consumption == (
+        point.consumption
+    )
+
+
+def test_split_works_per_bucket_not_per_day(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Der Aufwand haengt an der Zahl der Buckets, nicht an der Zahl der Tage."""
+    calls = 0
+    original = consumption._bucket_bounds
+
+    def counting(d: date, granularity: Granularity) -> tuple[date, date]:
+        nonlocal calls
+        calls += 1
+        return original(d, granularity)
+
+    monkeypatch.setattr(consumption, "_bucket_bounds", counting)
+    parts = split_across_buckets(_interval("2020-12-31", "2025-12-31", "100"), "month")
+
+    assert len(parts) == 60
+    assert calls == 60
