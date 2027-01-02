@@ -294,6 +294,17 @@ Verbindlich für alle Ansichten. Farbwerte stehen nur in `frontend/src/styles/in
 - **Icons** aus `lucide-react`, keine Schriftzeichen wie ▼ oder ×.
 - **Keine festen Farben** in Komponenten (`orange-500`, Hex): jeder Wert braucht ein dunkles
   Gegenstück als Token. Ausnahme: Kamera- und Fotoansicht, immer auf Schwarz.
+- **Verwaltung:** Die Bereiche stehen in Gruppen in `adminNav.ts`. `/admin` zeigt sie als Liste, ab 768 px
+  kommt das Untermenü dazu; eine Reiterleiste gibt es nicht.
+  - **Anlegen** steht neben dem Titel (`admin/_shared/CreateTitle.tsx`), am Handy als Plus in der Kopfzeile. Der
+    Dialog schließt nicht durch Danebentippen oder Escape, damit Eingaben nicht verloren gehen.
+  - **Löschen** steht nie in der Zeile, sondern unter dem Formular im Bearbeiten-Dialog oder am Ende der
+    Detailseite (`DeleteAction.tsx`). Die Rückfrage nennt den Datensatz und was mit seinen Daten geschieht.
+    Ausnahme: QR-Codes, sie haben weder Dialog noch Detailseite.
+  - Namen brechen um, statt abgeschnitten zu werden. Lange Titel stehen am Handy kleiner und zweizeilig im Kopf.
+- **Seiten vor der App** (Anmelden, Passwort setzen, 2FA einrichten) teilen sich `auth/AuthFrame.tsx`.
+- **Backup-Codes** gibt es nur einmal zu sehen: Das Konto wird erst nach dem Schließen neu geladen, sonst baut
+  die erzwungene 2FA-Einrichtung den Dialog ab.
 - **Tabellen in der Verwaltung** erst ab `xl`; darunter Karten. Neben Haupt- und Untermenü bleiben
   bei 768 px nur rund 320 px Inhalt.
 - **Bedienflächen** auf dem Handy mindestens 40 px hoch. Icon-Knöpfe: `h-10 w-10 md:h-8 md:w-8`.
