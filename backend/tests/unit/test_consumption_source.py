@@ -20,6 +20,7 @@ from meters.db import engine
 from meters.models import MeasuringPoint, MeterType, MonthlyConsumption, Reading, User, UserRole
 from meters.services.consumption import aggregate_consumption, consumption_for_measuring_point
 from meters.services.consumption_source import (
+    PointsSource,
     SourceCache,
     points_for_measuring_point,
     prime_source_cache,
@@ -213,3 +214,33 @@ def test_partial_months_need_raw_points(
 ) -> None:
     for granularity in ("month", "year"):
         assert source_for(granularity, from_date, to_date) == expected
+
+
+@pytest.mark.parametrize("source", ["raw", "monthly"])
+def test_prime_source_cache_builds_no_orm_objects_per_row(
+    db: Session, source: PointsSource
+) -> None:
+    """Staende und Monatswerte kommen als Spalten: ORM-Objekte je Zeile machen die
+    Uebersicht bei vielen Messstellen spuerbar langsam."""
+    mp = _make_water_point(db, name="Spalten")
+    _add_reading(db, mp.physical_meters[0].registers[0].id, "130.0", datetime(2024, 3, 1))
+    mp_id = mp.id
+    db.expunge_all()
+    loaded: list[object] = []
+
+    def collect(target: object, _context: object) -> None:
+        loaded.append(target)
+
+    models = (Reading, MonthlyConsumption)
+    for model in models:
+        event.listen(model, "load", collect)
+    try:
+        cache = SourceCache()
+        prime_source_cache(db, [mp_id], source=source, cache=cache)
+    finally:
+        for model in models:
+            event.remove(model, "load", collect)
+
+    points = cache.raw if source == "raw" else cache.monthly
+    assert points[mp_id]
+    assert loaded == []

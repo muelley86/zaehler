@@ -116,21 +116,30 @@ def monthly_points_for_measuring_points(
     out: dict[int, list[ConsumptionPoint]] = {mp_id: [] for mp_id in ids}
     if not ids:
         return out
+    # Spalten statt ORM-Objekten: bei vielen Messstellen sind das zehntausende Zeilen.
     rows = db.execute(
-        select(MonthlyConsumption, PhysicalMeter.measuring_point_id)
+        select(
+            PhysicalMeter.measuring_point_id,
+            MonthlyConsumption.period_start,
+            MonthlyConsumption.period_end,
+            MonthlyConsumption.register_id,
+            MonthlyConsumption.obis_code,
+            MonthlyConsumption.consumption,
+            MonthlyConsumption.unit,
+        )
         .join(Register, MonthlyConsumption.register_id == Register.id)
         .join(PhysicalMeter, Register.physical_meter_id == PhysicalMeter.id)
         .where(PhysicalMeter.measuring_point_id.in_(ids))
     )
-    for row, mp_id in rows:
+    for mp_id, period_start, period_end, register_id, obis_code, consumption, unit in rows:
         out[mp_id].append(
             ConsumptionPoint(
-                period_start=row.period_start,
-                period_end=row.period_end,
-                register_id=row.register_id,
-                obis_code=row.obis_code,
-                consumption=row.consumption,
-                unit=row.unit,
+                period_start=period_start,
+                period_end=period_end,
+                register_id=register_id,
+                obis_code=obis_code,
+                consumption=consumption,
+                unit=unit,
             )
         )
     return out
