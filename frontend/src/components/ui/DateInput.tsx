@@ -40,7 +40,7 @@ export function DateInput({
       value={draft ?? value}
       onChange={(e) => handleChange(e.target.value)}
       onBlur={() => setDraft(null)}
-      className="num rounded-pill border-hairline border-border bg-fill px-3 py-1.5 text-body-sm text-label outline-hidden focus:border-primary focus:bg-surface-solid"
+      className="num rounded-pill border-hairline border-border bg-fill px-3 py-1.5 text-body text-label outline-hidden focus:border-primary focus:bg-surface-solid md:text-body-sm"
       {...rest}
     />
   );

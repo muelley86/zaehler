@@ -169,6 +169,8 @@
     beim Nachfedern bleibt der Wert stehen. **Die Seitenhöhe darf nie von `--keyboard-inset` abhängen**, sonst springt die Seite.
   - **Erfassungsliste** (`readingsListCache.ts`): Einträge und Filter stehen nach Zurück sofort
     wieder da. Nur im Arbeitsspeicher, geleert mit den übrigen Nutzer-Caches in `AuthProvider`.
+- **Schrift in Eingabefeldern**: am Handy mindestens 16 px (`text-body`), sonst zoomt iOS beim Antippen hinein. Kleiner nur ab
+  768 px (`text-body md:text-body-sm`). Geprüft in `components/ui/fieldFontSize.test.ts`.
 - **Tippflächen**: unter 768 px mindestens 40 px hoch (`min-h-10 … md:min-h-0`), auch Links in Tabellen und
   Kontrollkästchen (Label drumherum).
 - **Kopieren** nur über `useCopy` (`lib/useCopy.ts`): `navigator.clipboard` fehlt ohne HTTPS, und ein stiller

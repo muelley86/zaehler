@@ -119,7 +119,7 @@ export function VirtualPointDetailPage() {
                 type="date"
                 value={from}
                 onChange={(e) => setFrom(e.target.value)}
-                className="ml-2 rounded-lg border-hairline border-border bg-fill px-2 py-1 text-label"
+                className="ml-2 rounded-lg border-hairline border-border bg-fill px-2 py-1 text-body text-label md:text-caption"
               />
             </label>
             <label className="text-caption text-tertiary">
@@ -128,7 +128,7 @@ export function VirtualPointDetailPage() {
                 type="date"
                 value={to}
                 onChange={(e) => setTo(e.target.value)}
-                className="ml-2 rounded-lg border-hairline border-border bg-fill px-2 py-1 text-label"
+                className="ml-2 rounded-lg border-hairline border-border bg-fill px-2 py-1 text-body text-label md:text-caption"
               />
             </label>
           </div>

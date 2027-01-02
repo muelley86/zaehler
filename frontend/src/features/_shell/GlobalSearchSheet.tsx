@@ -142,9 +142,9 @@ export function GlobalSearchSheet({ open, onClose }: Props) {
             type="search"
             value={query}
             onChange={(e) => updateQuery(e.target.value)}
-            placeholder="Zählernummer, Messstelle, Standort, Notiz …"
+            placeholder="Zählernummer, Messstelle …"
             aria-label="Suchbegriff"
-            className="block w-full rounded-pill border-hairline border-border bg-fill py-2 pr-9 pl-9 text-body-sm text-label"
+            className="block w-full rounded-pill border-hairline border-border bg-fill py-2 pr-9 pl-9 text-body text-label md:text-body-sm"
           />
           {query ? (
             <button
