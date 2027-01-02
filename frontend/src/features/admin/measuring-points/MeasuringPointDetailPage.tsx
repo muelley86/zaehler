@@ -55,7 +55,14 @@ import { MeasuringPointNotes } from '@/features/measuring-point-notes/MeasuringP
 import { useFilterPrefs } from '@/features/prefs/filter-prefs-context';
 import { LocationSelectField } from '@/features/admin/locations/LocationSelectField';
 import { ApiError, api, errorMessage, isPlausibilityWarning } from '@/lib/api';
-import { formatDateTickDe, formatDateTimeDe, formatDe, parseDe, todayIso } from '@/lib/format';
+import {
+  formatDateDe,
+  formatDateTickDe,
+  formatDateTimeDe,
+  formatDe,
+  parseDe,
+  todayIso,
+} from '@/lib/format';
 import {
   DEFAULT_READING_INTERVAL_DAYS,
   daysSince,
@@ -77,6 +84,7 @@ import { HEATING_UNITS } from '@/lib/types';
 import { describeMeterType } from '@/lib/meterLabels';
 import { cx } from '@/components/ui/cx';
 import { DeliveriesSheet } from './DeliveriesSheet';
+import { newMeterObisCodes } from './newMeterRegisters';
 import { MpAccessCard } from './MpAccessCard';
 import { QrCodeCard } from './QrCodeCard';
 import {
@@ -92,8 +100,13 @@ import { KostenstelleHistoryCard } from './_shared/KostenstelleHistoryCard';
 // Object-Referenz pro Render sieht.
 const CHART_MARGIN = { top: 10, right: 16, bottom: 8, left: 8 } as const;
 
+/** Je Messstelle eine eigene Seite: So bleibt beim Wechsel nichts von der vorigen stehen. */
 export function MeasuringPointDetailPage() {
   const { id } = useParams<{ id: string }>();
+  return <MeasuringPointDetail key={id} id={id} />;
+}
+
+function MeasuringPointDetail({ id }: { id: string | undefined }) {
   const navigate = useNavigate();
   const mpId = id ? Number(id) : NaN;
 
@@ -105,6 +118,7 @@ export function MeasuringPointDetailPage() {
   const location =
     mp?.location_id != null && loadedLocation?.id === mp.location_id ? loadedLocation : null;
   const [consumption, setConsumption] = useState<ConsumptionPoint[]>([]);
+  const [consumptionError, setConsumptionError] = useState<string | null>(null);
   const [states, setStates] = useState<RegisterStateRead[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
@@ -175,10 +189,15 @@ export function MeasuringPointDetailPage() {
     api
       .get<ConsumptionPoint[]>(`/measuring-points/${mpId}/consumption${qs ? `?${qs}` : ''}`)
       .then((data) => {
-        if (!cancelled) setConsumption(data);
+        if (cancelled) return;
+        setConsumption(data);
+        setConsumptionError(null);
       })
-      .catch(() => {
-        /* nicht kritisch */
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        // Die alte Kurve stünde sonst unter dem neuen Zeitraum.
+        setConsumption([]);
+        setConsumptionError(errorMessage(err, 'Verbrauch konnte nicht geladen werden.'));
       });
     return () => {
       cancelled = true;
@@ -253,7 +272,7 @@ export function MeasuringPointDetailPage() {
 
       <KostenstelleHistoryCard mp={mp} onChanged={refreshMp} />
 
-      <ConsumptionChart consumption={consumption} mp={mp} />
+      <ConsumptionChart consumption={consumption} error={consumptionError} mp={mp} />
 
       <RegisterTable mp={mp} states={states} onChanged={refresh} />
 
@@ -933,7 +952,8 @@ function PhysicalMeterRow({
           )}
         </div>
         <div className="num mt-0.5 text-caption text-tertiary">
-          {meter.installed_at} – {meter.removed_at ?? 'aktiv'}
+          {formatDateDe(meter.installed_at)} –{' '}
+          {meter.removed_at ? formatDateDe(meter.removed_at) : 'aktiv'}
           <span className="ml-2 text-tertiary">
             · {meter.registers.length} {meter.registers.length === 1 ? 'Register' : 'Register'}
           </span>
@@ -1008,12 +1028,14 @@ function PhysicalMeterEditForm({
       <TextField
         label="Eingebaut am"
         type="date"
+        max={todayIso()}
         value={installedAt}
         onChange={(e) => setInstalledAt(e.target.value)}
       />
       <TextField
         label="Ausgebaut am (leer = aktiv)"
         type="date"
+        max={todayIso()}
         value={removedAt}
         onChange={(e) => setRemovedAt(e.target.value)}
       />
@@ -1063,6 +1085,7 @@ function ReplaceMeterForm({
 }) {
   const active = mp.physical_meters.find((m) => m.removed_at === null);
   const obis = active?.registers.filter((r) => r.is_active).map((r) => r.obis_code) ?? [];
+  const newObis = newMeterObisCodes(mp, obis);
   const today = todayIso();
 
   const [removedAt, setRemovedAt] = useState(today);
@@ -1076,7 +1099,7 @@ function ReplaceMeterForm({
     Object.fromEntries(obis.map((c) => [c, ''])),
   );
   const [initial, setInitial] = useState<Record<string, string>>(() =>
-    Object.fromEntries(obis.map((c) => [c, '0'])),
+    Object.fromEntries(newObis.map((c) => [c, '0'])),
   );
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -1090,6 +1113,8 @@ function ReplaceMeterForm({
       const initialParsed: Record<string, string> = {};
       for (const code of obis) {
         finalParsed[code] = parseDe(final[code] ?? '');
+      }
+      for (const code of newObis) {
         initialParsed[code] = parseDe(initial[code] ?? '0');
       }
       const body: Record<string, unknown> = {
@@ -1132,12 +1157,14 @@ function ReplaceMeterForm({
       <TextField
         label="Ausgebaut am"
         type="date"
+        max={today}
         value={removedAt}
         onChange={(e) => setRemovedAt(e.target.value)}
       />
       <TextField
         label="Eingebaut am"
         type="date"
+        max={today}
         value={installedAt}
         onChange={(e) => setInstalledAt(e.target.value)}
       />
@@ -1177,7 +1204,7 @@ function ReplaceMeterForm({
       <div>
         <div className="mb-2 text-caption-bold text-tertiary">Anfangsstände (neu)</div>
         <div className="space-y-2">
-          {obis.map((code) => (
+          {newObis.map((code) => (
             <TextField
               key={`i-${code}`}
               label={code}
@@ -1268,9 +1295,11 @@ function averagePerPeriod({ total, counts }: ConsumptionTotal): number {
 
 function ConsumptionChart({
   consumption,
+  error,
   mp,
 }: {
   consumption: ConsumptionPoint[];
+  error: string | null;
   mp: MeasuringPointRead;
 }) {
   const theme = useChartTheme();
@@ -1342,10 +1371,16 @@ function ConsumptionChart({
       <Section header="Verbrauchskurve">
         <div className="space-y-3 p-5 text-caption text-tertiary">
           <GlobalDateRange />
-          <p>
-            Im gewählten Zeitraum gibt es keine Verbrauchsdaten. Jedes Register braucht dafür
-            mindestens zwei Erfassungen.
-          </p>
+          {error ? (
+            <p role="alert" className="text-danger">
+              {error}
+            </p>
+          ) : (
+            <p>
+              Im gewählten Zeitraum gibt es keine Verbrauchsdaten. Jedes Register braucht dafür
+              mindestens zwei Erfassungen.
+            </p>
+          )}
         </div>
       </Section>
     );
@@ -1534,7 +1569,7 @@ function RegisterTable({
                   </div>
                   <div className="num truncate text-caption text-tertiary">
                     SN {meterSerial}
-                    {meterRemovedAt ? ` · entfernt ${meterRemovedAt}` : ''}
+                    {meterRemovedAt ? ` · entfernt ${formatDateDe(meterRemovedAt)}` : ''}
                     {!register.is_active ? ' · inaktiv' : ''}
                   </div>
                 </div>

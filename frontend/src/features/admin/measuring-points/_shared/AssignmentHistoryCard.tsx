@@ -30,7 +30,7 @@ import {
   askConfirm,
 } from '@/components/ui';
 import { MieterCreateForm } from '@/features/admin/mieters/MieterFormFields';
-import { ApiError, api } from '@/lib/api';
+import { ApiError, api, errorMessage } from '@/lib/api';
 import { formatDateDe, todayIso } from '@/lib/format';
 import type {
   MeasuringPointRead,
@@ -372,11 +372,12 @@ export function AssignmentHistoryCard<TAssignment, TMaster>({
     api
       .get<TAssignment[]>(`/measuring-points/${mp.id}/${config.resource}`)
       .then((d) => {
-        if (!cancelled) setHistory(d);
+        if (cancelled) return;
+        setHistory(d);
+        setError(null);
       })
       .catch((err: unknown) => {
-        if (!cancelled && err instanceof ApiError)
-          setError(err.problem.detail ?? err.problem.title);
+        if (!cancelled) setError(errorMessage(err, 'Zuordnung konnte nicht geladen werden.'));
       });
     api
       .get<TMaster[]>(`/${config.masterResource}`)

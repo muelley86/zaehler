@@ -364,6 +364,41 @@ describe('MeasuringPointDetailPage Physische Zähler', () => {
     expect(postBody).toMatchObject({ new_serial_number: 'SN-2', new_transformer_factor: 80 });
   });
 
+  it('fragt nach dem Umschalten auf Doppeltarif die Register des neuen Zählers ab', async () => {
+    _mockMp({ ..._strom, has_dual_tariff: true });
+    let postBody: unknown = null;
+    server.use(
+      http.post('/api/v1/measuring-points/1/replace-meter', async ({ request }) => {
+        postBody = await request.json();
+        return HttpResponse.json(_strom);
+      }),
+    );
+    renderWithRouter(<MeasuringPointDetailPage />, {
+      initialEntries: ['/admin/messstellen/1'],
+    });
+    fireEvent.click(await screen.findByRole('button', { name: /Zähler tauschen/i }));
+    fireEvent.change(await screen.findByLabelText(/Neue Seriennummer/i), {
+      target: { value: 'SN-2' },
+    });
+    fireEvent.change(screen.getByLabelText('1.8.0'), { target: { value: '5000' } });
+    fireEvent.change(screen.getByLabelText('1.8.1'), { target: { value: '1000' } });
+    fireEvent.change(screen.getByLabelText('1.8.2'), { target: { value: '500' } });
+    fireEvent.click(screen.getByRole('button', { name: /Tausch durchführen/i }));
+    await waitFor(() => expect(postBody).not.toBeNull());
+    expect(postBody).toMatchObject({
+      final_readings: { '1.8.0': '5000' },
+      initial_readings: { '1.8.1': '1000', '1.8.2': '500' },
+    });
+  });
+
+  it('zeigt Ein- und Ausbau im deutschen Datumsformat', async () => {
+    _mockMp(_strom);
+    renderWithRouter(<MeasuringPointDetailPage />, {
+      initialEntries: ['/admin/messstellen/1'],
+    });
+    expect(await screen.findByText(/15\.01\.2025 – aktiv/)).toBeInTheDocument();
+  });
+
   it('zeigt eine Endstand-Warnung und tauscht erst nach Bestätigung', async () => {
     _mockMp(_strom);
     const bodies: Record<string, unknown>[] = [];
