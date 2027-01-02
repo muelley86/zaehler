@@ -15,3 +15,10 @@ class RegisterStateRead(APIModel):
     last_reading_value: DecimalStr | None
     refilled_since: DecimalStr
     current_value: DecimalStr | None
+
+
+class MeasuringPointStatesRead(APIModel):
+    """Letzte Staende aller aktiven Register einer Messstelle."""
+
+    measuring_point_id: int
+    registers: list[RegisterStateRead]

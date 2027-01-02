@@ -93,7 +93,7 @@ from meters.schemas.report_config import (
     ReportFilterModel,
 )
 from meters.schemas.search import SearchHit, SearchMatchKind
-from meters.schemas.state import RegisterStateRead
+from meters.schemas.state import MeasuringPointStatesRead, RegisterStateRead
 from meters.schemas.supplier import SupplierCreate, SupplierRead, SupplierUpdate
 from meters.schemas.supplier_assignment import (
     ChangeSupplierRequest,
@@ -158,6 +158,7 @@ __all__ = [
     "MeasuringPointNoteCreate",
     "MeasuringPointNoteRead",
     "MeasuringPointRead",
+    "MeasuringPointStatesRead",
     "MeasuringPointUpdate",
     "MeasuringPointWithStateRead",
     "MieterAssignmentCreate",

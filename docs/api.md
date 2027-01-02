@@ -52,6 +52,9 @@ Alle Endpoints unter `/api/v1`. Fehler im RFC-7807-Format
   letzten Erfassungen. Unplausibel → 400 mit Klartext; mit
   `acknowledge_warnings: true` wird trotzdem getauscht.
 - `GET /measuring-points/{id}/state` — letzter Stand je aktivem Register
+- `GET /measuring-points/states` — dasselbe für alle zugänglichen Messstellen auf
+  einmal (`[{measuring_point_id, registers}]`), für das Offline-Abbild. Messstellen
+  ohne aktives Register fehlen
 - `GET /measuring-points/{id}/consumption` — Verbrauchsreihe
 - `GET /measuring-points/{id}/users` (Admin) — zugeordnete Erfasser
 - Zeitlich gültige Zuordnungen (Admin): `owners`, `suppliers`, `mieters`,

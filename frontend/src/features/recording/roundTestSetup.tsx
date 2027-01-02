@@ -65,6 +65,7 @@ export function mockServer(initial: MeasuringPointRead[]) {
     });
   server.use(
     http.get('/api/v1/measuring-points', () => HttpResponse.json(state.points)),
+    http.get('/api/v1/measuring-points/states', () => HttpResponse.json([])),
     http.get('/api/v1/measuring-points/:id/state', () => HttpResponse.json([])),
     http.get('/api/v1/measuring-points/:id/notes', () => HttpResponse.json([])),
     http.get('/api/v1/dashboard', () => {

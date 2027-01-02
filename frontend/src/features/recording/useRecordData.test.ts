@@ -34,6 +34,14 @@ function mockServer() {
   const values: Record<number, string> = { 1: '10', 2: '20', 3: '30' };
   server.use(
     http.get('/api/v1/measuring-points', () => HttpResponse.json(POINTS)),
+    http.get('/api/v1/measuring-points/states', () =>
+      HttpResponse.json(
+        POINTS.map(({ id }) => ({
+          measuring_point_id: id,
+          registers: [state(id, values[id] ?? '0')],
+        })),
+      ),
+    ),
     http.get('/api/v1/measuring-points/:id/state', ({ params }) => {
       const id = Number(params['id']);
       requested.push(id);
