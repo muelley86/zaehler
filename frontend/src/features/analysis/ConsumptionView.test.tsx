@@ -1,13 +1,14 @@
 /** Ansicht „Verbrauch“: Zeitraum, Kennzahlen, Balken, Abweichungen und Ranking. */
 
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { HttpResponse } from 'msw';
+import { http, HttpResponse } from 'msw';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearDashboardCache } from '@/features/dashboard/useDashboardData';
 import { cp, dashboardItem, virtualItem } from '@/features/dashboard/testFixtures';
 import { mockDashboard } from '@/features/overview/testSetup';
 import type { DashboardMeasuringPoint, MeterType, UserRole } from '@/lib/types';
+import { server } from '@/tests/server';
 
 import { renderAnalysis, stripAbortSignal } from './analysisTestSetup';
 
@@ -160,16 +161,19 @@ describe('Verbrauch', () => {
   });
 
   it('scheitert nur das Aktualisieren, bleiben die Zahlen mit Meldung', async () => {
-    let broken = false;
-    mockDashboard({ items: [HAUS, STALL] }, () =>
-      broken ? HttpResponse.json({ title: 'Kaputt' }, { status: 500 }) : undefined,
-    );
+    mockDashboard({ items: [HAUS, STALL] });
     const first = show();
     await block('Verbrauch im Zeitraum');
     first.unmount();
-    broken = true;
+    // Die Antwort wartet, bis „Aktualisiere…“ geprüft ist.
+    let fail = () => {};
+    const broken = new Promise<Response>((resolve) => {
+      fail = () => resolve(HttpResponse.json({ title: 'Kaputt' }, { status: 500 }));
+    });
+    server.use(http.get('/api/v1/dashboard', () => broken));
     show();
     expect(await screen.findByText('Aktualisiere…')).toBeInTheDocument();
+    fail();
     expect(await screen.findByRole('alert')).toHaveTextContent('Kaputt');
     expect(screen.queryByText('Aktualisiere…')).toBeNull();
     expect(await block('Verbrauch im Zeitraum')).toHaveTextContent('310 kWh');
