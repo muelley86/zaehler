@@ -10,6 +10,93 @@ Ab v1.0.0 wird dieses File **automatisch** von
 generiert. Manuelle Einträge bitte oberhalb der nächsten Tag-Zeile
 ergänzen, sonst werden sie beim nächsten Lauf überschrieben.
 
+## [2.102.0](https://github.com/muelley86/zaehler/compare/v2.101.0...v2.102.0) (2027-01-02)
+
+
+### Funktionen
+
+* ältere Einträge im Änderungsprotokoll nachladen ([4af5f0d](https://github.com/muelley86/zaehler/commit/4af5f0d8d7bc61578a145aded8f221477f46d04e))
+* **frontend:** App-Version in der Leiste unter dem Namen ([69d0975](https://github.com/muelley86/zaehler/commit/69d0975ffe737f12dff8da99819fc55d166eb25f))
+* **frontend:** Auswertungen mit Monaten, Verbrauch und Bericht ([fbf722f](https://github.com/muelley86/zaehler/commit/fbf722f1695efc17a8f6a92c78d6f926381c3d5e))
+* **frontend:** Bericht fragt mit eigenen Dialogen nach ([de9c118](https://github.com/muelley86/zaehler/commit/de9c11831de0c7fcbd3a4eafde6ff960f42f95de))
+* **frontend:** Erfassen neben der Monatstabelle ([2a95409](https://github.com/muelley86/zaehler/commit/2a95409d998d4811079f0f9790e20e4e3ce61b61))
+* **frontend:** Erfassungen als Zeilen am Handy, Tabelle und Detailspalte am Rechner ([6cfdfe3](https://github.com/muelley86/zaehler/commit/6cfdfe3ff977a7623a2c034849665370fbb7c3e2))
+* **frontend:** gemeinsame Rückfragen statt Browserfenster ([7befc8b](https://github.com/muelley86/zaehler/commit/7befc8bb51581d4deba82514dcad7dac66ba515e))
+* **frontend:** gemeinsame Übersichtsdaten und Anzahl Fälliger ([a9916ff](https://github.com/muelley86/zaehler/commit/a9916ff76ade5135277be895a687ab2f03ab720d))
+* **frontend:** gespeicherte Stände lassen sich zurücknehmen ([1cd8412](https://github.com/muelley86/zaehler/commit/1cd84124f5dd15f98129a0024a5441f7ed3e7927))
+* **frontend:** Gruppe „Zähler und Standorte“ statt „Haus“ in der Verwaltung ([caa3a64](https://github.com/muelley86/zaehler/commit/caa3a6411fe1185b76ffa0c9500e59d0be66ac0e))
+* **frontend:** Mehr und Anmeldung im neuen Aussehen ([e655a0c](https://github.com/muelley86/zaehler/commit/e655a0c6673278beda4dfac59c1d5e5b398045df))
+* **frontend:** Monatstabelle ([67d32aa](https://github.com/muelley86/zaehler/commit/67d32aab75ab98ceb56d791cec51ff32cc02fd85))
+* **frontend:** neues Erfassungsformular mit Warnungen im Formular ([576f3b6](https://github.com/muelley86/zaehler/commit/576f3b654985a3cbfcaa9727351638fa474cb819))
+* **frontend:** Regeln für Monatstabelle und Rundgangsfolge ([5ec8a80](https://github.com/muelley86/zaehler/commit/5ec8a8065ed5ef424d393aa5e45a8be5d184466f))
+* **frontend:** Rückfragen als Dialog, anlegen neben dem Titel, löschen im Bearbeiten-Dialog ([ececf4b](https://github.com/muelley86/zaehler/commit/ececf4bfe18170bbb8c445a9d8a0858cd2e5407e))
+* **frontend:** Rundgang durch die fälligen Zähler ([9cf5534](https://github.com/muelley86/zaehler/commit/9cf5534122d477cc78eb617f11bb54ae2628bf76))
+* **frontend:** Übersicht mit Fälligen und Monatstabelle ([f7c62ea](https://github.com/muelley86/zaehler/commit/f7c62ea2b6ea0d217d46cc72025b4d988c94eef8))
+* **frontend:** Verwaltung in Gruppen statt Reiterleiste ([4feb252](https://github.com/muelley86/zaehler/commit/4feb252b1b7829f88df6fc043429002961fa60c6))
+* neue Oberfläche, Etappen 2 bis 4 ([6f8d358](https://github.com/muelley86/zaehler/commit/6f8d358d539b0838834f7f42edb1628ef7b066d4))
+
+
+### Fehlerbehebungen
+
+* **backend:** Import meldet Reste früherer Importe und verwechselt keine Heizungsregister ([1df54d7](https://github.com/muelley86/zaehler/commit/1df54d7c5ce24e1161f840f735d98be25dd7a9ef))
+* **backend:** Import nach Zählerwechsel, Anfangsstände beim Tausch, Grenzen für Datum und Stand ([2115a47](https://github.com/muelley86/zaehler/commit/2115a470f8fe372ecabde38e07fdd6e9557d23ca))
+* **backend:** Obergrenze für Stände auch beim Anlegen und Tauschen, Tausch ohne aktives Heizungsregister ([b1fe923](https://github.com/muelley86/zaehler/commit/b1fe923949d2991a062171bbc4e755349c143111))
+* **frontend:** „Fällig“, „nicht geladen“ und Fehlergründe überall einheitlich ([3a137cd](https://github.com/muelley86/zaehler/commit/3a137cdae584f55ebfe3563440e87569258add06))
+* **frontend:** „Rückgängig“ nach abgebrochenem Senden meldet keinen Erfolg ([4f0577f](https://github.com/muelley86/zaehler/commit/4f0577f4b879153639f2d1f6bceffb4e1c2e9b43))
+* **frontend:** „Verbrauch“ nennt den Grund, wenn das Laden scheitert ([1e201c2](https://github.com/muelley86/zaehler/commit/1e201c20dc241373fbb94818834d765ae780721c))
+* **frontend:** Ändern und Löschen unter „Erfassungen“ frischt die Übersicht auf ([f5d3645](https://github.com/muelley86/zaehler/commit/f5d3645de3d347a5faaf1cf3e157cfb73f57829f))
+* **frontend:** Auswertung mit vielen Messstellen friert nicht mehr ein und kennzeichnet alte Zahlen ([87a734d](https://github.com/muelley86/zaehler/commit/87a734d0ef1ac3c441e8e45e3bc9948a2cb73611))
+* **frontend:** Befunde aus dem Review der Erfassungen ([46d8b2d](https://github.com/muelley86/zaehler/commit/46d8b2d7c072050740cfd670c79f09044167a38f))
+* **frontend:** Befunde aus dem Review der Etappe 4 ([548df07](https://github.com/muelley86/zaehler/commit/548df073cc264adb0787ea518278c975c46f013e))
+* **frontend:** Befunde aus Sichtprüfung und Sicherheits-Review ([41dfd38](https://github.com/muelley86/zaehler/commit/41dfd3816fbebc0496f8444640efe2e504c6cfc5))
+* **frontend:** ein gescheitertes Rückgängig bleibt bis zum Schließen stehen ([67119d0](https://github.com/muelley86/zaehler/commit/67119d0d72bd2c7c8f1fe1d0513c2fe0c284da6e))
+* **frontend:** Erfassen endet am selben Tag, Gestriges zählt nicht mit ([cb68735](https://github.com/muelley86/zaehler/commit/cb6873542fd92ad758d72bd77a06140bb643cad8))
+* **frontend:** frischer Zeitpunkt nach unbeobachtetem Speichern, Abmelden bricht es ab ([41681d5](https://github.com/muelley86/zaehler/commit/41681d5f17fed3d4cf78b289a167896bd1a411b6))
+* **frontend:** gescannter Zähler bleibt auch offen, wenn er von vorher noch speichert ([7a121df](https://github.com/muelley86/zaehler/commit/7a121df124cb86ad123896a0673aa44e2bcf6d35))
+* **frontend:** gescannter Zähler bleibt offen, Zuordnungsdialog hält die Seite nicht auf ([11f0b80](https://github.com/muelley86/zaehler/commit/11f0b801ceb2ba2abbf745258d0101cb1f034c48))
+* **frontend:** größere Tippflächen am Handy, lesbare Läufe-Tabelle, Protokoll eingeklappt, Fehler für Vorleseprogramme ([1c5e629](https://github.com/muelley86/zaehler/commit/1c5e62967313891c3dbe7fad8336d396e5befcdd))
+* **frontend:** Importvorschau, QR-Auswahldruck, Kartenkoordinaten und Datumseingabe ([d758109](https://github.com/muelley86/zaehler/commit/d7581099720b6ff847158553fc8b0b2ea02b806d))
+* **frontend:** keine Lücken in Zeilen ausgebauter Zähler, Rundung der Monatswerte ([6088dc1](https://github.com/muelley86/zaehler/commit/6088dc133ea4434c453a5a0634241cf10c212ab2))
+* **frontend:** Kopieren geht auch ohne HTTPS und meldet, ob es geklappt hat ([157cbe6](https://github.com/muelley86/zaehler/commit/157cbe6e737321525f71211c3487908bb0f9dcce))
+* **frontend:** laufendes Speichern übersteht das Verlassen, offline Bestätigtes prüft der Server ([d33b279](https://github.com/muelley86/zaehler/commit/d33b279bf404a93f2d14ac77858a3d528fa5ce14))
+* **frontend:** Messstellen-Detailseite zeigt beim Wechsel nie Daten der vorigen Messstelle, Tausch fragt die neuen Register ab ([29a98c7](https://github.com/muelley86/zaehler/commit/29a98c7ce77530b44d081e14595ba6351721200f))
+* **frontend:** Monatswerte nur einmal runden, offene Monate beim Vorlesen benennen ([98382a8](https://github.com/muelley86/zaehler/commit/98382a8663f898272b029c0d4ea715165065c85f))
+* **frontend:** nach geleertem Feld geht es auch nach einem Code weiter ([fd58b0b](https://github.com/muelley86/zaehler/commit/fd58b0be9b5ef66f658ac6a1a442a19e70668f59))
+* **frontend:** QR-Scanner erklärt fehlende Kamera und liegt über der ganzen Seite ([c91382e](https://github.com/muelley86/zaehler/commit/c91382e72691d3662e0d929db32bad0d125f90bb))
+* **frontend:** Rückgängig meldet sein Ergebnis auch nach neuem Speichern ([6752ac9](https://github.com/muelley86/zaehler/commit/6752ac9be5f3e884ce402289b80bec7ee2a895b5))
+* **frontend:** Scan und Speichern im Rundgang kommen sich nicht mehr in die Quere ([73b3967](https://github.com/muelley86/zaehler/commit/73b396748887aaa013780dff847478b064c99f93))
+* **frontend:** Scrollen bei offener Tastatur wird nicht mehr zurückgezogen ([571861e](https://github.com/muelley86/zaehler/commit/571861e544a2ee22d6d8f5a55914d6fc69429f45))
+* **frontend:** Spalte bleibt erfassbar, Gespeichertes und Lieferungen überstehen jeden Wechsel ([7f535da](https://github.com/muelley86/zaehler/commit/7f535dad7e3753de0d6ff7afa5f521aa90142203))
+* **frontend:** Spalte zum Erfassen rollt für sich, „Speichern“ bleibt sichtbar ([d3e9e08](https://github.com/muelley86/zaehler/commit/d3e9e08b8ffc1c74d2a4e9274293e28b95a35efc))
+* **frontend:** Symbol auf der Standortkarte, „vor 1 Tag“ statt „vor 1 Tagen“ ([6d22ab3](https://github.com/muelley86/zaehler/commit/6d22ab33465337a290da3c1fb5107ff0c7cea03c))
+* **frontend:** Übersicht rechnet mit einem Zeitpunkt, laufender Rundgang bleibt erreichbar ([1519fd6](https://github.com/muelley86/zaehler/commit/1519fd6618230e4e10937a7c304312b9ebe518f6))
+* **frontend:** übertragene Stände bleiben abgelesen, partial je Rolle richtig ([54af21a](https://github.com/muelley86/zaehler/commit/54af21a1601bc8e3adcd59160350a86a61f8565a))
+* **frontend:** Weitergehen geht bei gleichzeitigem Scan nicht mehr verloren ([a7461b1](https://github.com/muelley86/zaehler/commit/a7461b17eaa09b8de9ebe5cfaba50a86827cd3d6))
+* **frontend:** Zähler bearbeiten sendet nur geänderte Daten, Berichte warten höchstens 30 s auf den Server ([a554ee3](https://github.com/muelley86/zaehler/commit/a554ee30610bdf8c3272f301c98ce3a8ae02d301))
+* **frontend:** zurückgenommene Offline-Einträge werden nicht mehr gesendet ([992f985](https://github.com/muelley86/zaehler/commit/992f985afbd238509f24fa1c5655504f22a99672))
+
+
+### Performance
+
+* Stände für das Offline-Abbild mit einer Anfrage statt einer je Messstelle ([3866dbe](https://github.com/muelley86/zaehler/commit/3866dbeefd43664654b7274a9a4e3b7323e25988))
+
+
+### Refactoring
+
+* **frontend:** Erfassen zerlegt, angefangene Eingaben bleiben erhalten ([d6f7bbf](https://github.com/muelley86/zaehler/commit/d6f7bbf907cbf7e0f187ee4f33bb64820f6f99bb))
+
+
+### Dokumentation
+
+* „Rückgängig“ nach abgebrochenem Senden, Anzeigen ohne Übersicht, Zusatz „ausstehend“ ([b2944de](https://github.com/muelley86/zaehler/commit/b2944deb9b9863660b9f614bc82bc6c51eaf15d6))
+* Erfassungen und Rückfragen in den Designregeln ([2e413bc](https://github.com/muelley86/zaehler/commit/2e413bc6ab695da2bc6e16c5050466887b743f5f))
+* neue Oberfläche, Etappe 2 ([56aa507](https://github.com/muelley86/zaehler/commit/56aa5072f7af49f6c33eedd802380aa66799e171))
+* Plan für Etappe 3 der neuen Oberfläche ([9506c35](https://github.com/muelley86/zaehler/commit/9506c3593a01015073bd299db6c84a980c22e066))
+* Plan für Etappe 4 der neuen Oberfläche ([9a5d8cf](https://github.com/muelley86/zaehler/commit/9a5d8cf545770014a0c7dd20b979715e4ee6c7db))
+* Regeln aus dem Lasttest mit 200 Messstellen ([13ca7ab](https://github.com/muelley86/zaehler/commit/13ca7ab66a12785948e6f79730a2446f587e5605))
+* Umsetzungsplan für Etappe 2 der neuen Oberfläche ([b039b79](https://github.com/muelley86/zaehler/commit/b039b793e464083fc9952e3ef9cb490cd08c0baa))
+* Verwaltung und Anmeldung in den Designregeln ([1f58a6b](https://github.com/muelley86/zaehler/commit/1f58a6bec04349f39482a417874897236a3903d8))
+
 ## [2.101.0](https://github.com/muelley86/zaehler/compare/v2.100.1...v2.101.0) (2027-01-01)
 
 
