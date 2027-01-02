@@ -6,28 +6,29 @@
  * importieren (-> ``commit``). Backend übernimmt Parsen, Dedup und Anlegen.
  */
 
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { ChangeEvent } from 'react';
 
-import { Button, Card, LargeTitle, Select, cx } from '@/components/ui';
+import { Button, Card, LargeTitle } from '@/components/ui';
 import { ApiError, api } from '@/lib/api';
-import { formatDateTickDe, formatDe } from '@/lib/format';
-import type {
-  ImportCommitResponse,
-  ImportPreviewResponse,
-  MeasuringPointRead,
-  RegisterRead,
-} from '@/lib/types';
+import { formatDateDe } from '@/lib/format';
+import type { ImportCommitResponse, ImportPreviewResponse, MeasuringPointRead } from '@/lib/types';
+
+import { ImportRowCard } from './ImportRowCard';
+import { activeRegisters } from './activeRegisters';
 
 interface RowChoice {
   mpId: number | null;
   registerId: number | null;
 }
 
-/** Aktive Register des aktuell eingebauten (nicht ausgebauten) Zählers. */
-function activeRegisters(mp: MeasuringPointRead): RegisterRead[] {
-  const meter = mp.physical_meters.find((m) => m.removed_at === null);
-  return meter ? meter.registers.filter((r) => r.is_active) : [];
+/** „Messstelle (Register)“ für die Fehlerliste; die interne Nummer sagt niemandem etwas. */
+function registerName(mps: MeasuringPointRead[], registerId: number): string {
+  for (const mp of mps) {
+    const register = activeRegisters(mp).find((r) => r.id === registerId);
+    if (register) return `${mp.name} (${register.label})`;
+  }
+  return `Register ${registerId}`;
 }
 
 export function ImportReadingsPage() {
@@ -80,24 +81,22 @@ export function ImportReadingsPage() {
     }
   }
 
-  function setMpChoice(rowIndex: number, mpId: number | null) {
-    setChoices((prev) => {
-      const next = new Map(prev);
+  const setMpChoice = useCallback(
+    (rowIndex: number, mpId: number | null) => {
       const mp = mpId != null ? mpById.get(mpId) : undefined;
       const regs = mp ? activeRegisters(mp) : [];
-      next.set(rowIndex, { mpId, registerId: regs.length === 1 ? regs[0]!.id : null });
-      return next;
-    });
-  }
+      const registerId = regs.length === 1 ? regs[0]!.id : null;
+      setChoices((prev) => new Map(prev).set(rowIndex, { mpId, registerId }));
+    },
+    [mpById],
+  );
 
-  function setRegisterChoice(rowIndex: number, registerId: number | null) {
+  const setRegisterChoice = useCallback((rowIndex: number, registerId: number | null) => {
     setChoices((prev) => {
-      const next = new Map(prev);
-      const cur = next.get(rowIndex) ?? { mpId: null, registerId: null };
-      next.set(rowIndex, { ...cur, registerId });
-      return next;
+      const cur = prev.get(rowIndex) ?? { mpId: null, registerId: null };
+      return new Map(prev).set(rowIndex, { ...cur, registerId });
     });
-  }
+  }, []);
 
   function isMapped(rowIndex: number, valueCount: number): boolean {
     return (choices.get(rowIndex)?.registerId ?? null) != null && valueCount > 0;
@@ -173,7 +172,7 @@ export function ImportReadingsPage() {
             <ul className="space-y-1 text-caption text-danger">
               {result.failed.map((f, i) => (
                 <li key={i}>
-                  Register {f.register_id}, {f.reading_date}: {f.reason}
+                  {`${registerName(mps, f.register_id)}, ${formatDateDe(f.reading_date)}: ${f.reason}`}
                 </li>
               ))}
             </ul>
@@ -212,66 +211,17 @@ export function ImportReadingsPage() {
           <div className="px-1 text-caption text-tertiary">
             {filename} — {preview.reading_dates.length} Datums-Spalten, {preview.rows.length} Zeilen
           </div>
-          {preview.rows.map((row) => {
-            const choice = choices.get(row.index) ?? { mpId: null, registerId: null };
-            const mp = choice.mpId != null ? mpById.get(choice.mpId) : undefined;
-            const regs = mp ? activeRegisters(mp) : [];
-            const valueCount = row.cells.filter((c) => c.value != null).length;
-            const errorCount = row.cells.filter((c) => c.error != null).length;
-            const mapped = isMapped(row.index, valueCount);
-            return (
-              <Card key={row.index} className={cx('p-3', !mapped && 'opacity-60')}>
-                <div className="grid gap-2 md:grid-cols-[1fr_1fr_1fr_auto] md:items-end">
-                  <div className="min-w-0">
-                    <div className="text-caption-bold text-tertiary">Aus Datei</div>
-                    <div className="truncate text-body text-label">{row.raw_name}</div>
-                  </div>
-                  <Select
-                    label="Messstelle"
-                    value={choice.mpId ?? ''}
-                    onChange={(e) =>
-                      setMpChoice(row.index, e.target.value ? Number(e.target.value) : null)
-                    }
-                  >
-                    <option value="">— nicht importieren —</option>
-                    {mps.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name}
-                      </option>
-                    ))}
-                  </Select>
-                  <Select
-                    label="Register"
-                    value={choice.registerId ?? ''}
-                    disabled={regs.length === 0}
-                    onChange={(e) =>
-                      setRegisterChoice(row.index, e.target.value ? Number(e.target.value) : null)
-                    }
-                  >
-                    <option value="">{regs.length ? '— wählen —' : '—'}</option>
-                    {regs.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.label} ({r.obis_code}, {r.unit})
-                      </option>
-                    ))}
-                  </Select>
-                  <div className="text-caption text-tertiary md:pb-3">
-                    {valueCount} Werte
-                    {errorCount > 0 ? (
-                      <span className="text-danger"> · {errorCount} ungültig</span>
-                    ) : null}
-                  </div>
-                </div>
-                <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-caption text-secondary tabular-nums">
-                  {row.cells.map((c, i) => (
-                    <li key={i} className={cx(c.error != null && 'text-danger')}>
-                      {`${formatDateTickDe(c.reading_date)}: ${c.value != null ? formatDe(c.value, { maximumFractionDigits: 10 }) : (c.error ?? c.raw)}`}
-                    </li>
-                  ))}
-                </ul>
-              </Card>
-            );
-          })}
+          {preview.rows.map((row) => (
+            <ImportRowCard
+              key={row.index}
+              row={row}
+              mps={mps}
+              mpId={choices.get(row.index)?.mpId ?? null}
+              registerId={choices.get(row.index)?.registerId ?? null}
+              onMpChange={setMpChoice}
+              onRegisterChange={setRegisterChoice}
+            />
+          ))}
           <div className="flex gap-2">
             <Button
               variant="filled"

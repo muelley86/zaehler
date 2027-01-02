@@ -234,8 +234,8 @@ function GeoPicker({ latitude, longitude, onLatitudeChange, onLongitudeChange }:
     );
   }
 
-  const parsedLat = Number.parseFloat(latitude);
-  const parsedLng = Number.parseFloat(longitude);
+  const parsedLat = Number.parseFloat(latitude.replace(',', '.'));
+  const parsedLng = Number.parseFloat(longitude.replace(',', '.'));
   const initialLat = Number.isFinite(parsedLat) ? parsedLat : DEFAULT_LAT;
   const initialLng = Number.isFinite(parsedLng) ? parsedLng : DEFAULT_LNG;
 

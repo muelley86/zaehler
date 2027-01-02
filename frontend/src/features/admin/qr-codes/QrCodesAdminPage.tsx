@@ -246,7 +246,7 @@ export function QrCodesAdminPage() {
   }
 
   function printSelected() {
-    printList(visible.filter((t) => selected.has(t.token)));
+    printList((tokens ?? []).filter((t) => selected.has(t.token)));
   }
   function printCurrentPage() {
     printList(pageItems);
