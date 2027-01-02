@@ -84,9 +84,12 @@ describe('AppShell', () => {
     alert.mockRestore();
   });
 
-  it('zeigt die Version weder in der Kopfzeile noch in der Leiste', () => {
+  it('zeigt die Version nur in der Leiste, unter dem Namen der App', () => {
     renderShell();
-    expect(screen.queryByText(new RegExp(`v${__APP_VERSION__}`))).not.toBeInTheDocument();
+    const version = screen.getByText(`v${__APP_VERSION__}`);
+    expect(version).toHaveAttribute('data-testid', 'sidebar-version');
+    expect(screen.getByTestId('app-sidebar')).toContainElement(version);
+    expect(version.previousElementSibling).toHaveTextContent('Zählerstand');
   });
 
   it('zeigt fünf Reiter, einem Leser vier', () => {

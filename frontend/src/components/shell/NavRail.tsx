@@ -53,6 +53,9 @@ export function NavRail({
       <div className="flex shrink-0 flex-col items-center gap-1 pb-3">
         <Gauge size={30} strokeWidth={2.25} className="text-action" aria-hidden />
         <span className="text-caption font-bold">Zählerstand</span>
+        <span data-testid="sidebar-version" className="num text-micro text-brand-muted">
+          v{__APP_VERSION__}
+        </span>
       </div>
 
       <nav
