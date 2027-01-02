@@ -53,6 +53,17 @@
     - Die Spalte ist ein eigener Rollbereich und endet immer im Fenster (`useColumnScroll.ts`), „Speichern“ klebt
       an ihrem Ende. Scrollte sie mit dem Dokument, wären Feld und Warnung weiter unten in der Tabelle
       unerreichbar. Jede Messstelle beginnt oben.
+- Erfassungen (`features/readings/ReadingsListPage.tsx`): unter 768 px Zeilen nach Tagen (`EntryList.tsx`), darüber
+  eine Tabelle (`EntryTable.tsx`), nie beides im DOM. Regeln stehen in `entryItems.ts` und `entryText.ts`, Laden und
+  „Zurück“ in `useEntries.ts`, Filter und Link-Parameter in `useReadingsFilters.ts`.
+  - Antippen öffnet die Einzelheiten (`EntryDetails.tsx`) als Dialog, ab 1200 px in der Spalte rechts
+    (`EntryColumn.tsx`, anfangs der erste Eintrag). Bearbeiten und Löschen gibt es nur dort. Verschwindet der Eintrag
+    durch Filter oder Löschen, schließen sich seine Einzelheiten.
+  - Die Warnung des Servers steht beim Bearbeiten im Formular („Trotzdem speichern“, „Korrigieren“) und gilt nur
+    für die Werte, zu denen sie kam.
+  - Am Handy liegen die Filter samt Zeitraum im Dialog hinter „Filter“ (`components/ui/FilterSheet.tsx`, auch auf der
+    Übersicht). Der Zeitraum steht immer als Marke da, lässt sich aber nicht entfernen.
+  - Register ohne OBIS-Kennzahl (Wasser) heißen nach ihrer Bezeichnung, nie nach dem internen Code.
 - Auswertungen (`features/analysis/AnalysisPage.tsx`, Route `/auswertungen`): drei Ansichten, in der
   Adresse als `?ansicht=`. Ohne Angabe „Monate“, sonst `verbrauch` oder `bericht`. Nur die gezeigte
   Ansicht ist eingehängt und lädt.
@@ -154,6 +165,11 @@
   auf Position 0.
 - `Sheet` mit `dismissible={false}` schließt nur per Knopf, nicht per Escape, Hintergrund oder
   Wegziehen: während des Speicherns (sonst geht die Fehlermeldung verloren) und bei Backup-Codes.
+- **Rückfragen** (`components/ui/dialogs.ts`): `askConfirm`, `askText` und `showMessage` statt `window.confirm`,
+  `prompt` und `alert`; `DialogHost` zeigt sie. Die Handlung gehört in `run`: Scheitert sie, steht der Grund im
+  offenen Dialog, und man kann es erneut versuchen. Der Knopf nennt die Handlung („Löschen“), nie „OK“.
+- Liegen Dialoge übereinander, gilt Escape nur dem obersten (`dialogLayers.ts`). Das Feld, das beim Öffnen den Fokus
+  bekommt, trägt `data-autofocus`, nicht `autoFocus`.
 - **Erfassen** (`features/recording/`): Die Adresse nennt immer, was zu sehen ist, und übersteht so das
   Neuladen nach einem App-Update. Die Seite wählt nie still eine Messstelle vor, der Stand landete
   sonst beim falschen Zähler. Ab 1200 px ersetzt die Spalte der Übersicht diese Seite.
@@ -214,7 +230,7 @@
   - Ein gescanntes QR-Etikett (`/q/:token`) führt zu den Erfassungen der
     zugeordneten Messstelle (`/erfassungen?mp={id}`, `ReaderQrRedirect`). Ist der
     Token unbekannt oder keiner Messstelle zugeordnet, geht es auf die Übersicht.
-  - Auf der Erfassungsliste entfallen Bearbeiten, Löschen und Mehrfachauswahl;
+  - In den Erfassungen entfallen Bearbeiten, Löschen und Mehrfachauswahl;
     ist genau eine Messstelle gefiltert (Ziel der Suche), stehen darüber deren
     Notizen, ausschließlich lesend. Admins und Erfasser haben die Notizen
     auf ihren eigenen Seiten und sehen sie hier nicht.
