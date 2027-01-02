@@ -164,6 +164,9 @@
     `--keyboard-inset`; die Tab-Leiste verschwindet, „Speichern“ sitzt über der Tastatur.
     Gerechnet wird mit dem größeren Wert aus `innerHeight` und `clientHeight`: In der installierten App meldet iOS
     `innerHeight` beim Aufklappen kurz zu klein. Safari zeigt das nicht, also immer auch vom Startbildschirm prüfen.
+    Auf iOS ab 27.3 und Android verkleinert das System die Seite selbst (`interactive-widget=resizes-content` in `index.html`),
+    feste Leisten stehen beim Scrollen von allein still. Für ältere iOS-Versionen rechnet der Hook: beim schnellen Scrollen und
+    beim Nachfedern bleibt der Wert stehen. **Die Seitenhöhe darf nie von `--keyboard-inset` abhängen**, sonst springt die Seite.
   - **Erfassungsliste** (`readingsListCache.ts`): Einträge und Filter stehen nach Zurück sofort
     wieder da. Nur im Arbeitsspeicher, geleert mit den übrigen Nutzer-Caches in `AuthProvider`.
 - **Tippflächen**: unter 768 px mindestens 40 px hoch (`min-h-10 … md:min-h-0`), auch Links in Tabellen und

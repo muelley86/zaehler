@@ -66,9 +66,10 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <MobileHeader onSearch={openSearch} titleRef={setTitle} actionRef={setAction} />
         <OfflineBanner />
+        {/* Abstand ohne Tastatur gerechnet: Ändert sich beim Scrollen die Seitenhöhe, springt die Seite. */}
         <main
           ref={mainRef}
-          className="min-w-0 flex-1 overflow-x-clip pb-[calc(var(--app-bottom)+1rem)]"
+          className="min-w-0 flex-1 overflow-x-clip pb-[calc(var(--app-tabbar)+1rem)]"
         >
           <PageHeaderContext value={slots}>{children}</PageHeaderContext>
         </main>
