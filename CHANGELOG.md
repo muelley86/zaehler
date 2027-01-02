@@ -10,6 +10,22 @@ Ab v1.0.0 wird dieses File **automatisch** von
 generiert. Manuelle Einträge bitte oberhalb der nächsten Tag-Zeile
 ergänzen, sonst werden sie beim nächsten Lauf überschrieben.
 
+## [2.102.2](https://github.com/muelley86/zaehler/compare/v2.102.1...v2.102.2) (2027-01-02)
+
+
+### Fehlerbehebungen
+
+* **frontend:** Abrechnungsblatt am Handy seitlich verschiebbar statt abgeschnitten ([b54c2fc](https://github.com/muelley86/zaehler/commit/b54c2fc06ec18964db2b7250009f56d774cae5f0))
+* **frontend:** Fehlermeldung statt weißer Seite bei Darstellungsfehlern ([60a505a](https://github.com/muelley86/zaehler/commit/60a505a971760552b6817355cad45ab13009d14e))
+* **frontend:** Fehlerseite, aktuelle Übersicht und Reste aus dem Rundgang ([ac646d7](https://github.com/muelley86/zaehler/commit/ac646d72a091439d48a2f7d379fbcb7e2bde852a))
+* **frontend:** Rückfragen nennen die Folgen, Abrechnungskreis im Bearbeiten-Dialog löschen ([b682643](https://github.com/muelley86/zaehler/commit/b6826436a70b26fac198d175d562c2d403ca4cf6))
+* **frontend:** Übersicht nach Änderungen in der Verwaltung sofort auffrischen ([5556ca9](https://github.com/muelley86/zaehler/commit/5556ca9315b8dfbcfecead439ef3ecf899313f0f))
+
+
+### Dokumentation
+
+* Fehlerseite, Auffrischung und Abrechnungsblatt beschreiben ([ba11e3f](https://github.com/muelley86/zaehler/commit/ba11e3f5ed7b95d265b0f3ea3f50dbbcd32f7788))
+
 ## [2.102.1](https://github.com/muelley86/zaehler/compare/v2.102.0...v2.102.1) (2027-01-02)
 
 
