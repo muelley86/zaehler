@@ -35,6 +35,7 @@ describe('useKeyboardInset', () => {
   });
   afterEach(() => {
     field.remove();
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
@@ -51,6 +52,16 @@ describe('useKeyboardInset', () => {
     field.focus();
     viewport.change({ height: 500, offsetTop: 100 });
     expect(inset()).toBe('244px');
+  });
+
+  it('rechnet mit der vollen Höhe, wenn iOS `innerHeight` beim Aufklappen kurz zu klein meldet', () => {
+    // Gemessen am iPhone 17 Pro Max, App vom Startbildschirm: 894 px, kurz 848 px.
+    vi.spyOn(root, 'clientHeight', 'get').mockReturnValue(894);
+    vi.stubGlobal('innerHeight', 848);
+    renderHook(() => useKeyboardInset());
+    field.focus();
+    viewport.change({ height: 505, offsetTop: 77 });
+    expect(inset()).toBe('312px');
   });
 
   it('ignoriert die Adressleiste', () => {
