@@ -24,7 +24,7 @@ import {
 } from 'lucide-react';
 import { createElement } from 'react';
 
-export type AdminGroup = 'Haus' | 'Personen und Verträge' | 'Abrechnung' | 'System';
+export type AdminGroup = 'Zähler und Standorte' | 'Personen und Verträge' | 'Abrechnung' | 'System';
 
 export interface AdminNavItem {
   /** Absoluter Pfad, immer `/admin/...`. */
@@ -43,28 +43,28 @@ export const ADMIN_SECTIONS: AdminNavItem[] = [
     label: 'Messstellen',
     icon: createElement(Gauge, { size: 18 }),
     description: 'Zähler, Register, Tarife',
-    group: 'Haus',
+    group: 'Zähler und Standorte',
   },
   {
     to: '/admin/standorte',
     label: 'Zählerstandorte',
     icon: createElement(MapPin, { size: 18 }),
     description: 'Adressen und Geo-Punkte',
-    group: 'Haus',
+    group: 'Zähler und Standorte',
   },
   {
     to: '/admin/hauptstandorte',
     label: 'Hauptstandorte',
     icon: createElement(Building2, { size: 18 }),
     description: 'Fassen mehrere Zählerstandorte zusammen',
-    group: 'Haus',
+    group: 'Zähler und Standorte',
   },
   {
     to: '/admin/verrechnung',
     label: 'Verrechnete Messstellen',
     icon: createElement(Sigma, { size: 18 }),
     description: 'Virtuelle Messstellen aus +/− Komponenten',
-    group: 'Haus',
+    group: 'Zähler und Standorte',
   },
   {
     to: '/admin/eigentuemer',

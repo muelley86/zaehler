@@ -58,7 +58,7 @@ describe('AdminLayout', () => {
     renderWithRouter(harness(), { initialEntries: ['/admin'] });
     const menus = screen.getAllByRole('navigation', { name: 'Verwaltung' });
     expect(menus).toHaveLength(1);
-    for (const group of ['Haus', 'Personen und Verträge', 'Abrechnung', 'System']) {
+    for (const group of ['Zähler und Standorte', 'Personen und Verträge', 'Abrechnung', 'System']) {
       expect(within(menus[0]!).getByText(group)).toBeInTheDocument();
     }
   });

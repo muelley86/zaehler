@@ -35,7 +35,10 @@ describe('groupsFor', () => {
   it('ordnet die Bereiche wie im Haus gebraucht, mit vollen Namen', () => {
     const groups = groupsFor({ role: 'admin', can_billing: false });
     expect(groups.map(({ label, items }) => [label, items.map((item) => item.label)])).toEqual([
-      ['Haus', ['Messstellen', 'Zählerstandorte', 'Hauptstandorte', 'Verrechnete Messstellen']],
+      [
+        'Zähler und Standorte',
+        ['Messstellen', 'Zählerstandorte', 'Hauptstandorte', 'Verrechnete Messstellen'],
+      ],
       ['Personen und Verträge', ['Eigentümer', 'Mieter', 'Lieferanten']],
       ['Abrechnung', ['Abrechnungskreise']],
       ['System', ['Benutzer', 'QR-Codes', 'Import', 'Änderungsprotokoll', 'Sicherung']],
