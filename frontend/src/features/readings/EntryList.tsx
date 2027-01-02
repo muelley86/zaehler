@@ -5,7 +5,14 @@ import { memo, useMemo } from 'react';
 import { TypeBadge, cx } from '@/components/ui';
 import { formatDateTimeDe } from '@/lib/format';
 
-import { Delta, ExtraIcons, KindBadge, SelectBox, type EntryRowsProps } from './EntryParts';
+import {
+  Delta,
+  ExtraIcons,
+  KindBadge,
+  SelectBox,
+  rowSelection,
+  type EntryRowsProps,
+} from './EntryParts';
 import { dayLabel, groupByDay, type EntryItem } from './entryItems';
 import { registerText, valueText } from './entryText';
 
@@ -25,7 +32,7 @@ export function EntryList({ items, onOpen, selection }: EntryRowsProps) {
                   <label
                     className={cx(ROW, selection.selectable.has(item.key) && 'cursor-pointer')}
                   >
-                    <SelectBox item={item} selection={selection} />
+                    <SelectBox item={item} {...rowSelection(selection, item.key)} />
                     <RowContent item={item} />
                   </label>
                 ) : (

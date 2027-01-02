@@ -94,12 +94,15 @@ function Dropdowns({ filters: { values, set }, points, registers }: ReadingsFilt
     () =>
       [
         ...new Map(
-          [...registers.values()].map((r) => [r.obisCode, codeLabel(r.obisCode, registers)]),
+          [...registers.values()].map((r) => [
+            r.obisCode,
+            codeLabel(r.obisCode, registers, values.mp),
+          ]),
         ),
       ]
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([value, label]) => ({ value, label })),
-    [registers],
+    [registers, values.mp],
   );
   return (
     <>

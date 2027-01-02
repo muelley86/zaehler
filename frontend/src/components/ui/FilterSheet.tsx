@@ -1,6 +1,6 @@
 /** Filter am Handy: ein Knopf mit Anzahl, der Dialog dazu und die aktiven Filter als Marken. */
 
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Filter, X } from 'lucide-react';
 
 import { Button } from './Button';
@@ -42,8 +42,9 @@ export function FilterSheet(props: FilterSheetProps) {
   const [isOpen, setIsOpen] = useState(false);
   const open = () => setIsOpen(true);
   const close = () => setIsOpen(false);
+  const box = useRef<HTMLDivElement>(null);
   return (
-    <div className="space-y-2">
+    <div ref={box} tabIndex={-1} className="space-y-2 focus-visible:outline-none">
       <div className="flex items-center gap-2">
         {leading}
         <Button
@@ -66,7 +67,13 @@ export function FilterSheet(props: FilterSheetProps) {
       {chips.length > 0 ? (
         <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5">
           {chips.map((chip) => (
-            <Chip key={chip.key} chip={chip} onOpen={open} />
+            <Chip
+              key={chip.key}
+              chip={chip}
+              onOpen={open}
+              // Die Marke verschwindet samt Fokus; die Tastatur soll hier weitermachen.
+              onRemoved={() => box.current?.focus()}
+            />
           ))}
         </div>
       ) : null}
@@ -83,13 +90,23 @@ export function FilterSheet(props: FilterSheetProps) {
   );
 }
 
-function Chip({ chip, onOpen }: { chip: ActiveFilter; onOpen: () => void }) {
+interface ChipProps {
+  chip: ActiveFilter;
+  onOpen: () => void;
+  onRemoved: () => void;
+}
+
+function Chip({ chip, onOpen, onRemoved }: ChipProps) {
   const { label, onRemove } = chip;
   return (
     <button
       type="button"
       aria-label={onRemove ? `${label} entfernen` : `${label} ändern`}
-      onClick={onRemove ?? onOpen}
+      onClick={() => {
+        if (!onRemove) return onOpen();
+        onRemove();
+        onRemoved();
+      }}
       className={cx(
         'flex min-h-8 shrink-0 items-center gap-1 rounded-pill border-hairline px-2.5 text-caption font-medium',
         onRemove

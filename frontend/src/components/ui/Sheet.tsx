@@ -23,6 +23,7 @@ export function Sheet({
   onClose,
   title,
   dismissible = true,
+  describedBy,
   children,
 }: {
   open: boolean;
@@ -30,6 +31,8 @@ export function Sheet({
   title?: ReactNode;
   /** `false`: kein Schließen aus Versehen (Escape, Hintergrund, Wegziehen), nur per Knopf. */
   dismissible?: boolean;
+  /** Id des Textes, den Vorleseprogramme beim Öffnen mit vorlesen. */
+  describedBy?: string | undefined;
   children: ReactNode;
 }) {
   const titleId = useId();
@@ -130,6 +133,7 @@ export function Sheet({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
+        aria-describedby={describedBy}
         onKeyDown={handlePanelKeyDown}
         className={cx(
           'sheet-panel relative z-10 w-full max-w-lg border-hairline border-border bg-surface-high',

@@ -11,6 +11,8 @@ import {
   itemDelta,
   itemEditable,
   type EntryItem,
+  codeLabel,
+  type RegisterInfo,
 } from './entryItems';
 import { deltaText, isSuspicious } from './entryText';
 
@@ -97,6 +99,23 @@ describe('entriesToItems', () => {
 
   it('ordnet nach Ortszeit dem Tag zu', () => {
     expect(only(reading('2026-12-31T23:30:00Z')).day).toBe('2027-01-01');
+  });
+});
+
+describe('codeLabel', () => {
+  const info = (mpId: number, obisCode: string, label: string) =>
+    ({ mpId, obisCode, label }) as unknown as RegisterInfo;
+  const index = new Map([
+    [1, info(1, 'heat.0', 'Tankstand')],
+    [2, info(2, 'heat.0', 'Betriebsstunden')],
+    [3, info(3, '1.8.0', 'Bezug')],
+  ]);
+
+  it('nennt alle Bezeichnungen, wenn ein interner Code Verschiedenes heißt', () => {
+    expect(codeLabel('heat.0', index)).toBe('Tankstand / Betriebsstunden');
+    expect(codeLabel('heat.0', index, new Set([2]))).toBe('Betriebsstunden');
+    expect(codeLabel('1.8.0', index)).toBe('1.8.0');
+    expect(codeLabel('heat.9', index)).toBe('heat.9');
   });
 });
 

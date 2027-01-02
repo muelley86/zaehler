@@ -39,6 +39,8 @@ export type DialogRequest = { id: number } & (
 
 let queue: readonly DialogRequest[] = [];
 let nextId = 1;
+/** Rückfragen, deren Handlung gerade läuft. */
+const running = new Set<number>();
 const listeners = new Set<() => void>();
 
 function update(next: readonly DialogRequest[]): void {
@@ -85,9 +87,30 @@ export function showMessage(options: MessageOptions): Promise<void> {
   });
 }
 
-/** Wie „Abbrechen“ für alle offenen Rückfragen, etwa nach einem Seitenwechsel. */
+/** Führt die Handlung eines Dialogs aus. */
+export async function runDialog(id: number, run: () => Promise<void>): Promise<void> {
+  running.add(id);
+  try {
+    await run();
+  } finally {
+    running.delete(id);
+  }
+}
+
+export function isDialogOpen(id: number): boolean {
+  return queue.some((request) => request.id === id);
+}
+
+/**
+ * Wie „Abbrechen“ für alle offenen Rückfragen, etwa nach einem Seitenwechsel. Was schon läuft,
+ * lässt sich nicht zurückholen: Der Dialog verschwindet, die Antwort kommt mit dem Ergebnis.
+ */
 export function cancelDialogs(): void {
   for (const request of queue) {
+    if (running.has(request.id)) {
+      remove(request.id);
+      continue;
+    }
     if (request.kind === 'confirm') request.settle(false);
     else if (request.kind === 'text') request.settle(null);
     else request.settle();

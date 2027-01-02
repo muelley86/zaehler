@@ -301,4 +301,137 @@ describe('ab 1200 px', () => {
     expect(screen.getByRole('textbox', { name: 'Notiz' })).toHaveValue('Anzeige blinkt!');
     expect(screen.queryByRole('complementary')).toBeNull();
   });
+
+  it('nach Escape und nach dem Speichern bleibt der gewählte Eintrag stehen', async () => {
+    width = 1300;
+    const user = userEvent.setup();
+    server.use(
+      http.patch('/api/v1/readings/10', () => {
+        listed = listed.map((e) => (e.reading.id === 10 ? entry(10, '105') : e));
+        return HttpResponse.json({});
+      }),
+    );
+    renderWithRouter(<ReadingsListPage />);
+    await column();
+    await user.click(within(screen.getByRole('table')).getByText('101'));
+    await user.click(within(await column()).getByRole('button', { name: 'Bearbeiten' }));
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(await column()).toHaveTextContent('101 kWh');
+
+    await user.click(within(await column()).getByRole('button', { name: 'Bearbeiten' }));
+    await user.click(await screen.findByRole('button', { name: 'Speichern' }));
+    await waitFor(async () => expect(await column()).toHaveTextContent('105 kWh'));
+  });
+});
+
+describe('nachfüllbare Register', () => {
+  it('nennen die Differenz „Änderung“, nicht „Verbrauch“', async () => {
+    const [meter] = MP.physical_meters;
+    const tank = {
+      ...MP,
+      type: 'heating',
+      physical_meters: [
+        {
+          ...meter,
+          transformer_factor: null,
+          registers: [
+            {
+              id: 100,
+              obis_code: 'heat.0',
+              label: 'Tankstand',
+              unit: 'L',
+              accepts_deliveries: true,
+            },
+          ],
+        },
+      ],
+    };
+    server.use(http.get('/api/v1/measuring-points', () => HttpResponse.json([tank])));
+    listed = [entry(20, '80')];
+    width = 1300;
+    renderWithRouter(<ReadingsListPage />);
+    const column = await screen.findByRole('complementary', { name: 'Gewählter Eintrag' });
+    expect(within(column).getByText('Änderung')).toBeInTheDocument();
+    expect(within(column).queryByText('Verbrauch')).toBeNull();
+    expect(within(screen.getByRole('table')).queryByTestId('entry-delta')).toBeNull();
+  });
+});
+
+describe('teilweise gespeichert', () => {
+  it('zeigt nach „Abbrechen“ den schon gespeicherten Stand', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.patch('/api/v1/readings/10', () => {
+        listed = listed.map((e) => (e.reading.id === 10 ? entry(10, '105') : e));
+        return HttpResponse.json({});
+      }),
+      http.post('/api/v1/readings/10/photos', () =>
+        HttpResponse.json({ title: 'zu groß', status: 413 }, { status: 413 }),
+      ),
+    );
+    renderWithRouter(<ReadingsListPage />);
+    await user.click(await row('101'));
+    await user.click(await screen.findByRole('button', { name: 'Bearbeiten' }));
+    await user.upload(
+      await screen.findByTestId('edit-photo-gallery-input'),
+      new File(['a'], 'a.jpg', { type: 'image/jpeg' }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Speichern' }));
+    expect(await screen.findByText('zu groß')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Abbrechen' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Erfassung' });
+    await waitFor(() => expect(dialog).toHaveTextContent('105 kWh'));
+  });
+});
+
+describe('Lieferung', () => {
+  it('sendet beim Bearbeiten die Menge als Text und löscht über ihren eigenen Weg', async () => {
+    const user = userEvent.setup();
+    const delivery = {
+      id: 7,
+      register_id: 100,
+      amount: '500',
+      delivery_at: '2026-12-15T12:00:00Z',
+      note: null,
+      created_at: '2026-12-15T12:00:00Z',
+      created_by_username: 'bernd',
+    };
+    let body: unknown = null;
+    let deleted = false;
+    server.use(
+      http.get('/api/v1/entries', () =>
+        HttpResponse.json({
+          items: deleted
+            ? []
+            : [{ kind: 'delivery', previous_value: null, reading: null, delivery }],
+          total: deleted ? 0 : 1,
+          next_cursor: null,
+        }),
+      ),
+      http.patch('/api/v1/deliveries/7', async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json(delivery);
+      }),
+      http.delete('/api/v1/deliveries/7', () => {
+        deleted = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderWithRouter(<ReadingsListPage />);
+    await user.click(await row('500'));
+    await user.click(await screen.findByRole('button', { name: 'Bearbeiten' }));
+    const amount = await screen.findByLabelText(/^Menge/);
+    await user.clear(amount);
+    await user.type(amount, '512,5');
+    await user.click(screen.getByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expect(body).toMatchObject({ amount: '512.5' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await user.click(await row('500'));
+    await user.click(await screen.findByRole('button', { name: 'Löschen' }));
+    const question = await screen.findByRole('dialog', { name: 'Lieferung löschen?' });
+    await user.click(within(question).getByRole('button', { name: 'Löschen' }));
+    expect(await screen.findByText('Keine Treffer.')).toBeInTheDocument();
+  });
 });

@@ -159,7 +159,7 @@ export function activeFilters(
     })),
     ...[...values.obis].map((code) => ({
       key: `obis-${code}`,
-      label: codeLabel(code, registers),
+      label: codeLabel(code, registers, values.mp),
       onRemove: () => set.obis((prev) => without(prev, code)),
     })),
     ...[...values.kind].map((kind) => ({

@@ -306,6 +306,19 @@ describe('ReadingsListPage — Fehler beim Laden und Löschen', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('war der Server ganz weg, genügt einmal „Erneut laden“', async () => {
+    _mockEndpoints([_reading(501, '120', '2025-05-01T12:00:00')]);
+    server.use(
+      http.get('/api/v1/measuring-points', () => HttpResponse.error(), { once: true }),
+      http.get('/api/v1/entries', () => HttpResponse.error(), { once: true }),
+    );
+    const user = userEvent.setup();
+    renderWithRouter(<ReadingsListPage />);
+    await user.click(await screen.findByRole('button', { name: 'Erneut laden' }));
+    expect(await screen.findByText('Strom Hauptzähler')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('Fehler beim Nachladen lässt die geladenen Einträge stehen', async () => {
     _mockEndpoints(
       Array.from({ length: 60 }, (_, i) =>

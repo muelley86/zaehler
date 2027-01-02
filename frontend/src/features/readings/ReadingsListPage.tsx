@@ -65,15 +65,19 @@ export function ReadingsListPage() {
     filters: filters.values,
     points,
   });
+  const retry = () => {
+    reload();
+    entries.refresh();
+  };
   return (
     <div className="min-h-full bg-bg">
       <div className="space-y-4 p-4 pb-12 md:space-y-5 md:p-7">
         {points ? (
-          <Loaded {...{ points, filters, entries }} onRetry={reload} />
+          <Loaded {...{ points, filters, entries }} onRetry={retry} />
         ) : (
           <>
             <LargeTitle title="Erfassungen" sticky={false} className="-mx-1" />
-            {error ? <LoadError message={error} onRetry={reload} /> : <ListSkeleton />}
+            {error ? <LoadError message={error} onRetry={retry} /> : <ListSkeleton />}
           </>
         )}
       </div>
@@ -89,9 +93,9 @@ interface LoadedProps {
 }
 
 /** Mehrfachauswahl; andere Filter heben sie auf, sonst löschte man Unsichtbares mit. */
-function useSelection(filters: ReadingsFilters) {
+function useSelection(filters: ReadingsFilters, selectable: ReadonlySet<string>) {
   const [active, setActive] = useState(false);
-  const [selected, setSelected] = useState<ReadonlySet<string>>(NO_KEYS);
+  const [marked, setSelected] = useState<ReadonlySet<string>>(NO_KEYS);
   const [selectedFor, setSelectedFor] = useState(() => filters.buildQuery);
   if (selectedFor !== filters.buildQuery) {
     setSelectedFor(() => filters.buildQuery);
@@ -102,6 +106,11 @@ function useSelection(filters: ReadingsFilters) {
       prev.has(key) ? new Set([...prev].filter((other) => other !== key)) : new Set([...prev, key]),
     );
   }, []);
+  // Was inzwischen nicht mehr in der Liste steht, zählt nicht und wird nicht gelöscht.
+  const selected = useMemo(
+    () => new Set([...marked].filter((key) => selectable.has(key))),
+    [marked, selectable],
+  );
   const stop = () => {
     setActive(false);
     setSelected(NO_KEYS);
@@ -136,13 +145,21 @@ function Loaded({ points, filters, entries, onRetry }: LoadedProps) {
     () => new Set(items.filter((item) => itemEditable(item, me)).map((item) => item.key)),
     [items, me],
   );
-  const selection = useSelection(filters);
+  const selection = useSelection(filters, selectable);
   const entry = useOpenEntry(items);
   const columnItem = isWide && !selection.active ? (entry.item ?? items[0] ?? null) : null;
   const singleMpId = filters.values.mp.size === 1 ? [...filters.values.mp][0] : undefined;
   const Rows = isDesktop ? EntryTable : EntryList;
 
-  function handleChanged() {
+  /** In der Spalte bleibt der Eintrag nach dem Formular stehen, am Handy schließt alles. */
+  const closeForm = () => (isWide ? entry.setEditing(false) : entry.close());
+
+  function handleSaved() {
+    closeForm();
+    entries.refresh();
+  }
+
+  function handleDeleted() {
     entry.close();
     entries.refresh();
   }
@@ -178,15 +195,7 @@ function Loaded({ points, filters, entries, onRetry }: LoadedProps) {
           }}
         />
       ) : null}
-      {entries.error ? (
-        <LoadError
-          message={entries.error}
-          onRetry={() => {
-            onRetry();
-            entries.refresh();
-          }}
-        />
-      ) : null}
+      {entries.error ? <LoadError message={entries.error} onRetry={onRetry} /> : null}
       <ListState entries={entries} isEmpty={items.length === 0}>
         <div
           className={cx(columnItem && 'grid grid-cols-[minmax(0,1fr)_22.5rem] items-start gap-6')}
@@ -212,7 +221,7 @@ function Loaded({ points, filters, entries, onRetry }: LoadedProps) {
                 entry.open(columnItem.key);
                 entry.setEditing(true);
               }}
-              onDeleted={handleChanged}
+              onDeleted={handleDeleted}
             />
           ) : null}
         </div>
@@ -223,8 +232,10 @@ function Loaded({ points, filters, entries, onRetry }: LoadedProps) {
         me={me}
         onEdit={() => entry.setEditing(true)}
         onCancelEdit={() => entry.setEditing(false)}
-        onClose={entry.close}
-        onChanged={handleChanged}
+        onClose={closeForm}
+        onSaved={handleSaved}
+        onDeleted={handleDeleted}
+        onPartlySaved={entries.refresh}
       />
     </>
   );
@@ -316,7 +327,7 @@ function ListState({
 }
 
 function MoreEntries({ entries }: { entries: Entries }) {
-  const { total, nextCursor, loadingMore, moreError, loadMore, loadAll } = entries;
+  const { total, nextCursor, moreBlocked, moreError, loadMore, loadAll } = entries;
   if (!nextCursor) return null;
 
   async function showAll() {
@@ -336,10 +347,10 @@ function MoreEntries({ entries }: { entries: Entries }) {
         {entries.entries.length} von {total} angezeigt
       </p>
       <div className="flex gap-2">
-        <Button size="sm" onClick={() => void loadMore()} disabled={loadingMore}>
+        <Button size="sm" onClick={() => void loadMore()} disabled={moreBlocked}>
           Weitere {PAGE_SIZE} anzeigen
         </Button>
-        <Button size="sm" onClick={() => void showAll()} disabled={loadingMore}>
+        <Button size="sm" onClick={() => void showAll()} disabled={moreBlocked}>
           Alle anzeigen ({total})
         </Button>
       </div>

@@ -10,8 +10,9 @@ import {
   ExtraIcons,
   KindBadge,
   SelectBox,
+  rowSelection,
   type EntryRowsProps,
-  type EntrySelection,
+  type RowSelection,
 } from './EntryParts';
 import type { EntryItem } from './entryItems';
 import { registerText, valueText } from './entryText';
@@ -67,7 +68,7 @@ export function EntryTable({ items, openKey, onOpen, selection }: EntryRowsProps
               item={item}
               isOpen={item.key === openKey}
               onOpen={onOpen}
-              selection={selection}
+              {...rowSelection(selection, item.key)}
             />
           ))}
         </tbody>
@@ -76,14 +77,14 @@ export function EntryTable({ items, openKey, onOpen, selection }: EntryRowsProps
   );
 }
 
-interface EntryRowProps {
+interface EntryRowProps extends RowSelection {
   item: EntryItem;
   isOpen: boolean;
   onOpen: (key: string) => void;
-  selection: EntrySelection | null;
 }
 
-const EntryRow = memo(function EntryRow({ item, isOpen, onOpen, selection }: EntryRowProps) {
+const EntryRow = memo(function EntryRow(props: EntryRowProps) {
+  const { item, isOpen, onOpen, isSelecting, isSelected, isSelectable, onToggle } = props;
   const { info } = item;
   const author =
     item.kind === 'delivery' ? item.delivery.created_by_username : item.reading.created_by_username;
@@ -95,26 +96,27 @@ const EntryRow = memo(function EntryRow({ item, isOpen, onOpen, selection }: Ent
   );
   return (
     <tr
-      onClick={selection ? undefined : () => onOpen(item.key)}
+      onClick={isSelecting ? undefined : () => onOpen(item.key)}
       className={cx(
         'transition-colors',
         isOpen ? 'bg-primary-soft' : 'hover:bg-fill',
-        !selection && 'cursor-pointer',
+        !isSelecting && 'cursor-pointer',
       )}
     >
-      {selection ? (
+      {isSelecting ? (
         <td className={cx(CELL, 'pl-2')}>
-          <SelectBox id={`auswahl-${item.key}`} item={item} selection={selection} />
+          <SelectBox id={`auswahl-${item.key}`} {...{ item, isSelected, isSelectable, onToggle }} />
         </td>
       ) : null}
       <td className={cx(CELL, 'num pr-2 pl-2')} title={formatDateTimeDe(item.at)}>
-        {formatDateDe(item.at)}
+        {/* Im Auswahlmodus gibt es keine Details, die Uhrzeit trennt dann gleiche Tage. */}
+        {isSelecting ? formatDateTimeDe(item.at) : formatDateDe(item.at)}
       </td>
       <td className={cx(CELL, 'pr-3')}>
         <div className="flex items-start gap-2">
           <TypeBadge type={info.mpType} size="sm" className="-my-1 @max-2xl:hidden" />
           <div className="min-w-0 flex-1 break-words">
-            {selection ? (
+            {isSelecting ? (
               <label htmlFor={`auswahl-${item.key}`}>{name}</label>
             ) : (
               // Ohne eigenen Handler: Der Klick gilt der Zeile, die Tastatur erreicht sie hierüber.
@@ -126,13 +128,16 @@ const EntryRow = memo(function EntryRow({ item, isOpen, onOpen, selection }: Ent
           </div>
         </div>
       </td>
-      <td className={cx(CELL, 'pr-2 break-words text-secondary')}>{info.locationName ?? '–'}</td>
+      <td className={cx(CELL, 'pr-2 break-words hyphens-auto text-secondary')}>
+        {info.locationName ?? '–'}
+      </td>
       <td className={cx(CELL, 'num text-right')}>
         <span className="font-semibold">{valueText(item)}</span>{' '}
         <span className="text-caption text-tertiary normal-case">{info.unit}</span>
       </td>
       <td className={cx(CELL, 'text-right')}>
-        <Delta item={item} />
+        {/* Ein Tank sinkt und wird gefüllt: Das wäre unter „Verbrauch“ falsch. */}
+        {info.refillable ? <span className="text-tertiary">–</span> : <Delta item={item} />}
       </td>
       <td className={cx(CELL, 'pr-2 pl-3 break-words text-secondary')}>{author ?? '–'}</td>
     </tr>

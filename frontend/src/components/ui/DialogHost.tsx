@@ -1,6 +1,6 @@
 /** Zeigt die Rückfragen aus `dialogs.ts`, immer eine nach der anderen. */
 
-import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { useLocation } from 'react-router';
 
 import { errorMessage } from '@/lib/api';
@@ -9,6 +9,9 @@ import { Button } from './Button';
 import {
   cancelDialogs,
   currentDialog,
+  isDialogOpen,
+  runDialog,
+  showMessage,
   subscribeDialogs,
   type ConfirmOptions,
   type DialogRequest,
@@ -26,39 +29,50 @@ export function DialogHost() {
   return request ? <Dialog key={request.id} request={request} /> : null;
 }
 
-/** Eine Rückfrage gehört zu der Seite, auf der sie gestellt wurde. */
+/** Eine Rückfrage gehört zu der Seite und Ansicht (`?ansicht=`), auf der sie gestellt wurde. */
 function useCancelOnNavigation(): void {
-  const { pathname } = useLocation();
-  const shown = useRef(pathname);
+  const { pathname, search } = useLocation();
+  const page = pathname + search;
+  const shown = useRef(page);
   useEffect(() => {
-    if (shown.current === pathname) return;
-    shown.current = pathname;
+    if (shown.current === page) return;
+    shown.current = page;
     cancelDialogs();
-  }, [pathname]);
+  }, [page]);
 }
 
 function Dialog({ request }: { request: DialogRequest }) {
+  const { id } = request;
   if (request.kind === 'confirm') {
-    return <ConfirmDialog options={request.options} onSettle={request.settle} />;
+    return <ConfirmDialog id={id} options={request.options} onSettle={request.settle} />;
   }
   if (request.kind === 'text') {
-    return <TextDialog options={request.options} onSettle={request.settle} />;
+    return <TextDialog id={id} options={request.options} onSettle={request.settle} />;
   }
-  return <MessageDialog options={request.options} onSettle={request.settle} />;
+  return <MessageDialog id={id} options={request.options} onSettle={request.settle} />;
 }
 
-/** Führt die Handlung im offenen Dialog aus; `true`, wenn sie gelungen ist. */
-function useRun(errorText = FALLBACK_ERROR) {
+/**
+ * Führt die Handlung im offenen Dialog aus; `true`, wenn sie gelungen ist. Hat der Nutzer die
+ * Seite inzwischen verlassen, erscheint der Fehler als eigene Meldung und `onLost` beendet die Frage.
+ */
+function useRun(id: number, title: string, onLost: () => void, errorText = FALLBACK_ERROR) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   async function execute(run: () => Promise<void>): Promise<boolean> {
     setBusy(true);
     setError(null);
     try {
-      await run();
+      await runDialog(id, run);
       return true;
     } catch (err) {
-      setError(errorMessage(err, errorText));
+      const text = errorMessage(err, errorText);
+      if (!isDialogOpen(id)) {
+        onLost();
+        void showMessage({ title, text });
+        return false;
+      }
+      setError(text);
       setBusy(false);
       return false;
     }
@@ -67,13 +81,15 @@ function useRun(errorText = FALLBACK_ERROR) {
 }
 
 interface DialogProps<TOptions, TValue> {
+  id: number;
   options: TOptions;
   onSettle: (value: TValue) => void;
 }
 
-function ConfirmDialog({ options, onSettle }: DialogProps<ConfirmOptions, boolean>) {
+function ConfirmDialog({ id, options, onSettle }: DialogProps<ConfirmOptions, boolean>) {
   const { title, text, confirmLabel, destructive = false, run, errorText } = options;
-  const { busy, error, execute } = useRun(errorText);
+  const { busy, error, execute } = useRun(id, title, () => onSettle(false), errorText);
+  const textId = useId();
 
   async function confirm() {
     if (!run || (await execute(run))) onSettle(true);
@@ -85,9 +101,14 @@ function ConfirmDialog({ options, onSettle }: DialogProps<ConfirmOptions, boolea
       onClose={() => (busy ? undefined : onSettle(false))}
       dismissible={!busy}
       title={title}
+      describedBy={text ? textId : undefined}
     >
       <div className="space-y-5">
-        {text ? <p className="text-body whitespace-pre-line text-secondary">{text}</p> : null}
+        {text ? (
+          <p id={textId} className="text-body whitespace-pre-line text-secondary">
+            {text}
+          </p>
+        ) : null}
         <DialogError message={error} />
         <DialogButtons>
           <Button onClick={() => onSettle(false)} disabled={busy}>
@@ -106,7 +127,7 @@ function ConfirmDialog({ options, onSettle }: DialogProps<ConfirmOptions, boolea
   );
 }
 
-function TextDialog({ options, onSettle }: DialogProps<TextOptions, string | null>) {
+function TextDialog({ id, options, onSettle }: DialogProps<TextOptions, string | null>) {
   const {
     title,
     label,
@@ -117,7 +138,7 @@ function TextDialog({ options, onSettle }: DialogProps<TextOptions, string | nul
     run,
     errorText,
   } = options;
-  const { busy, error, execute } = useRun(errorText);
+  const { busy, error, execute } = useRun(id, title, () => onSettle(null), errorText);
   const [input, setInput] = useState('');
   const value = type === 'password' ? input : input.trim();
   const tooShort = value.length < minLength;
@@ -162,10 +183,13 @@ function TextDialog({ options, onSettle }: DialogProps<TextOptions, string | nul
 }
 
 function MessageDialog({ options, onSettle }: DialogProps<MessageOptions, void>) {
+  const textId = useId();
   return (
-    <Sheet open onClose={() => onSettle()} title={options.title}>
+    <Sheet open onClose={() => onSettle()} title={options.title} describedBy={textId}>
       <div className="space-y-5">
-        <p className="text-body whitespace-pre-line text-secondary">{options.text}</p>
+        <p id={textId} className="text-body whitespace-pre-line text-secondary">
+          {options.text}
+        </p>
         <DialogButtons>
           <Button onClick={() => onSettle()}>Schließen</Button>
         </DialogButtons>

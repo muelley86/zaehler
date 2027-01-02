@@ -17,6 +17,8 @@ import { saveErrorText } from './saveErrorText';
 
 interface ReadingEditFormProps extends EditFormProps {
   item: ReadingItem;
+  /** Der Stand ist gespeichert, die Fotos noch nicht alle. */
+  onPartlySaved: () => void;
 }
 
 /** Entfernt und ergänzt Fotos. Ein zweiter Versuch überspringt, was schon erledigt ist. */
@@ -64,7 +66,8 @@ function usePhotoChanges(reading: ReadingRead) {
   return { apply, field };
 }
 
-export function ReadingEditForm({ item, onSaved, onCancel, busy, setBusy }: ReadingEditFormProps) {
+export function ReadingEditForm(props: ReadingEditFormProps) {
+  const { item, onSaved, onPartlySaved, onCancel, busy, setBusy } = props;
   const { reading, info } = item;
   const initialValue = reading.value.replace('.', ',');
   const initialAt = toInputDateTime(reading.reading_at);
@@ -90,6 +93,7 @@ export function ReadingEditForm({ item, onSaved, onCancel, busy, setBusy }: Read
         ...(readingAt === initialAt ? {} : { reading_at: localInputToIso(readingAt) }),
         ...(value === initialValue ? {} : { value: parseDe(value) }),
       });
+      onPartlySaved();
       await photos.apply();
       onSaved();
     } catch (err) {

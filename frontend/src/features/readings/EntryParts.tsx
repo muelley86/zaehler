@@ -22,6 +22,23 @@ export interface EntrySelection {
   onToggle: (key: string) => void;
 }
 
+/** Auswahl einer Zeile als einfache Werte: So zeichnet ein Häkchen nur seine eigene Zeile neu. */
+export interface RowSelection {
+  isSelecting: boolean;
+  isSelected: boolean;
+  isSelectable: boolean;
+  onToggle: ((key: string) => void) | undefined;
+}
+
+export function rowSelection(selection: EntrySelection | null, key: string): RowSelection {
+  return {
+    isSelecting: selection !== null,
+    isSelected: selection?.selected.has(key) ?? false,
+    isSelectable: selection?.selectable.has(key) ?? false,
+    onToggle: selection?.onToggle,
+  };
+}
+
 export function KindBadge({ kind }: { kind: EntryItem['kind'] }) {
   if (kind === 'reading') return null;
   return (
@@ -63,19 +80,20 @@ export function Delta({ item, withUnit = false }: { item: EntryItem; withUnit?: 
 export function SelectBox({
   id,
   item,
-  selection,
+  isSelected,
+  isSelectable,
+  onToggle,
 }: {
   id?: string;
   item: EntryItem;
-  selection: EntrySelection;
-}) {
+} & Pick<RowSelection, 'isSelected' | 'isSelectable' | 'onToggle'>) {
   return (
     <input
       id={id}
       type="checkbox"
-      checked={selection.selected.has(item.key)}
-      disabled={!selection.selectable.has(item.key)}
-      onChange={() => selection.onToggle(item.key)}
+      checked={isSelected}
+      disabled={!isSelectable}
+      onChange={() => onToggle?.(item.key)}
       aria-label={`${entryName(item)} auswählen`}
       className="h-5 w-5 shrink-0 accent-primary disabled:opacity-30 md:h-4 md:w-4"
     />

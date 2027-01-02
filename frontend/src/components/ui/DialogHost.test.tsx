@@ -129,6 +129,39 @@ describe('askConfirm', () => {
   });
 });
 
+describe('Seitenwechsel, während die Handlung läuft', () => {
+  function Leave() {
+    const navigate = useNavigate();
+    return <button onClick={() => void navigate('/mehr')}>Weg</button>;
+  }
+
+  it('die Antwort kommt erst mit dem Ergebnis', async () => {
+    renderHost(<Leave />);
+    let finish!: () => void;
+    const run = () => new Promise<void>((resolve) => (finish = resolve));
+    const answer = ask({ ...DELETE, run });
+    await userEvent.click(screen.getByRole('button', { name: 'Löschen' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Weg' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    finish();
+    await expect(answer).resolves.toBe(true);
+  });
+
+  it('ein Fehler erscheint als eigene Meldung', async () => {
+    renderHost(<Leave />);
+    let fail!: () => void;
+    const run = () => new Promise<void>((_, reject) => (fail = () => reject(new Error('kaputt'))));
+    const answer = ask({ ...DELETE, run, errorText: 'Löschen fehlgeschlagen.' });
+    await userEvent.click(screen.getByRole('button', { name: 'Löschen' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Weg' }));
+    fail();
+    await expect(answer).resolves.toBe(false);
+    expect(
+      await screen.findByRole('dialog', { name: 'Eintrag löschen?' }),
+    ).toHaveAccessibleDescription(/\S/);
+  });
+});
+
 describe('askText', () => {
   it('sperrt den Knopf, bis die Mindestlänge erreicht ist', async () => {
     renderHost();

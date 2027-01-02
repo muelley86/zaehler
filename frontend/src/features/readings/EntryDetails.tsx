@@ -75,16 +75,15 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 
 function Consumption({ item }: { item: EntryItem }) {
   if (item.kind !== 'reading' || item.previous === null) return null;
-  const { transformerFactor, unit } = item.info;
+  const { transformerFactor, unit, refillable } = item.info;
+  const label = refillable ? 'Änderung' : 'Verbrauch';
   return (
     <>
       <Fact label="Voriger Stand">
         {formatDe(item.previous)} {unit}
       </Fact>
       <Fact
-        label={
-          transformerFactor === null ? 'Verbrauch' : `Verbrauch (× ${formatDe(transformerFactor)})`
-        }
+        label={transformerFactor === null ? label : `${label} (× ${formatDe(transformerFactor)})`}
       >
         <Delta item={item} withUnit />
       </Fact>

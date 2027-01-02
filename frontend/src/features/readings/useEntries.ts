@@ -75,9 +75,12 @@ export function useEntries({ restored, buildQuery, filters, points }: EntriesSou
   const [tick, setTick] = useState(0);
   // Jede neue erste Seite zählt hoch; späte Antworten auf „Weitere“ verfallen dann.
   const generation = useRef(0);
+  // „Alle anzeigen“ fragt vorher nach; inzwischen kann ein anderer Filter gelten.
+  const currentQuery = useRef(buildQuery);
 
   useEffect(() => {
     generation.current += 1;
+    currentQuery.current = buildQuery;
     const mine = generation.current;
     const controller = new AbortController();
     // Die erste Abfrage nach „Zurück“ holt so viel, wie schon zu sehen war.
@@ -131,7 +134,7 @@ export function useEntries({ restored, buildQuery, filters, points }: EntriesSou
     fetchPage: () => Promise<EntriesPage>,
     merge: (shown: EntryRead[], page: EntriesPage) => EntryRead[],
   ): Promise<void> {
-    if (loadingMore) return;
+    if (loadingMore || currentQuery.current !== buildQuery) return;
     setLoadingMore(true);
     setMoreError(null);
     const mine = generation.current;
@@ -162,13 +165,16 @@ export function useEntries({ restored, buildQuery, filters, points }: EntriesSou
 
   const loadAll = () => extend(fetchAll, (_, page) => page.items);
 
+  /** Die Liste gehört noch zum vorigen Filter, ihr Fortsetzungspunkt passt dann nicht. */
+  const isOutdated = loaded.query !== buildQuery(null, PAGE_SIZE);
+
   return {
     ...loaded,
     error,
     /** Scheitert nur das Auffrischen (offline), bleibt die passende Liste stehen. */
-    hidden: error !== null && loaded.query !== buildQuery(null, PAGE_SIZE),
+    hidden: error !== null && isOutdated,
     loading: loaded.query === null && error === null,
-    loadingMore,
+    moreBlocked: loadingMore || isOutdated,
     moreError,
     loadMore,
     loadAll,

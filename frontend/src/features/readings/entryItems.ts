@@ -78,10 +78,20 @@ export function buildRegisterIndex(points: readonly MeasuringPointRead[]): Regis
   );
 }
 
-/** Die OBIS-Kennzahl; wo es keine gibt (Wasser), die Bezeichnung des Registers. */
-export function codeLabel(code: string, index: RegisterIndex): string {
+/**
+ * Die OBIS-Kennzahl; wo es keine gibt (Wasser, Heizung), die Bezeichnungen der Register. Heizungen
+ * zählen ihre Register nur durch, derselbe Code kann dort Verschiedenes heißen: dann stehen alle da.
+ */
+export function codeLabel(
+  code: string,
+  index: RegisterIndex,
+  mpIds: ReadonlySet<number> = new Set(),
+): string {
   if (isObisCode(code)) return code;
-  return [...index.values()].find((info) => info.obisCode === code)?.label ?? code;
+  const labelsOf = (infos: RegisterInfo[]) => [...new Set(infos.map((info) => info.label))];
+  const infos = [...index.values()].filter((info) => info.obisCode === code);
+  const labels = labelsOf(infos.filter((info) => mpIds.has(info.mpId)));
+  return (labels.length > 0 ? labels : labelsOf(infos)).join(' / ') || code;
 }
 
 function toLocalDayKey(d: Date): string {
@@ -112,7 +122,10 @@ export function entriesToItems(entries: readonly EntryRead[], index: RegisterInd
   return entries.flatMap((entry) => toItem(entry, index) ?? []);
 }
 
-/** Verbrauch seit dem vorigen Stand, mal Wandlerfaktor. Nur für die Anzeige. */
+/**
+ * Änderung seit dem vorigen Stand, mal Wandlerfaktor. Nur für die Anzeige. Bei nachfüllbaren
+ * Registern ist das nicht der Verbrauch: Die Lieferungen dazwischen kennt die Liste nicht.
+ */
 export function itemDelta(item: EntryItem): number | null {
   if (item.kind !== 'reading' || item.previous === null) return null;
   return (Number(item.reading.value) - item.previous) * (item.info.transformerFactor ?? 1);

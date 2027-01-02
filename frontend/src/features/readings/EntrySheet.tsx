@@ -18,19 +18,28 @@ interface EntrySheetProps {
   onEdit: () => void;
   onCancelEdit: () => void;
   onClose: () => void;
-  /** Gespeichert oder gelöscht. */
-  onChanged: () => void;
+  onSaved: () => void;
+  onDeleted: () => void;
+  /** Formular verlassen, nachdem nur ein Teil ankam (Stand ja, Foto nein). */
+  onPartlySaved: () => void;
 }
 
 export function EntrySheet(props: EntrySheetProps) {
-  const { item, editing, me, onEdit, onCancelEdit, onClose, onChanged } = props;
+  const { item, editing, me, onEdit, onCancelEdit, onClose, onSaved, onDeleted } = props;
   const [busy, setBusy] = useState(false);
+  const partlySaved = useRef(false);
   const noun = item?.kind === 'delivery' ? 'Lieferung' : 'Erfassung';
+  /** Sonst stünden in Liste und Einzelheiten weiter die alten Angaben. */
+  function leaveForm(leave: () => void) {
+    leave();
+    if (partlySaved.current) props.onPartlySaved();
+    partlySaved.current = false;
+  }
   return (
     <Sheet
       open={item !== null}
       onClose={() => {
-        if (!busy) onClose();
+        if (!busy) leaveForm(onClose);
       }}
       dismissible={!busy}
       title={editing ? `${noun} bearbeiten` : noun}
@@ -41,8 +50,14 @@ export function EntrySheet(props: EntrySheetProps) {
             <EditForm
               key={item.key}
               item={item}
-              onSaved={onChanged}
-              onCancel={onCancelEdit}
+              onSaved={() => {
+                partlySaved.current = false;
+                onSaved();
+              }}
+              onCancel={() => leaveForm(onCancelEdit)}
+              onPartlySaved={() => {
+                partlySaved.current = true;
+              }}
               {...{ busy, setBusy }}
             />
           ) : (
@@ -51,7 +66,7 @@ export function EntrySheet(props: EntrySheetProps) {
               item={item}
               me={me}
               onEdit={onEdit}
-              onDeleted={onChanged}
+              onDeleted={onDeleted}
             />
           )}
         </KeepFocus>
@@ -62,18 +77,20 @@ export function EntrySheet(props: EntrySheetProps) {
 
 function EditForm({
   item,
+  onPartlySaved,
   ...form
 }: {
   item: EntryItem;
   onSaved: () => void;
   onCancel: () => void;
+  onPartlySaved: () => void;
   busy: boolean;
   setBusy: (busy: boolean) => void;
 }) {
   return item.kind === 'delivery' ? (
     <DeliveryEditForm item={item} {...form} />
   ) : (
-    <ReadingEditForm item={item} {...form} />
+    <ReadingEditForm item={item} onPartlySaved={onPartlySaved} {...form} />
   );
 }
 
