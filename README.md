@@ -53,7 +53,7 @@ Die fachliche Spezifikation steht in [`CLAUDE.md`](./CLAUDE.md).
   nach Netzfehlern wiederholt die App den Sync selbsttätig (Backoff bis
   5 min); Konflikte werden unter „Synchronisierung" zur Entscheidung
   angeboten. Noch nicht übertragene Einträge bleiben in der Erfassungsliste
-  sichtbar und gelten beim Erfassen als „letzter Stand (ausstehend)". Die
+  sichtbar und gelten beim Erfassen als letzter Stand, mit dem Zusatz „ausstehend". Die
   Sync-Seite zeigt die Speicherbelegung und warnt, wenn Einträge mehrere
   Tage unsynchronisiert liegen; auf iOS empfiehlt die App die Installation
   (schützt vor Safaris 7-Tage-Speicherbereinigung). Historische Daten

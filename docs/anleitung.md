@@ -910,11 +910,15 @@ Nach dem Speichern erscheint 8 Sekunden lang **Rückgängig**. Danach änderst o
 den Eintrag unter **Erfassungen** (Erfasser nur eigene Einträge der letzten 24 Stunden).
 Lieferungen haben kein Rückgängig.
 
+Meldet die App, dass die Verbindung beim Senden abbrach, sieh unter **Erfassungen** nach: Der
+Stand kann trotzdem angekommen sein.
+
 ### 8.5 Ohne Verbindung
 
 Ablesen geht auch ohne Netz, wenn die App vorher einmal mit Verbindung geöffnet war (zum
 Öffnen ohne Netz braucht es HTTPS, Teil 5). Die Werte werden später von selbst übertragen.
-Steht unter **Mehr** eine Zahl, warten noch Einträge; antippen und nachsehen.
+Warten noch Einträge, steht am Handy eine Zahl an **Mehr**, sonst **Synchronisierung** mit der
+Anzahl in der Leiste links; antippen und nachsehen.
 
 ### 8.6 Auswertungen
 

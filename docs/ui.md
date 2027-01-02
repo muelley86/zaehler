@@ -11,8 +11,10 @@
 - Übersicht (`features/overview/OverviewPage.tsx`, Startseite): was fällig ist, und der Weg in den Rundgang.
   Daten kommen aus `useOverview` (`GET /dashboard?granularity=month`, Zwölf-Monats-Fenster). Der Speicher
   (`overviewStore.ts`) ist mit der Zahl in der Leiste und „Erfassen“ gemeinsam, es gibt nur eine Anfrage je
-  Fenster. Ohne Netz dient das Stammdaten-Abbild: Fällige und Rundgang gehen, Monatswerte fehlen. Scheitert nur
-  `/dashboard`, kommen die Messstellen ebenso aus `/measuring-points`, mit Meldung und „Erneut versuchen“.
+  Fenster. Ohne Netz dient das Stammdaten-Abbild: Fällige und Rundgang gehen, Monatswerte fehlen. Scheitert
+  `/dashboard` sonst oder gibt es kein Abbild, kommen die Messstellen aus `/measuring-points`, mit Meldung und
+  „Erneut versuchen“. Speichern, „Rückgängig“, Synchronisieren sowie Ändern und Löschen unter „Erfassungen“
+  laden die Übersicht neu (`refreshOverview`).
   - **Kopf** (`DueHeader.tsx`): „3 Zähler sind fällig“, höchstens drei Orte, „Rundgang starten“. Gezählt wird die
     gefilterte Auswahl, ein Zusatz sagt das; die Zahl in der Leiste bleibt ungefiltert. Läuft heute schon ein
     Rundgang, heißt der Knopf „Rundgang fortsetzen“, daneben „Neu starten“. Er ist das einzige Gelb im Inhalt.
@@ -28,11 +30,12 @@
     | Zelle | Bedingung | Anzeige |
     |---|---|---|
     | vollständig | Wert, L am oder nach dem Monatsende | Zahl, Tönung nach Anteil am Zeilenmaximum |
-    | teilweise | Wert, L vor dem Monatsende | Zahl ohne Tönung, „bis TT.MM.“ im Hinweistext |
+    | teilweise | Wert, L vor dem Monatsende | Zahl ohne Tönung, darunter sichtbar „bis TT.MM.“ |
     | Lücke | nach L bis zum laufenden Monat, fällig | ein gestricheltes Band mit Plus über alle Monate |
     | offen | wie Lücke, nicht fällig | leer, antippbar |
     | ausstehend | nur offline erfasst | „…“ |
     | keine Daten | übrige Monate ohne Wert | Strich |
+    | nicht geladen | wie keine Daten, aber die Übersicht fehlt | Strich, im Hinweistext „nicht geladen“ |
   - Antippen führt Admins und Erfasser zu `/erfassen?mp=`, Leser zu `/erfassungen?mp=` (`rowLinks.ts`).
     Leser sehen Fällige und Lücken, aber weder Rundgang noch Erfassen.
   - **Ab 1200 px** (`useIsWide`) steht rechts die Spalte `RecordColumn.tsx` mit demselben Formular wie „Erfassen“,
@@ -44,7 +47,7 @@
       springt die Auswahl, außer dort steht noch eine Eingabe.
     - Nach dem Speichern eines fälligen Zählers folgt der nächste offene der gefilterten Auswahl (`useDueWalk.ts`).
       Offen (`useOpenPoints.ts`) heißt fällig oder halb gespeichert, aber nicht gerade gespeichert (`savedMarks.ts`).
-      Halb gespeicherte zählen auch im Kopf und in der Leiste als fällig.
+      Halb gespeicherte zählen überall als fällig: im Kopf, in der Leiste, in Liste, Tabelle und Auswahl.
     - `/erfassen` führt ab 1200 px hierher (`RecordRoute.tsx`), darunter zieht eine angefangene Erfassung dorthin um
       (`useMoveToRecordPage.ts`). `keepForm` erhält dabei Fotos, Zeitpunkt und eine angefangene Lieferung.
     - Die Spalte ist nie ein eigener Rollbereich. Ist sie höher als das Fenster, scrollt sie mit, bis ihr Ende
@@ -162,7 +165,8 @@
     datiert aber nie selbst zurück. Die Warnung des Servers steht am Register mit „Trotzdem speichern“ und
     „Korrigieren“. Nachfüllbare Register haben den Umschalter „Stand | Lieferung“.
   - **Nach dem Speichern** 8 Sekunden „Rückgängig“ (`UndoNotice.tsx`; Zeiger und Fokus halten die Meldung,
-    ein Fehlschlag bleibt stehen). Lieferungen lassen sich so nicht zurücknehmen.
+    ein Fehlschlag bleibt stehen, ebenso der Hinweis, dass ein Stand trotz abgebrochener Verbindung
+    angekommen sein kann). Lieferungen lassen sich so nicht zurücknehmen.
   - `/erfassen` setzt den Rundgang fort, ohne Rundgang zeigt es die Auswahl. `?mp=7` ist das Formular,
     `&monat=2026-12` die angetippte Lücke, `?token=` wird durch `?mp=` ersetzt. `?ansicht=liste` zeigt
     die Auswahl neben einem laufenden Rundgang, `?ansicht=abschluss` dessen Ergebnis
@@ -175,6 +179,8 @@
     aus der Liste ist ein eigener Schritt.
   - Solange ein `token` ansteht, ist das Formular versteckt, aber eingehängt (Fotos). Automatisches
     Weitergehen verdrängt den Code nie, es wird nachgeholt, wenn er scheitert oder abgebrochen wird.
+    Führt der Code zum Zähler, der gerade speichert, bleibt dieser offen. Das gilt nur für diesen Lauf
+    (`saveCounts.ts`): Wer danach speichert oder ein zurückgehaltenes Feld leert, geht weiter.
   - Mit der Übersicht abgeglichen wird beim Betreten von `/erfassen` und beim Weitergehen, nie während
     ein Zähler offen ist.
 - Seitenüberschrift (`components/ui/LargeTitle.tsx`): einzige Quelle der `h1`. Am Handy steht sie per
