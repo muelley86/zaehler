@@ -10,10 +10,16 @@ import { useOnlineStatus } from '@/features/offline/offline-context';
 import { useFilterPrefs } from '@/features/prefs/filter-prefs-context';
 import { pendingAgeLevel, pendingBadgeClass } from '@/lib/offline/pendingAge';
 import { ROLE_LABELS } from '@/lib/roleLabels';
-import { Card, LargeTitle, Row, RowGroup, Section, Switch } from '@/components/ui';
+import { LargeTitle, Row, RowGroup, Section, Switch } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 
 type ThemeChoice = 'system' | 'light' | 'dark';
+
+const THEME_LABELS: Record<ThemeChoice, string> = {
+  system: 'Wie das Gerät',
+  light: 'Hell',
+  dark: 'Dunkel',
+};
 
 function getStoredTheme(): ThemeChoice {
   try {
@@ -43,8 +49,7 @@ function applyTheme(choice: ThemeChoice) {
 
 export function MorePage() {
   const { me } = useAuth();
-  const { pendingCount, oldestPendingAt } = useOnlineStatus();
-  const pendingLevel = pendingAgeLevel(oldestPendingAt);
+  const { pendingCount } = useOnlineStatus();
   const { rememberFilters, setRememberFilters } = useFilterPrefs();
   const isAdmin = me?.role === 'admin';
   const billingSections = isAdmin ? [] : sectionsFor(me);
@@ -54,147 +59,113 @@ export function MorePage() {
 
   const handleLogout = useLogoutFlow();
 
-  const initial = (me?.username[0] ?? '?').toUpperCase();
+  const account = me
+    ? [me.username, ROLE_LABELS[me.role], me.email].filter(Boolean).join(' · ')
+    : '';
 
   return (
     <div className="min-h-full bg-bg">
-      <div className="space-y-5 p-4 pb-12 md:p-7">
-        <LargeTitle title="Mehr" />
-
-        {/* Profil-Card oben */}
-        <Card>
-          <div className="flex items-center gap-4">
-            <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-primary-fill text-title-3 font-bold text-white">
-              {initial}
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-headline tracking-tight text-label">
-                {me?.username ?? '—'}
-              </div>
-              <div className="text-caption text-tertiary">{me ? ROLE_LABELS[me.role] : ''}</div>
-              {me?.email ? (
-                <div className="truncate text-caption text-tertiary">{me.email}</div>
-              ) : null}
-            </div>
-          </div>
-        </Card>
-
-        {/* App */}
-        <Section header="App">
-          <RowGroup>
-            <Row
-              icon={<Sun size={20} />}
-              label="Erscheinungsbild"
-              sublabel={
-                themeChoice === 'system'
-                  ? 'System folgen'
-                  : themeChoice === 'light'
-                    ? 'Hell'
-                    : 'Dunkel'
-              }
-              trailing={<ThemeToggle value={themeChoice} onChange={setThemeChoice} />}
-            />
-          </RowGroup>
-        </Section>
-
-        {/* iOS ohne Installation: Hinweis auf „Zum Home-Bildschirm" —
-            hier ausblendbar, auf /sync nicht. */}
-        <IosInstallHintCard dismissible />
-
-        {/* Filter — persönliche Einstellung: übrige Filter (Zählerart, Standort,
-            …) je Seite für die laufende Browser-Session merken. Der
-            Datumsbereich ist davon unabhängig immer global (Navigation). */}
-        <Section header="Filter">
-          <RowGroup>
-            <Row
-              icon={<Filter size={20} />}
-              label="Filter merken"
-              sublabel={
-                rememberFilters
-                  ? 'Übrige Filter je Seite für diese Sitzung merken'
-                  : 'Filter werden nicht gespeichert'
-              }
-              trailing={
-                <Switch
-                  checked={rememberFilters}
-                  onChange={setRememberFilters}
-                  ariaLabel="Filter merken"
-                />
-              }
-            />
-          </RowGroup>
-        </Section>
-
-        {/* Verwaltung — nur Admin. Bündelt Benutzer, Messstellen, Standorte,
-            QR-Codes, Audit sowie System hinter der zentralen
-            Hub-Seite (/admin). */}
-        {isAdmin ? (
-          <Section header="Verwaltung">
-            <RowGroup>
+      <div className="p-4 pb-12 md:p-7">
+        <LargeTitle title="Mehr" subtitle={account} />
+        <div className="max-w-2xl space-y-5 md:pt-5">
+          {/* Am Handy der einzige Einstieg in Verwaltung oder Abrechnung. */}
+          {isAdmin ? (
+            <Section>
               <Row
                 to="/admin"
                 icon={<LayoutGrid size={20} />}
                 label="Verwaltung"
-                sublabel="Benutzer, Messstellen, System …"
+                sublabel="Messstellen, Benutzer, System …"
+              />
+            </Section>
+          ) : null}
+          {billingSections.length > 0 ? (
+            <Section header="Abrechnung">
+              <RowGroup>
+                {billingSections.map((s) => (
+                  <Row
+                    key={s.to}
+                    to={s.to}
+                    icon={s.icon}
+                    label={s.label}
+                    sublabel={s.description}
+                  />
+                ))}
+              </RowGroup>
+            </Section>
+          ) : null}
+
+          <Section header="Einstellungen">
+            <RowGroup>
+              <Row
+                icon={<Sun size={20} />}
+                label="Darstellung"
+                sublabel={THEME_LABELS[themeChoice]}
+                trailing={<ThemeToggle value={themeChoice} onChange={setThemeChoice} />}
+              />
+              <Row
+                icon={<Filter size={20} />}
+                label="Filter merken"
+                sublabel="Je Seite, bis der Browser schließt"
+                trailing={
+                  <Switch
+                    checked={rememberFilters}
+                    onChange={setRememberFilters}
+                    ariaLabel="Filter merken"
+                  />
+                }
               />
             </RowGroup>
           </Section>
-        ) : null}
 
-        {/* Abrechnung — Nicht-Admins mit dem Merkmal „Abrechnung“. Admins erreichen das
-            Modul ueber die Verwaltung. Mobil ist dies der einzige Einstieg. */}
-        {billingSections.length > 0 ? (
-          <Section header="Abrechnung">
+          <Section header="Konto">
             <RowGroup>
-              {billingSections.map((s) => (
-                <Row key={s.to} to={s.to} icon={s.icon} label={s.label} sublabel={s.description} />
-              ))}
+              <Row
+                to="/sync"
+                icon={<CloudUpload size={20} />}
+                label="Synchronisierung"
+                value={pendingCount > 0 ? <PendingBadge count={pendingCount} /> : undefined}
+              />
+              <Row to="/passwort-aendern" icon={<KeyRound size={20} />} label="Passwort ändern" />
             </RowGroup>
           </Section>
-        ) : null}
 
-        {/* Konto */}
-        <Section header="Konto">
-          <RowGroup>
-            <Row
-              to="/sync"
-              icon={<CloudUpload size={20} />}
-              label="Ausstehende Synchronisierung"
-              value={
-                pendingCount > 0 ? (
-                  pendingLevel === 'none' ? (
-                    String(pendingCount)
-                  ) : (
-                    <span
-                      className={cx(
-                        'rounded-pill px-2 py-0.5 text-caption font-bold text-white',
-                        pendingBadgeClass(pendingLevel),
-                      )}
-                    >
-                      {pendingCount}
-                    </span>
-                  )
-                ) : undefined
-              }
-            />
-            <Row to="/passwort-aendern" icon={<KeyRound size={20} />} label="Passwort ändern" />
+          <TwoFactorSection />
+
+          <Section>
             <Row
               onClick={() => void handleLogout()}
               icon={<LogOut size={20} />}
               label="Abmelden"
-              destructive
+              trailing={null}
             />
-          </RowGroup>
-        </Section>
+          </Section>
 
-        {/* 2FA */}
-        <TwoFactorSection />
+          <div data-testid="more-version" className="px-4 text-center text-caption text-tertiary">
+            Zählerstand · self-hosted · v{__APP_VERSION__}
+          </div>
 
-        <div data-testid="more-version" className="px-4 text-center text-caption text-tertiary">
-          Zählerstand · self-hosted · v{__APP_VERSION__}
+          {/* Hier ausblendbar, auf /sync nicht. */}
+          <IosInstallHintCard dismissible />
         </div>
       </div>
     </div>
+  );
+}
+
+/** Zahl der wartenden Erfassungen; je älter, desto auffälliger. */
+function PendingBadge({ count }: { count: number }) {
+  const level = pendingAgeLevel(useOnlineStatus().oldestPendingAt);
+  if (level === 'none') return count;
+  return (
+    <span
+      className={cx(
+        'rounded-pill px-2 py-0.5 text-caption font-bold text-white',
+        pendingBadgeClass(level),
+      )}
+    >
+      {count}
+    </span>
   );
 }
 

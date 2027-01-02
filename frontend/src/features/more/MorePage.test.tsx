@@ -100,3 +100,21 @@ describe('MorePage — Abrechnung', () => {
     expect(screen.queryByRole('link', { name: /Abrechnung/ })).not.toBeInTheDocument();
   });
 });
+
+describe('MorePage — Reihenfolge', () => {
+  it('führt von der Verwaltung über die Einstellungen zum Abmelden und zur Version', () => {
+    const { container } = renderWithRouter(<MorePage />);
+    const text = container.textContent ?? '';
+    const order = [
+      'Verwaltung',
+      'Darstellung',
+      'Filter merken',
+      'Synchronisierung',
+      'Passwort ändern',
+      'Abmelden',
+      'self-hosted',
+    ].map((t) => text.indexOf(t));
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+});

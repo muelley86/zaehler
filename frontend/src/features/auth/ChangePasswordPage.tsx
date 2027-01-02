@@ -3,9 +3,10 @@ import type { FormEvent } from 'react';
 import { KeyRound } from 'lucide-react';
 import { useNavigate } from 'react-router';
 
-import { Button, Card, LargeTitle, TextField } from '@/components/ui';
+import { Button, LargeTitle, TextField } from '@/components/ui';
 import { ApiError, api } from '@/lib/api';
 import type { Me } from '@/lib/types';
+import { AuthFrame } from './AuthFrame';
 import { useAuth } from './auth-context';
 
 export function ChangePasswordPage() {
@@ -40,56 +41,37 @@ export function ChangePasswordPage() {
     }
   }
 
-  // Force-change-Modus: kein AppShell drum, zentrierte Karte mit Glows.
+  const form = (
+    <FormBody
+      current={current}
+      setCurrent={setCurrent}
+      next={next}
+      setNext={setNext}
+      confirm={confirm}
+      setConfirm={setConfirm}
+      error={error}
+      busy={busy}
+      onSubmit={(e) => void handleSubmit(e)}
+    />
+  );
+
+  // Erzwungener Wechsel: ohne die Navigation der App.
   if (me?.force_password_change) {
     return (
-      <div className="flex min-h-full items-center justify-center bg-bg p-4 pt-safe-top">
-        <Card className="w-full max-w-sm" padded={false}>
-          <div className="flex flex-col items-center gap-3 px-6 pt-8 pb-2 text-center">
-            <div className="flex h-14 w-14 items-center justify-center rounded-card bg-brand text-white">
-              <KeyRound size={26} strokeWidth={2.5} />
-            </div>
-            <div>
-              <div className="text-title-2 tracking-tight text-label">Passwort setzen</div>
-              <div className="mt-1 text-body text-secondary">
-                Beim ersten Login ist das erforderlich.
-              </div>
-            </div>
-          </div>
-          <FormBody
-            current={current}
-            setCurrent={setCurrent}
-            next={next}
-            setNext={setNext}
-            confirm={confirm}
-            setConfirm={setConfirm}
-            error={error}
-            busy={busy}
-            onSubmit={(e) => void handleSubmit(e)}
-          />
-        </Card>
-      </div>
+      <AuthFrame
+        icon={<KeyRound size={32} />}
+        title="Passwort setzen"
+        subtitle="Beim ersten Login ist das erforderlich."
+      >
+        {form}
+      </AuthFrame>
     );
   }
 
   return (
-    <div className="space-y-5 p-4 md:p-6">
+    <div className="p-4 pb-12 md:p-7">
       <LargeTitle title="Passwort ändern" />
-      <div className="max-w-md">
-        <Card padded={false}>
-          <FormBody
-            current={current}
-            setCurrent={setCurrent}
-            next={next}
-            setNext={setNext}
-            confirm={confirm}
-            setConfirm={setConfirm}
-            error={error}
-            busy={busy}
-            onSubmit={(e) => void handleSubmit(e)}
-          />
-        </Card>
-      </div>
+      <div className="max-w-md md:pt-5">{form}</div>
     </div>
   );
 }
@@ -116,7 +98,7 @@ function FormBody({
   onSubmit: (e: FormEvent<HTMLFormElement>) => void;
 }) {
   return (
-    <form onSubmit={onSubmit} className="space-y-4 px-6 pt-4 pb-6">
+    <form onSubmit={onSubmit} className="space-y-4">
       <TextField
         label="Aktuelles Passwort"
         type="password"

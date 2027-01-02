@@ -31,7 +31,7 @@ import { StorageSummary } from './StorageSummary';
 function PageContainer({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-full bg-bg">
-      <div className="p-4 md:p-7">{children}</div>
+      <div className="p-4 pb-12 md:p-7">{children}</div>
     </div>
   );
 }
@@ -175,26 +175,28 @@ export function PendingSyncPage() {
                 data-testid="pending-sync-item"
               >
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-body font-medium text-label">
+                  <div className="text-body font-medium break-words text-label">
                     {item.mpName} · {item.registerLabel}
                   </div>
                   <div className="text-caption text-tertiary">
                     {formatDateTimeDe(item.readingAt)}
                   </div>
                 </div>
-                <div className="num shrink-0 text-body text-secondary">
-                  {formatDe(item.value)} {item.registerUnit}
+                <div className="flex shrink-0 flex-col items-end gap-1 md:flex-row-reverse md:items-center md:gap-3">
+                  <div className="num text-body text-label">
+                    {formatDe(item.value)} {item.registerUnit}
+                  </div>
+                  <StatusPill status={item.status} />
                 </div>
-                <StatusPill status={item.status} />
               </button>
             ))}
           </div>
         </Section>
       )}
 
-      <Sheet open={detail !== null} onClose={closeDetail} title="Eintrag">
+      <Sheet open={detail !== null} onClose={closeDetail} title="Wartende Erfassung">
         {detail ? (
-          <div className="space-y-4 p-5">
+          <div className="space-y-4">
             <div>
               <div className="text-headline text-label">
                 {detail.mpName} · {detail.registerLabel} ({detail.obisCode})
@@ -264,7 +266,7 @@ export function PendingSyncPage() {
                 </>
               ) : null}
               {detail.status !== 'photo_error' ? (
-                <Button variant="bordered" onClick={() => void handleDiscard(detail)}>
+                <Button variant="danger" onClick={() => void handleDiscard(detail)}>
                   Verwerfen
                 </Button>
               ) : null}

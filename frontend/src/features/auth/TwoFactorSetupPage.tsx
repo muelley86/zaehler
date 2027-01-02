@@ -10,28 +10,17 @@
 
 import { ShieldAlert } from 'lucide-react';
 
-import { LargeTitle } from '@/components/ui';
-
-import { TwoFactorSection } from '@/features/auth/TwoFactorSection';
+import { AuthFrame } from './AuthFrame';
+import { TwoFactorSection } from './TwoFactorSection';
 
 export function TwoFactorSetupPage() {
   return (
-    <div className="min-h-full bg-bg">
-      <div className="mx-auto max-w-md space-y-5 p-4 pt-safe-top md:p-7">
-        <div className="flex flex-col items-center gap-3 pt-6 text-center">
-          <div className="flex h-14 w-14 items-center justify-center rounded-card bg-brand text-white">
-            <ShieldAlert size={26} strokeWidth={2.5} />
-          </div>
-          <div>
-            <LargeTitle title="Zwei-Faktor-Authentisierung erforderlich" sticky={false} />
-            <div className="mt-1 text-body text-secondary">
-              Für Admin-Konten ist 2FA auf dieser Instanz verpflichtend. Richte sie jetzt ein, um
-              fortzufahren.
-            </div>
-          </div>
-        </div>
-        <TwoFactorSection />
-      </div>
-    </div>
+    <AuthFrame
+      icon={<ShieldAlert size={32} />}
+      title="Zwei-Faktor-Authentisierung erforderlich"
+      subtitle="Für Admin-Konten ist 2FA auf dieser Instanz verpflichtend. Richte sie jetzt ein, um fortzufahren."
+    >
+      <TwoFactorSection />
+    </AuthFrame>
   );
 }
