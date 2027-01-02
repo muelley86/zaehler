@@ -43,6 +43,8 @@ export interface EnqueueReadingInput {
   value: string;
   readingAt: string;
   note: string | null;
+  /** Siehe `OutboxReading`. */
+  maybeArrived?: boolean;
 }
 
 export interface EnqueuePhotoInput {
@@ -93,6 +95,7 @@ export async function enqueueGroup(input: {
       serverId: null,
       uploadedPhotoIds: [],
       attempts: 0,
+      ...(reading.maybeArrived ? { maybeArrived: true } : {}),
       lastError: null,
       createdAt,
     };
@@ -243,26 +246,40 @@ export async function completeItem(id: string): Promise<void> {
   if (item) notifyChanged();
 }
 
+export interface WithdrawResult {
+  withdrawn: string[];
+  /** Davon beim Erfassen schon gesendet: Der Stand kann am Server liegen. */
+  maybeArrived: string[];
+  tooLate: string[];
+  /** Davon noch in der Warteschlange und nicht als angekommen bekannt. */
+  waiting: string[];
+}
+
 /**
- * Nimmt nie gesendete Items zurück (pending, attempts 0). `tooLate` sind alle
- * übrigen: Schon ein gescheiterter Versuch kann beim Server angekommen sein.
- * Lesen und Löschen in einer Transaktion, sonst sendet ein Sync dazwischen.
+ * Nimmt Items zurück, die noch kein Sync gesendet hat (pending, attempts 0).
+ * `tooLate` sind alle übrigen: Schon ein gescheiterter Versuch kann beim Server
+ * angekommen sein. Lesen und Löschen in einer Transaktion, sonst sendet ein Sync
+ * dazwischen.
  */
-export async function withdrawItems(
-  ids: string[],
-): Promise<{ withdrawn: string[]; tooLate: string[] }> {
+export async function withdrawItems(ids: string[]): Promise<WithdrawResult> {
   const tx = removalTransaction(await getOfflineDb());
   const unsent: OutboxReading[] = [];
   const tooLate: string[] = [];
+  const waiting: string[] = [];
   for (const id of ids) {
     const item = await tx.objectStore('outbox-readings').get(id);
-    if (item?.status === 'pending' && item.attempts === 0) unsent.push(item);
-    else tooLate.push(id);
+    if (item?.status === 'pending' && item.attempts === 0) {
+      unsent.push(item);
+      continue;
+    }
+    tooLate.push(id);
+    if (item?.serverId === null) waiting.push(id);
   }
   await removeItems(tx, unsent);
   await tx.done;
   if (unsent.length > 0) notifyChanged();
-  return { withdrawn: unsent.map((item) => item.id), tooLate };
+  const maybeArrived = unsent.filter((item) => item.maybeArrived).map((item) => item.id);
+  return { withdrawn: unsent.map((item) => item.id), maybeArrived, tooLate, waiting };
 }
 
 /**

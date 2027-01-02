@@ -35,17 +35,30 @@ interface State {
   late: Notice[];
 }
 
-function resultText({ removed, failed, sending }: UndoResult): string {
-  if (failed === 0) return 'Rückgängig gemacht.';
-  if (removed === 0 && sending === failed) {
+const MAYBE_ARRIVED =
+  'Aus der Warteschlange entfernt. Die Verbindung brach beim Senden ab: Prüfe in den Erfassungen, ob der Stand schon angekommen ist.';
+
+/** Nichts zurückgeholt, alles schon gesendet: am Server oder noch in der Warteschlange. */
+function sentText(failed: number, waiting: number): string {
+  if (waiting === 0) {
     return failed === 1
-      ? 'Der Eintrag wird schon übertragen. Lösche ihn in den Erfassungen.'
-      : 'Die Einträge werden schon übertragen. Lösche sie in den Erfassungen.';
+      ? 'Der Eintrag ist schon übertragen. Lösche ihn in den Erfassungen.'
+      : 'Die Einträge sind schon übertragen. Lösche sie in den Erfassungen.';
   }
+  return failed === 1
+    ? 'Der Eintrag wurde schon gesendet und wartet unter „Synchronisierung“. Verwirf ihn dort und prüfe die Erfassungen.'
+    : 'Die Einträge wurden schon gesendet und warten unter „Synchronisierung“. Verwirf sie dort und prüfe die Erfassungen.';
+}
+
+function resultText({ removed, maybeArrived, failed, sending, waiting }: UndoResult): string {
+  if (failed === 0) return maybeArrived > 0 ? MAYBE_ARRIVED : 'Rückgängig gemacht.';
   const total = removed + failed;
+  if (sending === total && (waiting === 0 || waiting === total)) return sentText(failed, waiting);
   if (total === 1) return 'Der Stand ließ sich nicht löschen. Prüfe die Erfassungen.';
   const verb = failed === 1 ? 'ließ' : 'ließen';
-  return `${failed} von ${total} Ständen ${verb} sich nicht löschen. Prüfe die Erfassungen.`;
+  const places = waiting > 0 ? '„Synchronisierung“ und die Erfassungen' : 'die Erfassungen';
+  const also = maybeArrived > 0 ? ', auch ob ein entfernter Stand doch angekommen ist' : '';
+  return `${failed} von ${total} Ständen ${verb} sich nicht löschen. Prüfe ${places}${also}.`;
 }
 
 /** Ist die Meldung ersetzt, zählt nur noch ein Fehlschlag. */
@@ -98,7 +111,9 @@ export function useUndoNotices(onUndone?: (group: SavedGroup) => void) {
       const outdated = !guard.isCurrent();
       guard.end();
       if (outdated) return;
-      const phase = outcome.failed === 0 ? 'done' : 'failed';
+      // Auch ein vielleicht angekommener Stand braucht noch einen Blick: Die Meldung bleibt.
+      const isDone = outcome.failed + outcome.maybeArrived === 0;
+      const phase = isDone ? 'done' : 'failed';
       setState((last) => settle(last, { ...notice, phase, result: resultText(outcome) }));
       const key = { userId: notice.userId, mpId: notice.group.mpId };
       if (outcome.failed === 0 && saveCount(key) === notice.saves) {

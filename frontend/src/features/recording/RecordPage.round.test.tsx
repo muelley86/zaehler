@@ -473,6 +473,26 @@ describe('Rundgang — Abschluss', () => {
   });
 });
 
+describe('Rückgängig nach abgebrochenem Senden', () => {
+  it('der Stand kam an, die Antwort nicht: meldet keinen Erfolg', async () => {
+    const posts = vi.fn(() => HttpResponse.error());
+    mockServer(three());
+    server.use(http.post('/api/v1/readings', posts));
+    begin();
+    const { user } = openPage();
+    await atPoint('Allgemein');
+    await save(user);
+    await atPoint('Brunnen');
+    await user.click(button('Rückgängig'));
+    expect(await screen.findByTestId('undo-result')).toHaveTextContent(
+      /^Aus der Warteschlange entfernt\. Die Verbindung brach beim Senden ab/,
+    );
+    expect(await listItems(1)).toHaveLength(0);
+    expect(posts).toHaveBeenCalledTimes(1);
+    expect(readRound(1)?.status[1]).toBe('open');
+  });
+});
+
 describe('Rundgang — offline', () => {
   it('ganzer Rundgang offline aus dem Stammdaten-Abbild', async () => {
     mockServer(three());

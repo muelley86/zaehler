@@ -74,7 +74,8 @@ type SendResult =
   | { kind: 'saved'; readingId: number }
   | { kind: 'warning'; text: string }
   | { kind: 'failure'; text: string }
-  | { kind: 'offline' };
+  /** `sent`: Nur die Antwort fehlt, der Stand kann angekommen sein. */
+  | { kind: 'offline'; sent: boolean };
 
 type PhotoResult = Pick<SaveOutcome, 'photoCount' | 'photoWarning'>;
 
@@ -84,6 +85,8 @@ const isOutdated = (input: SaveInput): boolean => input.isCurrent?.() === false;
 
 async function sendReading(input: SaveInput, entry: ReadingEntry): Promise<SendResult> {
   const acknowledged = input.acknowledged.get(entry.registerId) === 'server';
+  // Vor dem Senden gefragt: Danach kann das Netz gerade deshalb weg sein.
+  const sent = navigator.onLine;
   try {
     const reading = await api.post<ReadingRead>('/readings', {
       register_id: entry.registerId,
@@ -94,7 +97,7 @@ async function sendReading(input: SaveInput, entry: ReadingEntry): Promise<SendR
     });
     return { kind: 'saved', readingId: reading.id };
   } catch (err) {
-    if (err instanceof NetworkError) return { kind: 'offline' };
+    if (err instanceof NetworkError) return { kind: 'offline', sent };
     const warned = !acknowledged && err instanceof ApiError && isPlausibilityWarning(err);
     return {
       kind: warned ? 'warning' : 'failure',
@@ -156,7 +159,11 @@ function belowLastKnown(input: SaveInput, entry: ReadingEntry): SaveWarning | nu
 }
 
 /** `null`: Der Vorgang ist überholt, nichts eingereiht. */
-async function enqueue(input: SaveInput, entries: ReadingEntry[]): Promise<EnqueueResult | null> {
+async function enqueue(
+  input: SaveInput,
+  entries: ReadingEntry[],
+  sentId: number | null,
+): Promise<EnqueueResult | null> {
   const files = await compressPhotos(input.photos);
   const gps = files.length > 0 ? await tryGetDeviceLocation() : null;
   if (isOutdated(input)) return null;
@@ -171,6 +178,7 @@ async function enqueue(input: SaveInput, entries: ReadingEntry[]): Promise<Enque
       value: entry.value,
       readingAt: input.readingAt,
       note: input.note,
+      maybeArrived: entry.registerId === sentId,
     })),
     photos: files.map((blob) => ({ blob, gpsLat: gps?.lat ?? null, gpsLon: gps?.lon ?? null })),
   });
@@ -189,11 +197,13 @@ function offlinePhotoWarning(
 /**
  * Server weg: `rest` einreihen. Beim Synchronisieren entscheidet wieder der
  * Server, deshalb geht auch Bestätigtes ohne `acknowledge_warnings` hinein.
+ * `sentId`: Register, dessen Antwort verloren ging; die übrigen sind nie gesendet.
  */
 async function queueRest(
   input: SaveInput,
   rest: ReadingEntry[],
   sent: Pick<SaveOutcome, 'saved' | 'warnings'>,
+  sentId: number | null,
 ): Promise<SaveOutcome> {
   const notices = rest.flatMap((entry) => belowLastKnown(input, entry) ?? []);
   const held = new Set(notices.map(({ registerId }) => registerId));
@@ -206,7 +216,7 @@ async function queueRest(
   }
   let result: EnqueueResult | null;
   try {
-    result = await enqueue(input, toQueue);
+    result = await enqueue(input, toQueue, sentId);
   } catch (err) {
     console.error('Warteschlange nicht nutzbar', err);
     const failure = {
@@ -239,7 +249,8 @@ export async function saveReadings(input: SaveInput): Promise<SaveOutcome> {
     const { registerId } = entry;
     const result = await sendReading(input, entry);
     if (result.kind === 'offline') {
-      return queueRest(input, input.entries.slice(index), { saved, warnings });
+      const sentId = result.sent ? registerId : null;
+      return queueRest(input, input.entries.slice(index), { saved, warnings }, sentId);
     }
     if (result.kind === 'failure') {
       failure = { registerId, text: result.text };

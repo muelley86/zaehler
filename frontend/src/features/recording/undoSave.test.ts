@@ -40,6 +40,8 @@ describe('undoSave', () => {
       removed: 3,
       failed: 0,
       sending: 0,
+      waiting: 0,
+      maybeArrived: 0,
     });
     expect(deleted).toEqual(['7', '8']);
     expect(await listItems(1)).toHaveLength(0);
@@ -57,6 +59,8 @@ describe('undoSave', () => {
       removed: 1,
       failed: 2,
       sending: 0,
+      waiting: 0,
+      maybeArrived: 0,
     });
   });
 
@@ -72,6 +76,8 @@ describe('undoSave', () => {
       removed: 1,
       failed: 1,
       sending: 1,
+      waiting: 1,
+      maybeArrived: 0,
     });
     expect((await listItems(1)).map((item) => item.id)).toEqual([itemIds[0]]);
   });

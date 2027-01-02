@@ -13,22 +13,32 @@ async function deleteReading(id: number): Promise<boolean> {
   }
 }
 
-/** `sending`: schon versucht oder weg, also nicht mehr zurückzuholen. */
-async function withdraw(itemIds: string[]): Promise<{ removed: number; sending: number }> {
-  if (itemIds.length === 0) return { removed: 0, sending: 0 };
-  try {
-    const { withdrawn, tooLate } = await withdrawItems(itemIds);
-    return { removed: withdrawn.length, sending: tooLate.length };
-  } catch {
-    return { removed: 0, sending: 0 }; // IndexedDB nicht nutzbar: Alle zählen als gescheitert.
-  }
-}
-
 export interface UndoResult {
   removed: number;
+  /** Davon aus der Warteschlange genommen, obwohl der Stand schon am Server liegen kann. */
+  maybeArrived: number;
   failed: number;
-  /** Davon schon unterwegs. */
+  /** Davon schon versucht oder weg, also nicht mehr zurückzuholen. */
   sending: number;
+  /** Davon noch in der Warteschlange. */
+  waiting: number;
+}
+
+const NOTHING = { removed: 0, maybeArrived: 0, sending: 0, waiting: 0 };
+
+async function withdraw(itemIds: string[]): Promise<Omit<UndoResult, 'failed'>> {
+  if (itemIds.length === 0) return NOTHING;
+  try {
+    const { withdrawn, maybeArrived, tooLate, waiting } = await withdrawItems(itemIds);
+    return {
+      removed: withdrawn.length,
+      maybeArrived: maybeArrived.length,
+      sending: tooLate.length,
+      waiting: waiting.length,
+    };
+  } catch {
+    return NOTHING; // IndexedDB nicht nutzbar: Alle zählen als gescheitert.
+  }
 }
 
 /** Nach einem Benutzerwechsel gälte für den Rest ein fremdes Cookie: `isCurrent` bricht ab. */
@@ -43,5 +53,5 @@ export async function undoSave(
     if (await deleteReading(id)) removed += 1;
   }
   const failed = saved.readingIds.length + saved.itemIds.length - removed;
-  return { removed, failed, sending: queued.sending };
+  return { ...queued, removed, failed };
 }

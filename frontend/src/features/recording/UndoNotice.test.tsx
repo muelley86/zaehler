@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import * as overviewStore from '@/features/overview/overviewStore';
 import { resetOfflineDbForTests } from '@/lib/offline/db';
-import { claimItem, enqueueGroup } from '@/lib/offline/outbox';
+import { claimItem, completeItem, enqueueGroup, listItems } from '@/lib/offline/outbox';
 import { server } from '@/tests/server';
 
 import * as formStore from './formStore';
@@ -242,15 +242,81 @@ describe('UndoNotice — Rückgängig', () => {
   }
 
   it.each([
-    [1, 1, 'Der Eintrag wird schon übertragen. Lösche ihn in den Erfassungen.'],
-    [2, 2, 'Die Einträge werden schon übertragen. Lösche sie in den Erfassungen.'],
-    [2, 1, '1 von 2 Ständen ließ sich nicht löschen. Prüfe die Erfassungen.'],
-    [3, 2, '2 von 3 Ständen ließen sich nicht löschen. Prüfe die Erfassungen.'],
-  ])('%s offline, davon %s schon unterwegs', async (count, claimed, text) => {
+    [
+      1,
+      1,
+      'Der Eintrag wurde schon gesendet und wartet unter „Synchronisierung“. Verwirf ihn dort und prüfe die Erfassungen.',
+    ],
+    [
+      2,
+      2,
+      'Die Einträge wurden schon gesendet und warten unter „Synchronisierung“. Verwirf sie dort und prüfe die Erfassungen.',
+    ],
+    [
+      2,
+      1,
+      '1 von 2 Ständen ließ sich nicht löschen. Prüfe „Synchronisierung“ und die Erfassungen.',
+    ],
+    [
+      3,
+      2,
+      '2 von 3 Ständen ließen sich nicht löschen. Prüfe „Synchronisierung“ und die Erfassungen.',
+    ],
+  ])('%s offline, davon %s schon gesendet und noch wartend', async (count, claimed, text) => {
     const itemIds = await queued(count, claimed);
     show(group({ readingIds: [], itemIds }));
     fireEvent.click(undoButton());
     await settled(text);
+  });
+
+  it.each([
+    [1, 'Der Eintrag ist schon übertragen. Lösche ihn in den Erfassungen.'],
+    [2, 'Die Einträge sind schon übertragen. Lösche sie in den Erfassungen.'],
+  ])('%s offline, inzwischen übertragen', async (count, text) => {
+    const itemIds = await queued(count, count);
+    for (const id of itemIds) await completeItem(id);
+    show(group({ readingIds: [], itemIds }));
+    fireEvent.click(undoButton());
+    await settled(text);
+  });
+
+  /** Ein Eintrag, dessen Senden abbrach, dahinter `unsent` nie gesendete. */
+  async function interrupted(unsent: number) {
+    const readings = Array.from({ length: unsent + 1 }, (_, i) => ({
+      ...READING,
+      registerId: i + 1,
+      ...(i === 0 ? { maybeArrived: true } : {}),
+    }));
+    return (await enqueueGroup({ userId: 1, readings, photos: [] })).itemIds;
+  }
+
+  it.each([0, 1])(
+    'das Senden brach ab: entfernt, sagt, dass der Stand angekommen sein kann, und bleibt stehen (%s weitere)',
+    async (unsent) => {
+      const itemIds = await interrupted(unsent);
+      show(group({ readingIds: [], itemIds }));
+      fireEvent.click(undoButton());
+      await settled(
+        'Aus der Warteschlange entfernt. Die Verbindung brach beim Senden ab: Prüfe in den Erfassungen, ob der Stand schon angekommen ist.',
+      );
+      expect(screen.queryByText('Rückgängig gemacht.')).not.toBeInTheDocument();
+      expect(await listItems(1)).toHaveLength(0);
+      expect(refresh).toHaveBeenCalledTimes(1);
+      await pass(60_000);
+      there();
+      fireEvent.click(screen.getByRole('button', { name: 'Hinweis schließen' }));
+      gone();
+    },
+  );
+
+  it('das Senden brach ab, und ein Stand am Server ließ sich nicht löschen: nennt beides', async () => {
+    mockDelete(() => 403);
+    const itemIds = await interrupted(0);
+    show(group({ readingIds: [7], itemIds }));
+    fireEvent.click(undoButton());
+    await settled(
+      '1 von 2 Ständen ließ sich nicht löschen. Prüfe die Erfassungen, auch ob ein entfernter Stand doch angekommen ist.',
+    );
   });
 
   it('ein Fehlschlag übersteht auch eine Lieferung', async () => {

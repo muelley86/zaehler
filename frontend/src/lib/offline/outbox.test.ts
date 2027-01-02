@@ -235,10 +235,28 @@ describe('outbox', () => {
     const result = await withdrawItems(itemIds);
     unsubscribe();
 
-    expect(result).toEqual({ withdrawn: itemIds, tooLate: [] });
+    expect(result).toEqual({ withdrawn: itemIds, maybeArrived: [], tooLate: [], waiting: [] });
     expect(await listItems(1)).toHaveLength(0);
     expect(await getGroupPhotos(groupId)).toHaveLength(0);
     expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it('withdrawItems nennt entfernte Einträge, die vielleicht schon angekommen sind', async () => {
+    const { itemIds } = await enqueueGroup({
+      userId: 1,
+      readings: [
+        { ...READING, maybeArrived: true },
+        { ...READING, registerId: 13 },
+      ],
+      photos: [],
+    });
+    expect(await withdrawItems(itemIds)).toEqual({
+      withdrawn: itemIds,
+      maybeArrived: itemIds.slice(0, 1),
+      tooLate: [],
+      waiting: [],
+    });
+    expect(await listItems(1)).toHaveLength(0);
   });
 
   it('withdrawItems lässt Fotos stehen, solange ein Eintrag der Gruppe bleibt', async () => {
@@ -272,7 +290,13 @@ describe('outbox', () => {
     const result = await withdrawItems([...itemIds, 'gibt-es-nicht']);
     unsubscribe();
 
-    expect(result).toEqual({ withdrawn: [], tooLate: [...itemIds, 'gibt-es-nicht'] });
+    expect(result).toEqual({
+      withdrawn: [],
+      maybeArrived: [],
+      tooLate: [...itemIds, 'gibt-es-nicht'],
+      // Nur was noch nicht am Server liegt, ist unter „Synchronisierung“ zu suchen.
+      waiting: [attempted, failed],
+    });
     expect(await listItems(1)).toHaveLength(3);
     expect(await getGroupPhotos(groupId)).toHaveLength(1);
     expect(listener).not.toHaveBeenCalled();

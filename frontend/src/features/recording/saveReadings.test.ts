@@ -219,6 +219,28 @@ describe('saveReadings — ohne Server', () => {
     expect(stored).toEqual([1, 2, 3]);
   });
 
+  it('bricht das Senden ab, ist nur das gesendete Register vielleicht schon angekommen', async () => {
+    const { posted } = mockServer({ 2: offline });
+    await saveReadings(input({ entries: [entry(1, '10'), entry(2, '20'), entry(3, '30')] }));
+    expect(posted.map((body) => body.register_id)).toEqual([1, 2]);
+    const marks = (await listItems(1)).map((item) => [item.registerId, item.maybeArrived]);
+    expect(new Map(marks as [number, boolean | undefined][])).toEqual(
+      new Map([
+        [2, true],
+        [3, undefined],
+      ]),
+    );
+    // Sonst ginge „Rückgängig“ ohne Netz nie.
+    expect((await listItems(1)).map((item) => item.attempts)).toEqual([0, 0]);
+  });
+
+  it('ohne Netz kann nichts angekommen sein', async () => {
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    mockServer({ 1: offline });
+    await saveReadings(input());
+    expect((await listItems(1)).map((item) => item.maybeArrived)).toEqual([undefined, undefined]);
+  });
+
   it('offline unter dem letzten Stand: Warnung statt Warteschlange, nach Bestätigung eingereiht mit acknowledgeWarnings false', async () => {
     mockServer({ 1: offline, 2: offline });
     const lastKnown = new Map([
