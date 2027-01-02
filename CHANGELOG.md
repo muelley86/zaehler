@@ -10,6 +10,15 @@ Ab v1.0.0 wird dieses File **automatisch** von
 generiert. Manuelle Einträge bitte oberhalb der nächsten Tag-Zeile
 ergänzen, sonst werden sie beim nächsten Lauf überschrieben.
 
+## [2.102.6](https://github.com/muelley86/zaehler/compare/v2.102.5...v2.102.6) (2027-01-02)
+
+
+### Performance
+
+* **backend:** Übersicht rechnet je Monat statt je Tag und lädt Stände als Spalten ([db5779f](https://github.com/muelley86/zaehler/commit/db5779f553613900bf50b355996f1b30611c8dae))
+* **frontend:** Diagramme und Karten laden erst bei Bedarf ([2cdd49b](https://github.com/muelley86/zaehler/commit/2cdd49b21a99b1382d0d2314e6c0777385f3c239))
+* Schnellerer Start und schnellere Übersicht ([d072747](https://github.com/muelley86/zaehler/commit/d07274765f6e8d1a913d15e72c9d17dea5d73eb9))
+
 ## [2.102.5](https://github.com/muelley86/zaehler/compare/v2.102.4...v2.102.5) (2027-01-02)
 
 
