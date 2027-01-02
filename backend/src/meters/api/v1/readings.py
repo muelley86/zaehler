@@ -11,7 +11,7 @@ ein Admin immer; ein Recorder nur eigene Erfassungen innerhalb 24 h.
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, File, Form, Query, Request, UploadFile, status
@@ -41,7 +41,7 @@ from meters.schemas import (
     ReadingRead,
     ReadingUpdate,
 )
-from meters.schemas.common import to_utc_iso
+from meters.schemas.common import RangeDate, to_utc_iso
 from meters.schemas.reading import ReadingPhotoRead
 from meters.services.access import (
     assert_can_access_mp,
@@ -510,8 +510,8 @@ def consumption(
     db: DbDep,
     user: CurrentUser,
     granularity: Literal["day", "week", "month", "year"] | None = Query(None),
-    from_at: date | None = Query(None),
-    to_at: date | None = Query(None),
+    from_at: RangeDate | None = Query(None),
+    to_at: RangeDate | None = Query(None),
 ) -> list[ConsumptionPoint]:
     assert_can_access_mp(db, user, mp_id)
     # Quellenwahl (Monatstabelle vs. on-the-fly) zentral in consumption_source.

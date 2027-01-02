@@ -17,6 +17,7 @@ from fastapi import APIRouter, Depends, Query, Response
 
 from meters.api.deps import CurrentUser, DbDep
 from meters.models import MeterType, ReportDimension
+from meters.schemas.common import RangeDate
 from meters.schemas.report import ReportAggregateResponse, ReportRow
 from meters.services.access import sees_all_measuring_points
 from meters.services.consumption import Granularity
@@ -91,8 +92,8 @@ def aggregate(
     user: CurrentUser,
     dimension: ReportDimension,
     granularity: GranularityParam = "total",
-    from_at: date | None = Query(None),
-    to_at: date | None = Query(None),
+    from_at: RangeDate | None = Query(None),
+    to_at: RangeDate | None = Query(None),
     main_location_id: list[int] = Query(default_factory=list),
     location_id: list[int] = Query(default_factory=list),
     owner_id: list[int] = Query(default_factory=list),
@@ -126,8 +127,8 @@ def _export_rows(
     user: CurrentUser,
     dimension: ReportDimension,
     granularity: GranularityParam = "total",
-    from_at: date | None = Query(None),
-    to_at: date | None = Query(None),
+    from_at: RangeDate | None = Query(None),
+    to_at: RangeDate | None = Query(None),
     main_location_id: list[int] = Query(default_factory=list),
     location_id: list[int] = Query(default_factory=list),
     owner_id: list[int] = Query(default_factory=list),

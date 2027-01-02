@@ -1,13 +1,19 @@
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal
 
 from pydantic import BaseModel, Field, field_validator
 
 from meters.core.config import settings
 from meters.core.timeutil import shift_local_midnight, to_naive_utc
-from meters.schemas.common import APIModel, DecimalStr, UtcDateTime
+from meters.schemas.common import (
+    EARLIEST_DATE,
+    LATEST_DATE,
+    APIModel,
+    DecimalStr,
+    MeterValue,
+    UtcDateTime,
+)
 
 # Toleranz für Client-Server-Clock-Skew — Smartphones im Feld können
 # leicht falsch laufen; 5 Min Puffer verhindert sinnlose 422er bei
@@ -15,8 +21,15 @@ from meters.schemas.common import APIModel, DecimalStr, UtcDateTime
 _FUTURE_TOLERANCE = timedelta(minutes=5)
 
 
+def _assert_plausible_year(value: datetime, field: str) -> None:
+    """Vor jeder Umrechnung: am Rand des Kalenders laeuft sie sonst ueber."""
+    if not EARLIEST_DATE.year <= value.year <= LATEST_DATE.year:
+        raise ValueError(f"{field} hat kein plausibles Jahr: {value.year}.")
+
+
 def past_naive_utc(value: datetime, field: str) -> datetime:
     """Zeitpunkt als naives UTC (wie in der DB); lehnt Zeitpunkte in der Zukunft ab."""
+    _assert_plausible_year(value, field)
     utc = to_naive_utc(value)
     if utc > to_naive_utc(datetime.now(UTC)) + _FUTURE_TOLERANCE:
         raise ValueError(f"{field} darf nicht in der Zukunft liegen.")
@@ -30,13 +43,14 @@ def _normalize_reading_at(value: datetime | None) -> datetime | None:
     der vorhergehenden Periode zugeordnet wird."""
     if value is None:
         return value
+    _assert_plausible_year(value, "reading_at")
     shifted = shift_local_midnight(value, settings.timezone)
     return past_naive_utc(shifted, "reading_at")
 
 
 class ReadingCreate(BaseModel):
     register_id: int
-    value: Decimal = Field(ge=0)
+    value: MeterValue
     reading_at: datetime
     note: str | None = Field(default=None, max_length=500)
     acknowledge_warnings: bool = Field(
@@ -57,7 +71,7 @@ class ReadingCreate(BaseModel):
 
 
 class ReadingUpdate(BaseModel):
-    value: Decimal | None = Field(default=None, ge=0)
+    value: MeterValue | None = None
     reading_at: datetime | None = None
     note: str | None = Field(default=None, max_length=500)
     acknowledge_warnings: bool = False

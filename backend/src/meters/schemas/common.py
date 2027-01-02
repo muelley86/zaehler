@@ -1,17 +1,47 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, PlainSerializer
 
+from meters.core.config import settings
 from meters.core.security import MAX_PASSWORD_BYTES
+from meters.core.timeutil import to_local
 
 DecimalStr = Annotated[
     Decimal,
     PlainSerializer(lambda v: format(v, "f"), return_type=str, when_used="json"),
 ]
+
+
+# Grenzen gegen Tippfehler wie das Jahr 0026 oder 2062. Ohne sie verteilt die App den
+# Verbrauch ueber Jahrhunderte oder scheitert am Ende des Kalenders mit HTTP 500.
+EARLIEST_DATE = date(1900, 1, 1)
+LATEST_DATE = date(2199, 12, 31)
+MAX_METER_VALUE = Decimal(10) ** 12
+
+
+def today_local() -> date:
+    """Heutiges Datum in der App-Zeitzone."""
+    return to_local(datetime.now(UTC), settings.timezone).date()
+
+
+def _not_in_future(value: date) -> date:
+    if value > today_local():
+        raise ValueError("Das Datum darf nicht in der Zukunft liegen.")
+    return value
+
+
+#: Grenze eines abgefragten Zeitraums (darf in der Zukunft liegen: laufender Monat).
+RangeDate = Annotated[date, Field(ge=EARLIEST_DATE, le=LATEST_DATE)]
+
+#: Ein- oder Ausbau eines Zaehlers.
+MeterDate = Annotated[date, Field(ge=EARLIEST_DATE), AfterValidator(_not_in_future)]
+
+#: Abgelesener Stand.
+MeterValue = Annotated[Decimal, Field(ge=0, lt=MAX_METER_VALUE)]
 
 
 # Ohne diese Validierung quittiert die API eine lange Passphrase mit HTTP 500

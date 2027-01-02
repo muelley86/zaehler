@@ -201,6 +201,31 @@ def _check_final_readings(
         )
 
 
+def _check_initial_readings(
+    measuring_point: MeasuringPoint,
+    inherited_defs: list[RegisterDef] | None,
+    initial_readings: dict[str, Decimal | str],
+) -> None:
+    """Anfangsstaende nur fuer Register des neuen Zaehlers. Nach einem Wechsel auf
+    Doppeltarif hat er andere als der alte; der Stand ginge sonst still verloren."""
+    defs = inherited_defs or registers_for(
+        measuring_point.type,
+        is_bidirectional=measuring_point.is_bidirectional,
+        has_dual_tariff=measuring_point.has_dual_tariff,
+    )
+    expected = {d.obis_code for d in defs}
+    unknown = set(initial_readings) - expected
+    if unknown:
+        raise ProblemError(
+            status_code=400,
+            title="Anfangsstand passt nicht zum neuen Zähler",
+            detail=(
+                f"Der neue Zähler hat die Register {', '.join(sorted(expected))}, "
+                f"angegeben ist ein Anfangsstand für {', '.join(sorted(unknown))}."
+            ),
+        )
+
+
 def replace_meter(
     db: DbSession,
     *,
@@ -304,6 +329,7 @@ def replace_meter(
             )
             for r in taken_over
         ]
+    _check_initial_readings(measuring_point, inherited_defs, initial_readings)
     new_meter = install_first_meter(
         db,
         measuring_point=measuring_point,

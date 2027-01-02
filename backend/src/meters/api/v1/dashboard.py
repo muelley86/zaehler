@@ -26,6 +26,7 @@ from sqlalchemy.orm import selectinload
 from meters.api.deps import CurrentUser, DbDep
 from meters.core.problem import ProblemError
 from meters.models import MeasuringPoint, OwnerAssignment, User
+from meters.schemas.common import RangeDate
 from meters.schemas.dashboard import (
     DashboardMeasuringPoint,
     DashboardRegister,
@@ -255,8 +256,8 @@ def dashboard(
     db: DbDep,
     user: CurrentUser,
     granularity: Granularity | None = Query(None),
-    from_at: date | None = Query(None),
-    to_at: date | None = Query(None),
+    from_at: RangeDate | None = Query(None),
+    to_at: RangeDate | None = Query(None),
 ) -> DashboardResponse:
     rng, prev = _ranges(from_at, to_at)
     mps = _load_measuring_points(db, user)

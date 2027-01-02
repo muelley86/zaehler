@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from meters.models import HeatingSource, MeterType
 from meters.models.measuring_point import DEFAULT_READING_INTERVAL_DAYS
-from meters.schemas.common import APIModel, DecimalStr, UtcDateTime
+from meters.schemas.common import APIModel, DecimalStr, MeterDate, UtcDateTime
 from meters.schemas.physical_meter import PhysicalMeterRead
 from meters.schemas.state import RegisterStateRead
 
@@ -100,7 +100,7 @@ class MeasuringPointBase(BaseModel):
 
 class MeasuringPointCreate(MeasuringPointBase):
     serial_number: str = Field(min_length=1, max_length=64)
-    installed_at: date
+    installed_at: MeterDate
     initial_values: dict[str, Decimal] = Field(default_factory=dict)
     # Nur für type=heating relevant: User-konfigurierte Register-Liste
     # statt OBIS-Defaults. Ihre Anfangsstände kommen aus
@@ -141,7 +141,7 @@ class MeasuringPointUpdate(BaseModel):
     heating_source: HeatingSource | None = None
     contract_number: str | None = Field(default=None, max_length=64)
     clear_contract_number: bool = False
-    market_location: str | None = Field(default=None, max_length=64)
+    market_location: str | None = Field(default=None, max_length=11, pattern=r"^\d{11}$")
     clear_market_location: bool = False
     installation_location: str | None = Field(default=None, max_length=200)
     clear_installation_location: bool = False
@@ -194,9 +194,9 @@ class MeasuringPointRead(APIModel):
 
 class ReplaceMeterRequest(BaseModel):
     final_readings: dict[str, DecimalStr]
-    removed_at: date
+    removed_at: MeterDate
     new_serial_number: str = Field(min_length=1, max_length=64)
-    installed_at: date
+    installed_at: MeterDate
     initial_readings: dict[str, DecimalStr] = Field(default_factory=dict)
     # Wandlerfaktor des neuen Geraets. Feld weglassen = Faktor des alten Geraets
     # uebernehmen; null = kein Faktor.

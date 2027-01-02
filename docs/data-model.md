@@ -121,8 +121,9 @@ Pflichtfelder:
 - final_readings: Endstände aller aktiven Register des alten Zählers
 - removed_at: Datum
 - new_serial_number
-- installed_at: Datum (>= removed_at)
-- initial_readings: Startstände des neuen Zählers pro OBIS-Code
+- installed_at: Datum (>= removed_at); beide Daten nicht in der Zukunft
+- initial_readings: Startstände des neuen Zählers pro OBIS-Code. Es gelten die Register des neuen
+  Zählers: Nach dem Umschalten auf Doppeltarif sind das 1.8.1 und 1.8.2, ein Stand für 1.8.0 → 400
 - new_transformer_factor (optional): Feld weglassen = Faktor des alten Geräts übernehmen,
   `null` = kein Wandler
 - acknowledge_warnings (optional): Endstand trotz Plausibilitätswarnung übernehmen

@@ -159,3 +159,28 @@ def test_stand_vom_ausbautag_gilt_nicht_als_spaetere_erfassung(admin_client: Tes
     assert resp.status_code == 400, resp.text
     assert "nach dem Ausbau" not in resp.json()["detail"]
     assert "800" in resp.json()["detail"]
+
+
+def test_anfangsstand_fuer_unbekanntes_register_wird_abgelehnt(admin_client: TestClient) -> None:
+    """Nach dem Umschalten auf Doppeltarif hat der neue Zähler 1.8.1 und 1.8.2 statt 1.8.0."""
+    mp = _strom(admin_client)
+    url = f"{B}/measuring-points/{mp['id']}"
+    assert admin_client.patch(url, json={"has_dual_tariff": True}).status_code == 200
+    body = {
+        "final_readings": {"1.8.0": "5000"},
+        "removed_at": "2026-06-30",
+        "new_serial_number": "NEU",
+        "installed_at": "2026-06-30",
+    }
+
+    rejected = admin_client.post(
+        f"{url}/replace-meter", json={**body, "initial_readings": {"1.8.0": "1000"}}
+    )
+    assert rejected.status_code == 400, rejected.text
+    assert "1.8.1" in rejected.json()["detail"]
+
+    accepted = admin_client.post(
+        f"{url}/replace-meter",
+        json={**body, "initial_readings": {"1.8.1": "1000", "1.8.2": "500"}},
+    )
+    assert accepted.status_code == 200, accepted.text

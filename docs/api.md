@@ -10,6 +10,9 @@ sehen nur zugeordnete Messstellen, fremde antworten mit 404. „Admin“ und
 Alle Endpoints unter `/api/v1`. Fehler im RFC-7807-Format
 (`application/problem+json`). Decimal-Werte als String.
 
+Zeiträume (`from_at`, `to_at`) liegen zwischen 1900 und 2199, Ein- und Ausbau sowie
+Ablesungen ab 1900 und nicht in der Zukunft, Stände unter 10¹²; sonst 422.
+
 ## Auth
 
 - `POST /auth/login`
