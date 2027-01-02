@@ -18,7 +18,7 @@ import csv
 import io
 import re
 import zipfile
-from datetime import UTC, date, datetime, time
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal, InvalidOperation
 from zoneinfo import ZoneInfo
 
@@ -31,11 +31,17 @@ from meters.models import (
     AuditAction,
     AuditEntityType,
     MeasuringPoint,
+    MeterType,
     PhysicalMeter,
     Reading,
     Register,
 )
-from meters.schemas.common import EARLIEST_DATE, format_decimal_de, today_local
+from meters.schemas.common import (
+    EARLIEST_DATE,
+    MAX_METER_VALUE,
+    format_decimal_de,
+    today_local,
+)
 from meters.schemas.import_readings import (
     ImportCell,
     ImportCommitResponse,
@@ -265,6 +271,8 @@ def build_preview(db: Session, *, filename: str, content: bytes) -> ImportPrevie
                 value = Decimal(raw_text) if is_number else _parse_decimal(raw_text)
                 if value < 0:
                     raise ValueError(f"negativer Stand: {raw_text!r}")
+                if value >= MAX_METER_VALUE:
+                    raise ValueError(f"Stand zu groß: {raw_text!r}")
                 if (problem := _date_problem(col_date)) is not None:
                     raise ValueError(problem)
                 cells.append(ImportCell(reading_date=col_date, raw=raw_text, value=value))
@@ -287,6 +295,14 @@ def reading_at_for_date(reading_date: date) -> datetime:
     return local_eod.astimezone(UTC).replace(tzinfo=None)
 
 
+def _same_kind(old: Register, new: Register) -> bool:
+    """Bei Heizungen ist der Code nur eine laufende Nummer, dort zaehlt auch der Name."""
+    if (old.obis_code, old.unit) != (new.obis_code, new.unit):
+        return False
+    is_heating = new.physical_meter.measuring_point.type is MeterType.HEATING
+    return not is_heating or old.label.casefold() == new.label.casefold()
+
+
 def _register_at(register: Register, reading_date: date) -> Register | str:
     """Register des am Ablesetag eingebauten Zaehlers oder der Grund, warum es keins gibt.
 
@@ -306,7 +322,7 @@ def _register_at(register: Register, reading_date: date) -> Register | str:
     if meter.id == register.physical_meter_id:
         return register
     for candidate in meter.registers:
-        if (candidate.obis_code, candidate.unit) == (register.obis_code, register.unit):
+        if _same_kind(candidate, register):
             return candidate
     return f"Der damalige Zähler {meter.serial_number} hat kein passendes Register"
 
@@ -320,14 +336,45 @@ def _target_register(register: Register | None, reading_date: date) -> Register 
 def _existing_values(
     db: Session, intended: list[tuple[int, int, date, Decimal]]
 ) -> dict[tuple[int, datetime], Decimal]:
-    """Schon gespeicherte Staende zu den (Register, Zeitpunkt)-Paaren der Datei."""
+    """Schon gespeicherte Staende zu den Tagen der Datei und deren Monatsersten, am
+    gewaehlten wie am Zielregister (siehe ``_legacy_problem``)."""
+    register_ids = {i for chosen, target, _, _ in intended for i in (chosen, target)}
+    days = {d for _, _, day, _ in intended for d in (day, day.replace(day=1))}
     rows = db.execute(
         select(Reading.register_id, Reading.reading_at, Reading.value).where(
-            Reading.register_id.in_({register_id for _, register_id, _, _ in intended}),
-            Reading.reading_at.in_({reading_at_for_date(day) for _, _, day, _ in intended}),
+            Reading.register_id.in_(register_ids),
+            Reading.reading_at.in_({reading_at_for_date(d) for d in days}),
         )
     )
     return {(r.register_id, r.reading_at): r.value for r in rows}
+
+
+def _legacy_problem(
+    stored: dict[tuple[int, datetime], Decimal],
+    *,
+    chosen: Register,
+    target_id: int,
+    day: date,
+    value: Decimal,
+) -> str | None:
+    """Reste frueherer Importe, neben denen derselbe Stand doppelt zaehlte: am heutigen
+    statt am damaligen Zaehler, oder am Monatsersten statt am Monatsletzten."""
+    if chosen.id != target_id and (chosen.id, reading_at_for_date(day)) in stored:
+        meters = chosen.physical_meter.measuring_point.physical_meters
+        owner = next(m for m in meters if any(r.id == target_id for r in m.registers))
+        return (
+            f"Für diesen Tag hängt schon ein Stand am Zähler "
+            f"{chosen.physical_meter.serial_number}, er gehört aber zu {owner.serial_number}. "
+            "Bitte den falschen Stand löschen und erneut importieren"
+        )
+    first = day.replace(day=1)
+    is_month_end = (day + timedelta(days=1)).day == 1
+    if is_month_end and stored.get((target_id, reading_at_for_date(first))) == value:
+        return (
+            f"Derselbe Stand liegt schon am {first:%d.%m.%Y}, wohl aus einem früheren Import. "
+            "Bitte dort löschen und erneut importieren"
+        )
+    return None
 
 
 def commit_readings(
@@ -370,13 +417,27 @@ def commit_readings(
                 intended.append((row.register_id, target.id, cell.reading_date, cell.value))
 
     # Gleicher Stand schon da (DB oder Datei): überspringen. Abweichender Stand: melden.
-    known = _existing_values(db, intended) if intended else {}
+    stored = _existing_values(db, intended) if intended else {}
+    known = dict(stored)
     skipped = 0
     to_add: list[Reading] = []
     for chosen_id, register_id, day, value in intended:
         key = (register_id, reading_at_for_date(day))
         present = known.get(key)
-        if present is None:
+        problem = (
+            _legacy_problem(
+                stored,
+                chosen=registers[chosen_id],
+                target_id=register_id,
+                day=day,
+                value=value,
+            )
+            if present is None
+            else None
+        )
+        if problem is not None:
+            failed.append(ImportFailure(register_id=chosen_id, reading_date=day, reason=problem))
+        elif present is None:
             known[key] = value
             to_add.append(
                 Reading(
