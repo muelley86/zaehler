@@ -441,6 +441,28 @@ describe('MeasuringPointDetailPage Physische Zähler', () => {
     expect(bodies[2]).toMatchObject({ acknowledge_warnings: true, new_serial_number: 'SN-2' });
   });
 
+  it('sendet beim Bearbeiten eines Zählers nur geänderte Datumsangaben', async () => {
+    _mockMp(_strom);
+    let patchBody: unknown = null;
+    server.use(
+      http.patch('/api/v1/physical-meters/10', async ({ request }) => {
+        patchBody = await request.json();
+        return HttpResponse.json({});
+      }),
+    );
+    renderWithRouter(<MeasuringPointDetailPage />, {
+      initialEntries: ['/admin/messstellen/1'],
+    });
+    await screen.findByText('Hauptzähler Strom');
+    fireEvent.click((await screen.findAllByRole('button', { name: /^Bearbeiten$/ }))[1]!);
+    fireEvent.change(await screen.findByLabelText(/Seriennummer/i), { target: { value: 'SN-9' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Speichern$/ }));
+    await waitFor(() => expect(patchBody).not.toBeNull());
+    expect(patchBody).toMatchObject({ serial_number: 'SN-9' });
+    expect(patchBody).not.toHaveProperty('installed_at');
+    expect(patchBody).not.toHaveProperty('removed_at');
+  });
+
   it('entfernt den Wandlerfaktor eines Zählers per PATCH, wenn das Feld geleert wird', async () => {
     _mockMp({
       ..._strom,

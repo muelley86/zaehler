@@ -1002,10 +1002,13 @@ function PhysicalMeterEditForm({
     try {
       const body: Record<string, unknown> = {
         serial_number: serial,
-        installed_at: installedAt,
-        removed_at: removedAt || null,
-        clear_removed_at: removedAt === '',
       };
+      // Nur Geändertes: Ein unverändertes Datum muss die heutigen Regeln nicht erfüllen.
+      if (installedAt !== meter.installed_at) body['installed_at'] = installedAt;
+      if (removedAt !== (meter.removed_at ?? '')) {
+        if (removedAt === '') body['clear_removed_at'] = true;
+        else body['removed_at'] = removedAt;
+      }
       if (isElectricity) {
         const parsed = parseTransformerFactor(factor);
         if (parsed === null) body['clear_transformer_factor'] = true;
@@ -1028,14 +1031,12 @@ function PhysicalMeterEditForm({
       <TextField
         label="Eingebaut am"
         type="date"
-        max={todayIso()}
         value={installedAt}
         onChange={(e) => setInstalledAt(e.target.value)}
       />
       <TextField
         label="Ausgebaut am (leer = aktiv)"
         type="date"
-        max={todayIso()}
         value={removedAt}
         onChange={(e) => setRemovedAt(e.target.value)}
       />

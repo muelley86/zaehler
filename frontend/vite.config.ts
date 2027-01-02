@@ -103,7 +103,7 @@ export default defineConfig({
             handler: 'NetworkFirst',
             options: {
               cacheName: API_CACHE_NAME,
-              networkTimeoutSeconds: 60,
+              networkTimeoutSeconds: 30,
               expiration: { maxEntries: 200, maxAgeSeconds: 60 * 60 * 24 * 30 },
               cacheableResponse: { statuses: [200] },
               plugins: [{ cachedResponseWillBeUsed: markCachedResponse }],

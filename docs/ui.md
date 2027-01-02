@@ -107,7 +107,7 @@
   Einheit), Lesbarkeits-Hinweis ab 25 Serien. Ein Verlauf zeichnet je Diagramm höchstens die
   25 Serien mit dem größten Verbrauch (`MAX_TIMESERIES`) und sagt das; Tabelle und Export enthalten alle.
   Kommt das Ergebnis aus dem Lese-Cache, steht „Stand von …“ darüber; Berichte dürfen im Service Worker
-  60 s rechnen statt 5 s (`isReportRead`). **Vergleichstabelle**:
+  30 s rechnen statt 5 s (`isReportRead`). **Vergleichstabelle**:
   Messstelle | Zählerart | Zeitraum A | Zeitraum B | Δ | Δ % — die beiden
   Perioden-Köpfe zeigen den vom Backend zurückgemeldeten Datumsbereich des
   ausgeführten Laufs (`periodLabel`: „01.01.2025 – 31.12.2025", offene Enden
