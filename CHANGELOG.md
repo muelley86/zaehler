@@ -10,6 +10,14 @@ Ab v1.0.0 wird dieses File **automatisch** von
 generiert. Manuelle Einträge bitte oberhalb der nächsten Tag-Zeile
 ergänzen, sonst werden sie beim nächsten Lauf überschrieben.
 
+## [2.102.4](https://github.com/muelley86/zaehler/compare/v2.102.3...v2.102.4) (2027-01-02)
+
+
+### Fehlerbehebungen
+
+* **frontend:** Seite springt beim Scrollen mit offener Tastatur nicht mehr ([c93cd7c](https://github.com/muelley86/zaehler/commit/c93cd7cb869b85f4196c3e3343cf8b367c4c41f2))
+* **frontend:** Seite springt beim Scrollen mit offener Tastatur nicht mehr ([12134ae](https://github.com/muelley86/zaehler/commit/12134aea5b6c483561e8c4e9f2e3514e7d695744))
+
 ## [2.102.3](https://github.com/muelley86/zaehler/compare/v2.102.2...v2.102.3) (2027-01-02)
 
 
