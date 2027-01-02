@@ -13,7 +13,7 @@ import type {
 } from '@/lib/types';
 
 import { compareNames, isItemDue } from './dueOrder';
-import { dayKey, monthKey } from './monthWindow';
+import { dayKey, monthKey, type MonthSpan } from './monthWindow';
 
 export type OverviewItem = DashboardMeasuringPoint & { pending_reading_at: string | null };
 export type CellState = 'full' | 'partial' | 'gap' | 'open' | 'pending' | 'none' | 'unloaded';
@@ -37,6 +37,8 @@ export interface MonthRow {
   lastReadingAt: string | null;
   gapMonth: string | null; // letzter abgeschlossener Monat im Band oder in den offenen Zellen
   cells: MonthCell[];
+  /** Summe des Zeitraums, auch über nicht gezeigte Monate; null = kein Wert. */
+  total: number | null;
 }
 
 export interface MonthGroup {
@@ -50,6 +52,8 @@ const NO_LOCATION_LABEL = 'Ohne Standort';
 export const VIRTUAL_LABEL = 'Verrechnet';
 /** Summen dienen nur der Anzeige; so fallen Fließkomma-Reste weg. */
 const ROUNDING_FACTOR = 1e6;
+
+const rounded = (value: number): number => Math.round(value * ROUNDING_FACTOR) / ROUNDING_FACTOR;
 
 interface Channel {
   unit: string;
@@ -83,8 +87,7 @@ function channelsOf(
   for (const p of consumption) {
     const { values } = channel(p.obis_code, p.unit, false);
     const month = p.period_start.slice(0, 7);
-    const sum = (values.get(month) ?? 0) + Number(p.consumption);
-    values.set(month, Math.round(sum * ROUNDING_FACTOR) / ROUNDING_FACTOR);
+    values.set(month, rounded((values.get(month) ?? 0) + Number(p.consumption)));
   }
   // Auch ohne Register und Werte bleibt die Messstelle sichtbar.
   if (channels.size === 0) channel('', '', false);
@@ -150,6 +153,16 @@ function cellsOf(
   });
 }
 
+const spanOf = (months: string[]): MonthSpan => ({
+  first: months[0] ?? '',
+  last: months.at(-1) ?? '',
+});
+
+function totalOf(values: Map<string, number>, { first, last }: MonthSpan): number | null {
+  const inSpan = [...values].filter(([month]) => month >= first && month <= last);
+  return inSpan.length === 0 ? null : rounded(inSpan.reduce((sum, [, value]) => sum + value, 0));
+}
+
 function gapMonthOf(cells: MonthCell[], currentMonth: string): string | null {
   const closed = cells.filter(
     (c) => c.month < currentMonth && (c.state === 'gap' || c.state === 'open'),
@@ -162,13 +175,15 @@ export interface RowOptions {
   isDue?: (item: OverviewItem) => boolean;
   /** `false`: Die Verbräuche fehlen nur, weil die Übersicht nicht geladen ist. */
   loaded?: boolean;
+  /** Was die Summe zählt; ohne Angabe die gezeigten Monate. */
+  span?: MonthSpan;
 }
 
 export function itemRows(
   item: OverviewItem,
   months: string[],
   now: Date,
-  { isDue = (one) => isItemDue(one, now), loaded = true }: RowOptions = {},
+  { isDue = (one) => isItemDue(one, now), loaded = true, span = spanOf(months) }: RowOptions = {},
 ): MonthRow[] {
   const ctx = contextOf(item, now, isDue(item));
   const unknown = (state: CellState): CellState =>
@@ -190,11 +205,16 @@ export function itemRows(
       lastReadingAt: item.last_reading_at,
       gapMonth: gapMonthOf(cells, ctx.currentMonth),
       cells,
+      total: totalOf(values, span),
     };
   });
 }
 
-function virtualRows(item: DashboardVirtualMeasuringPoint, months: string[]): MonthRow[] {
+function virtualRows(
+  item: DashboardVirtualMeasuringPoint,
+  months: string[],
+  span: MonthSpan,
+): MonthRow[] {
   return channelsOf([], item.consumption).map(({ unit, direction, values }) => ({
     key: `virtual-${item.id}-${direction}-${unit}`,
     mpId: item.id,
@@ -207,6 +227,7 @@ function virtualRows(item: DashboardVirtualMeasuringPoint, months: string[]): Mo
     lastReadingAt: null,
     gapMonth: null,
     cells: cellsOf(months, values, (_, hasValue) => (hasValue ? 'full' : 'none')),
+    total: totalOf(values, span),
   }));
 }
 
@@ -248,7 +269,9 @@ export function buildMonthGroups(
     rows: located.flatMap((item) => itemRows(item, months, now, options)),
   }));
   if (virtual.length === 0) return groups;
-  const rows = byName(virtual).flatMap((item) => virtualRows(item, months));
+  const rows = byName(virtual).flatMap((item) =>
+    virtualRows(item, months, options.span ?? spanOf(months)),
+  );
   return [...groups, { key: 'virtual', label: VIRTUAL_LABEL, rows }];
 }
 

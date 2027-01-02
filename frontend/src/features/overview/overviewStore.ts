@@ -188,7 +188,11 @@ async function fromServer(
   previous: OverviewEntry,
   request: number,
 ): Promise<OverviewEntry> {
-  const params = new URLSearchParams({ granularity: 'month', from_at: from, to_at: to });
+  const params = new URLSearchParams({
+    granularity: 'month',
+    ...(from ? { from_at: from } : {}), // leer = offener Anfang
+    to_at: to,
+  });
   const { data, servedAt, fromCache } = await api.getWithMeta<DashboardResponse>(
     `/dashboard?${params}`,
   );

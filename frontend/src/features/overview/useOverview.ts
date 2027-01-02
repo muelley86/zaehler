@@ -42,7 +42,7 @@ export const hasConsumption = ({
   pointsOnly,
 }: Pick<Overview, 'snapshotOnly' | 'pointsOnly'>): boolean => !snapshotOnly && !pointsOnly;
 
-export function useOverview(range: MonthWindow, enabled = true): Overview {
+export function useOverview(range: Pick<MonthWindow, 'from' | 'to'>, enabled = true): Overview {
   const { me } = useAuth();
   const userId = me?.id;
   const role = me?.role;

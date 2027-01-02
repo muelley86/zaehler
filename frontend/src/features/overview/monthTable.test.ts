@@ -323,3 +323,33 @@ describe('formatCell', () => {
     expect(formatCell(-0.06)).toBe('-0,1');
   });
 });
+
+describe('Summe', () => {
+  const two = [kwh('2026-10', '0.1'), kwh('2026-11', '0.2'), kwh('2026-12', '5')];
+
+  it('zählt die gezeigten Monate, ohne Fließkomma-Reste', () => {
+    expect(onlyRow({ consumption: two }, ['2026-10', '2026-11']).total).toBe(0.3);
+  });
+
+  it('zählt den ganzen Zeitraum, auch wenn weniger Monate gezeigt werden', () => {
+    const consumption = [kwh('2024-12', '100'), kwh('2025-01', '10'), ...two];
+    const total = (first: string) =>
+      buildMonthGroups([item({ consumption })], [], ['2026-11'], NOW, {
+        span: { first, last: '2026-11' },
+      })[0]!.rows[0]!.total;
+    expect(total('2025-01')).toBe(10.3);
+    expect(total('')).toBe(110.3);
+  });
+
+  it('ohne Werte im Zeitraum keine Summe, Null bleibt Null', () => {
+    expect(onlyRow({ consumption: two }, ['2027-01']).total).toBeNull();
+    expect(onlyRow({ consumption: [kwh('2026-12', '0')] }).total).toBe(0);
+  });
+
+  it('getrennt nach Richtung, auch für verrechnete Messstellen', () => {
+    const consumption = [...two, kwh('2026-12', '7', '2.8.0')];
+    expect(rowsOf([item({ consumption })]).map((row) => row.total)).toEqual([5.3, 7]);
+    const [group] = buildMonthGroups([], [virtualItem({ consumption: two })], MONTHS, NOW);
+    expect(group!.rows[0]!.total).toBe(5.3);
+  });
+});

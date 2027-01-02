@@ -10,6 +10,7 @@ import { clearOverview } from '@/features/overview/overviewStore';
 import { chooseRange, mockDashboard, mockDesktop } from '@/features/overview/testSetup';
 import { mockEndpoints, runReport } from '@/features/reports/reportsTestUtils';
 import type { ReportConfigRead } from '@/lib/types';
+import { TWELVE_MONTHS_QUERY } from '@/lib/useMediaQuery';
 
 import { renderAnalysis, stripAbortSignal } from './analysisTestSetup';
 
@@ -44,7 +45,7 @@ const table = () => screen.findByRole('table', { name: /Verbrauch je Messstelle/
 const columns = () =>
   screen
     .getAllByRole('columnheader')
-    .slice(1)
+    .slice(1, -1)
     .map((th) => th.querySelector(':scope > .sr-only')?.textContent);
 const view = (name: string) =>
   within(screen.getByRole('navigation', { name: 'Ansicht' })).getByRole('link', { name });
@@ -173,13 +174,42 @@ describe('Monate', () => {
     expect(screen.getByRole('status')).not.toHaveTextContent('bis');
   });
 
-  it('Handy: höchstens die letzten vier Monate, mit Hinweis', async () => {
+  it('Handy: die letzten vier Monate, die Summe zählt den ganzen Zeitraum', async () => {
     chooseRange('2026-01-01', '2026-12-31');
-    mockDashboard({ items: [STROM] });
+    const early = cp('2026-01-01', '1000', 'kWh', '1.8.0');
+    const items = [{ ...STROM, consumption: [early, ...STROM.consumption] }];
+    const urls = mockDashboard({ items });
     renderAnalysis();
     await table();
     expect(columns()).toEqual(['September 2026', 'Oktober 2026', 'November 2026', 'Dezember 2026']);
-    expect(screen.getByRole('status')).toHaveTextContent('Nur die letzten 4 Monate des Zeitraums.');
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Nur die letzten 4 Monate, Σ zählt Januar bis Dezember 2026. Im Querformat passen mehr.',
+    );
+    expect(urls.map((u) => u.searchParams.get('from_at'))).toEqual(['2026-01-01']);
+    expect(screen.getByText('1.120 kWh')).toBeInTheDocument();
+  });
+
+  it('kleines Handy im Querformat: das ganze Jahr', async () => {
+    chooseRange('2026-01-01', '2026-12-31');
+    mockDesktop(TWELVE_MONTHS_QUERY);
+    mockDashboard({ items: [STROM] });
+    renderAnalysis();
+    await table();
+    expect(columns()).toHaveLength(12);
+  });
+
+  it('offener Anfang: lädt alles und summiert alles', async () => {
+    chooseRange('', '');
+    mockDesktop();
+    const old = cp('2019-05-01', '1000', 'kWh', '1.8.0');
+    const urls = mockDashboard({ items: [{ ...STROM, consumption: [old, ...STROM.consumption] }] });
+    renderAnalysis();
+    await table();
+    expect(urls.map((u) => u.search)).toEqual(['?granularity=month&to_at=2027-01-31']);
+    expect(screen.getByRole('status')).toHaveTextContent(
+      /Nur die letzten 12 Monate, Σ zählt alles bis Januar 2027\.$/,
+    );
+    expect(screen.getByText('1.120 kWh')).toBeInTheDocument();
   });
 
   it('ab 768 px das ganze Jahr ohne Hinweis', async () => {
