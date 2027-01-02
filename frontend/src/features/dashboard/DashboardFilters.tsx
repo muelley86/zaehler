@@ -9,10 +9,9 @@
  *   Chips der aktiven Auswahl; die Dropdowns selbst liegen im Sheet.
  */
 
-import { useState, type ReactNode } from 'react';
-import { Filter, X } from 'lucide-react';
+import type { ReactNode } from 'react';
 
-import { Button, MultiSelectDropdown, Section, Sheet } from '@/components/ui';
+import { FilterSheet, MultiSelectDropdown, ResetFiltersButton, Section } from '@/components/ui';
 import type { DropdownOption } from '@/components/ui';
 import { useIsDesktop } from '@/lib/useMediaQuery';
 import type { MeterType } from '@/lib/types';
@@ -22,8 +21,6 @@ import {
   type FilterChip,
   type FilterOptions,
 } from './dashboardSelectors';
-
-const RESET_LABEL = 'Filter zurücksetzen';
 
 /**
  * `collectIdOptions` hängt immer eine „ohne …"-Option an; ein Dropdown ohne
@@ -101,47 +98,10 @@ function FilterDropdowns({
   );
 }
 
-function ResetButton({ onReset }: { onReset: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onReset}
-      className="text-caption font-semibold text-primary-deep"
-    >
-      {RESET_LABEL}
-    </button>
-  );
-}
-
-function ChipRow({
-  chips,
-  filters,
-  onChange,
-}: Pick<DashboardFiltersProps, 'chips' | 'filters' | 'onChange'>) {
-  if (chips.length === 0) return null;
-  return (
-    <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-0.5">
-      {chips.map((chip) => (
-        <button
-          key={chip.key}
-          type="button"
-          aria-label={`${chip.label} entfernen`}
-          onClick={() => onChange(removeChip(filters, chip))}
-          className="flex shrink-0 items-center gap-1 rounded-pill border-hairline border-primary bg-primary-soft px-2.5 py-1 text-caption font-medium text-primary-deep"
-        >
-          {chip.label}
-          <X size={12} aria-hidden />
-        </button>
-      ))}
-    </div>
-  );
-}
-
 export function DashboardFilters(props: DashboardFiltersProps) {
   const { filters, options, virtualAvailable, activeCount, chips, onChange, onReset, extra } =
     props;
   const isDesktop = useIsDesktop();
-  const [sheetOpen, setSheetOpen] = useState(false);
 
   const dropdowns = (
     <FilterDropdowns
@@ -158,41 +118,24 @@ export function DashboardFilters(props: DashboardFiltersProps) {
         <div className="flex flex-wrap items-center gap-2 p-4">
           {dropdowns}
           {extra}
-          {activeCount > 0 ? <ResetButton onReset={onReset} /> : null}
+          {activeCount > 0 ? <ResetFiltersButton onReset={onReset} /> : null}
         </div>
       </Section>
     );
   }
 
   return (
-    <div className="space-y-2">
-      <div className="flex items-center gap-2">
-        <Button
-          variant="bordered"
-          size="sm"
-          leftIcon={<Filter size={14} aria-hidden />}
-          aria-label={activeCount > 0 ? `Filter (${activeCount} aktiv)` : 'Filter'}
-          onClick={() => setSheetOpen(true)}
-        >
-          Filter
-          {activeCount > 0 ? (
-            <span className="num inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-primary-fill px-1.5 text-caption font-semibold text-white">
-              {activeCount}
-            </span>
-          ) : null}
-        </Button>
-        {extra}
-      </div>
-      <ChipRow chips={chips} filters={filters} onChange={onChange} />
-      <Sheet open={sheetOpen} onClose={() => setSheetOpen(false)} title="Filter">
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2">{dropdowns}</div>
-          {activeCount > 0 ? <ResetButton onReset={onReset} /> : null}
-          <Button variant="filled" fullWidth onClick={() => setSheetOpen(false)}>
-            Fertig
-          </Button>
-        </div>
-      </Sheet>
-    </div>
+    <FilterSheet
+      activeCount={activeCount}
+      chips={chips.map((chip) => ({
+        key: chip.key,
+        label: chip.label,
+        onRemove: () => onChange(removeChip(filters, chip)),
+      }))}
+      onReset={onReset}
+      extra={extra}
+    >
+      <div className="flex flex-wrap items-center gap-2">{dropdowns}</div>
+    </FilterSheet>
   );
 }

@@ -1,4 +1,4 @@
-/** Die Spalte zum Erfassen rollt für sich und passt immer ins Fenster. */
+/** Die Spalte rechts rollt für sich und passt immer ins Fenster. */
 
 import { useLayoutEffect, type RefObject } from 'react';
 
@@ -38,9 +38,13 @@ function useFitToWindow(box: RefObject<HTMLElement | null>): void {
   }, [box]);
 }
 
-export function useColumnScroll(box: RefObject<HTMLElement | null>, mpId: number): void {
+/** `shownKey` nennt den Inhalt: Wechselt er, beginnt die Spalte wieder oben. */
+export function useColumnScroll(
+  box: RefObject<HTMLElement | null>,
+  shownKey: number | string,
+): void {
   useFitToWindow(box);
   useLayoutEffect(() => {
     if (box.current) scrollToTop(box.current);
-  }, [box, mpId]);
+  }, [box, shownKey]);
 }

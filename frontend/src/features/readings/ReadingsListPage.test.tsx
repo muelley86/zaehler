@@ -5,7 +5,7 @@
  * 1. „Auswählen" blendet Checkboxen ein; einzelnes Markieren + „Löschen"
  *    schickt POST /readings/bulk-delete mit genau der markierten ID.
  * 2. „Alle auswählen" markiert alle löschbaren Einträge und sendet alle IDs.
- * 3. Vor dem Löschen wird window.confirm gefragt; bei Ablehnung kein Request.
+ * 3. Vor dem Löschen fragt ein Dialog nach; bei Ablehnung kein Request.
  *
  * Die Liste lädt serverseitig paginiert/gefiltert über GET /entries (Readings +
  * Lieferungen gemischt). Der Mock unten ist query-aware (limit/cursor/meter_type).
@@ -17,8 +17,8 @@
  */
 
 import { http, HttpResponse } from 'msw';
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import * as overviewStore from '@/features/overview/overviewStore';
@@ -103,6 +103,34 @@ function _reading(id: number, value: string, at: string) {
   };
 }
 
+type User = ReturnType<typeof userEvent.setup>;
+
+/** Öffnet die Einzelheiten des ersten Eintrags. */
+async function openEntry(user: User) {
+  await user.click(
+    (await screen.findAllByRole('button', { name: /^Strom Strom Hauptzähler/ }))[0]!,
+  );
+  return screen.findByRole('dialog', { name: 'Erfassung' });
+}
+
+async function startEditing(user: User) {
+  await openEntry(user);
+  await user.click(screen.getByRole('button', { name: 'Bearbeiten' }));
+}
+
+/** Antwortet auf die Rückfrage mit dem genannten Titel. */
+async function answer(user: User, title: string | RegExp, button = 'Löschen') {
+  const dialog = await screen.findByRole('dialog', { name: title });
+  await user.click(within(dialog).getByRole('button', { name: button }));
+}
+
+/** Am Handy liegen die Filter in einem Dialog. */
+async function filterByWater(user: User) {
+  await user.click(await screen.findByRole('button', { name: 'Filter' }));
+  await user.click(screen.getByRole('button', { name: 'Zählerart' }));
+  await user.click(await screen.findByRole('checkbox', { name: 'Wasser' }));
+}
+
 let bulkBody: { ids: number[] } | null;
 
 function _mockEndpoints(initial: ReturnType<typeof _reading>[]) {
@@ -133,11 +161,7 @@ function _mockEndpoints(initial: ReturnType<typeof _reading>[]) {
 }
 
 describe('ReadingsListPage — Mehrfach-Löschen', () => {
-  let confirmSpy: MockInstance<typeof window.confirm>;
-
   beforeEach(() => {
-    confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
-    vi.spyOn(window, 'alert').mockImplementation(() => {});
     // AbortSignal unter jsdom strippen (siehe Datei-Kommentar).
     const realGet = api.get;
     vi.spyOn(api, 'get').mockImplementation(<T,>(path: string): Promise<T> => realGet<T>(path));
@@ -146,7 +170,7 @@ describe('ReadingsListPage — Mehrfach-Löschen', () => {
     vi.restoreAllMocks();
   });
 
-  async function enterSelectMode(user: ReturnType<typeof userEvent.setup>) {
+  async function enterSelectMode(user: User) {
     const selectBtn = await screen.findByRole('button', { name: 'Auswählen' });
     await waitFor(() => expect(selectBtn).toBeEnabled());
     await user.click(selectBtn);
@@ -155,7 +179,9 @@ describe('ReadingsListPage — Mehrfach-Löschen', () => {
   it('bietet den Zeitraum bei den Filtern an', async () => {
     _mockEndpoints([_reading(501, '120', '2025-05-01T12:00:00')]);
     renderWithRouter(<ReadingsListPage />);
-    expect(await screen.findByTestId('global-date-range')).toBeInTheDocument();
+    // Die Marke nennt den Zeitraum und führt zu den Filtern.
+    await userEvent.click(await screen.findByRole('button', { name: /^\d\d\.\d\d\..*ändern$/ }));
+    expect(screen.getByTestId('global-date-range')).toBeInTheDocument();
   });
 
   it('löscht einen einzeln markierten Datensatz per Bulk-Endpoint', async () => {
@@ -170,16 +196,15 @@ describe('ReadingsListPage — Mehrfach-Löschen', () => {
     const label501 = `Erfassung Strom Hauptzähler 1.8.0 vom ${formatDateTimeDe('2025-05-01T12:00:00')} auswählen`;
     await user.click(await screen.findByLabelText(label501));
     await user.click(screen.getByRole('button', { name: /Löschen \(1\)/ }));
+    expect(bulkBody).toBeNull();
+    await answer(user, '1 Eintrag löschen?');
 
-    await waitFor(() => expect(bulkBody).not.toBeNull());
-    expect(bulkBody).toEqual({ ids: [501] });
-    expect(confirmSpy).toHaveBeenCalledOnce();
+    await waitFor(() => expect(bulkBody).toEqual({ ids: [501] }));
   });
 
   /** Die Zahl in der Leiste und die Übersicht kennen die Änderung sonst erst später. */
   it('Löschen frischt die Übersicht auf, ein gescheitertes nicht', async () => {
     const refreshOverview = vi.spyOn(overviewStore, 'refreshOverview').mockResolvedValue();
-    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
     _mockEndpoints([_reading(501, '120', '2025-05-01T12:00:00')]);
     server.use(
       http.post('/api/v1/readings/bulk-delete', () => HttpResponse.error(), { once: true }),
@@ -189,10 +214,11 @@ describe('ReadingsListPage — Mehrfach-Löschen', () => {
     await enterSelectMode(user);
     await user.click(await screen.findByRole('button', { name: 'Alle auswählen' }));
     await user.click(screen.getByRole('button', { name: /Löschen \(1\)/ }));
-    await waitFor(() => expect(alert).toHaveBeenCalledTimes(1));
+    await answer(user, '1 Eintrag löschen?');
+    expect(await screen.findByRole('alert')).toHaveTextContent(/nicht erreichbar/);
     expect(refreshOverview).not.toHaveBeenCalled();
 
-    await user.click(await screen.findByRole('button', { name: /Löschen \(1\)/ }));
+    await answer(user, '1 Eintrag löschen?');
     await waitFor(() => expect(refreshOverview).toHaveBeenCalledTimes(1));
     expect(bulkBody).toEqual({ ids: [501] });
   });
@@ -208,13 +234,13 @@ describe('ReadingsListPage — Mehrfach-Löschen', () => {
     await enterSelectMode(user);
     await user.click(await screen.findByRole('button', { name: 'Alle auswählen' }));
     await user.click(screen.getByRole('button', { name: /Löschen \(2\)/ }));
+    await answer(user, '2 Einträge löschen?');
 
     await waitFor(() => expect(bulkBody).not.toBeNull());
     expect(new Set(bulkBody!.ids)).toEqual(new Set([501, 502]));
   });
 
   it('bei Abbruch der Rückfrage wird nichts gelöscht', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(false);
     _mockEndpoints([_reading(501, '120', '2025-05-01T12:00:00')]);
     const user = userEvent.setup();
     renderWithRouter(<ReadingsListPage />);
@@ -223,8 +249,10 @@ describe('ReadingsListPage — Mehrfach-Löschen', () => {
     const label501 = `Erfassung Strom Hauptzähler 1.8.0 vom ${formatDateTimeDe('2025-05-01T12:00:00')} auswählen`;
     await user.click(await screen.findByLabelText(label501));
     await user.click(screen.getByRole('button', { name: /Löschen \(1\)/ }));
+    await answer(user, '1 Eintrag löschen?', 'Abbrechen');
 
     expect(bulkBody).toBeNull();
+    expect(screen.getByText('1 ausgewählt')).toBeInTheDocument();
   });
 
   it('filtert die Liste über das Zählerart-Dropdown', async () => {
@@ -235,9 +263,7 @@ describe('ReadingsListPage — Mehrfach-Löschen', () => {
     // Die Strom-Erfassung ist initial sichtbar.
     expect(await screen.findByText('Strom Hauptzähler')).toBeInTheDocument();
 
-    // Zählerart-Dropdown öffnen, "Wasser" wählen → Strom-Erfassung fällt raus.
-    await user.click(screen.getByRole('button', { name: 'Zählerart' }));
-    await user.click(await screen.findByRole('checkbox', { name: 'Wasser' }));
+    await filterByWater(user);
     // Server-Refetch mit meter_type=water → leer.
     expect(await screen.findByText('Keine Treffer.')).toBeInTheDocument();
     expect(screen.queryByText('Strom Hauptzähler')).not.toBeInTheDocument();
@@ -266,16 +292,6 @@ describe('ReadingsListPage — Mehrfach-Löschen', () => {
 });
 
 describe('ReadingsListPage — Fehler beim Laden und Löschen', () => {
-  let alertSpy: MockInstance<typeof window.alert>;
-
-  beforeEach(() => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
-    alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
-  });
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   it('Netzfehler beim Laden: Meldung statt „Keine Treffer.", danach erneut ladbar', async () => {
     _mockEndpoints([_reading(501, '120', '2025-05-01T12:00:00')]);
     server.use(http.get('/api/v1/entries', () => HttpResponse.error(), { once: true }));
@@ -303,9 +319,7 @@ describe('ReadingsListPage — Fehler beim Laden und Löschen', () => {
 
     await user.click(more);
 
-    await waitFor(() =>
-      expect(alertSpy).toHaveBeenCalledWith(expect.stringContaining('nicht erreichbar')),
-    );
+    expect(await screen.findByRole('alert')).toHaveTextContent(/nicht erreichbar/);
     expect(screen.getByText(/50 von 60 angezeigt/)).toBeInTheDocument();
   });
 
@@ -315,11 +329,11 @@ describe('ReadingsListPage — Fehler beim Laden und Löschen', () => {
     const user = userEvent.setup();
     renderWithRouter(<ReadingsListPage />);
 
-    await user.click(await screen.findByRole('button', { name: 'Löschen' }));
+    await openEntry(user);
+    await user.click(screen.getByRole('button', { name: 'Löschen' }));
+    await answer(user, 'Erfassung löschen?');
 
-    await waitFor(() =>
-      expect(alertSpy).toHaveBeenCalledWith(expect.stringContaining('nicht erreichbar')),
-    );
+    expect(await screen.findByRole('alert')).toHaveTextContent(/nicht erreichbar/);
   });
 });
 
@@ -353,10 +367,6 @@ describe('ReadingsListPage — Nachladen, Filter und Bearbeiten', () => {
     );
   }
 
-  beforeEach(() => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
-    vi.spyOn(window, 'alert').mockImplementation(() => {});
-  });
   afterEach(() => {
     vi.restoreAllMocks();
     window.sessionStorage.clear();
@@ -415,8 +425,7 @@ describe('ReadingsListPage — Nachladen, Filter und Bearbeiten', () => {
     await user.click(screen.getByRole('button', { name: 'Alle auswählen' }));
     expect(screen.getByText('1 ausgewählt')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Zählerart' }));
-    await user.click(await screen.findByRole('checkbox', { name: 'Wasser' }));
+    await filterByWater(user);
 
     expect(await screen.findByText('0 ausgewählt')).toBeInTheDocument();
   });
@@ -432,7 +441,7 @@ describe('ReadingsListPage — Nachladen, Filter und Bearbeiten', () => {
     );
     const user = userEvent.setup();
     renderWithRouter(<ReadingsListPage />);
-    await user.click(await screen.findByRole('button', { name: 'Bearbeiten' }));
+    await startEditing(user);
     await user.type(await screen.findByLabelText('Notiz'), 'x');
     await user.click(screen.getByRole('button', { name: 'Speichern' }));
 
@@ -446,7 +455,7 @@ describe('ReadingsListPage — Nachladen, Filter und Bearbeiten', () => {
     server.use(http.patch('/api/v1/readings/501', () => HttpResponse.json({})));
     const user = userEvent.setup();
     renderWithRouter(<ReadingsListPage />);
-    await user.click(await screen.findByRole('button', { name: 'Bearbeiten' }));
+    await startEditing(user);
     expect(refreshOverview).not.toHaveBeenCalled();
     await user.type(await screen.findByLabelText('Notiz'), 'x');
     await user.click(screen.getByRole('button', { name: 'Speichern' }));
@@ -465,7 +474,7 @@ describe('ReadingsListPage — Nachladen, Filter und Bearbeiten', () => {
     );
     const user = userEvent.setup();
     renderWithRouter(<ReadingsListPage />);
-    await user.click(await screen.findByRole('button', { name: 'Bearbeiten' }));
+    await startEditing(user);
     await user.click(await screen.findByRole('button', { name: 'Speichern' }));
 
     await user.keyboard('{Escape}');
@@ -491,7 +500,7 @@ describe('ReadingsListPage — Nachladen, Filter und Bearbeiten', () => {
     );
     const user = userEvent.setup();
     renderWithRouter(<ReadingsListPage />);
-    await user.click(await screen.findByRole('button', { name: 'Bearbeiten' }));
+    await startEditing(user);
     await user.upload(await screen.findByTestId('edit-photo-gallery-input'), [
       new File(['a'], 'a.jpg', { type: 'image/jpeg' }),
       new File(['b'], 'b.jpg', { type: 'image/jpeg' }),
@@ -528,6 +537,7 @@ describe('ReadingsListPage — Rolle reader', () => {
     renderWithRouter(<ReadingsListPage />);
 
     expect(await screen.findAllByText('Strom Hauptzähler')).toHaveLength(2);
+    await openEntry(userEvent.setup());
     expect(screen.queryByRole('button', { name: 'Bearbeiten' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Löschen' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Auswählen' })).not.toBeInTheDocument();
@@ -543,7 +553,8 @@ describe('ReadingsListPage — Rolle reader', () => {
     _mockEndpoints([own]);
     renderWithRouter(<ReadingsListPage />);
 
-    expect(await screen.findByRole('button', { name: 'Bearbeiten' })).toBeEnabled();
+    await openEntry(userEvent.setup());
+    expect(screen.getByRole('button', { name: 'Bearbeiten' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Auswählen' })).toBeInTheDocument();
   });
 });
