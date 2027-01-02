@@ -15,7 +15,7 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Plus, StickyNote, Trash2 } from 'lucide-react';
 
-import { Button, Card } from '@/components/ui';
+import { Button, Card, askConfirm } from '@/components/ui';
 import { cx } from '@/components/ui/cx';
 import { useAuth } from '@/features/auth/auth-context';
 import { canRecord } from '@/lib/permissions';
@@ -85,14 +85,14 @@ export function MeasuringPointNotes(props: MeasuringPointNotesProps) {
   }
 
   async function remove(note: MeasuringPointNoteRead) {
-    if (!window.confirm('Notiz wirklich löschen?')) return;
-    setActionError(null);
-    try {
-      await api.delete(`/measuring-point-notes/${note.id}`);
-      setNotes((prev) => (prev ?? []).filter((n) => n.id !== note.id));
-    } catch (err) {
-      setActionError(errorMessage(err, 'Notiz konnte nicht gelöscht werden.'));
-    }
+    const deleted = await askConfirm({
+      title: 'Notiz löschen?',
+      confirmLabel: 'Löschen',
+      destructive: true,
+      run: () => api.delete<void>(`/measuring-point-notes/${note.id}`),
+      errorText: 'Notiz konnte nicht gelöscht werden.',
+    });
+    if (deleted) setNotes((prev) => (prev ?? []).filter((n) => n.id !== note.id));
   }
 
   const canDelete = (note: MeasuringPointNoteRead) =>

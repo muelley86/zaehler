@@ -6,6 +6,7 @@ import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 
+import { answerDialog } from '@/tests/dialogs';
 import { renderWithRouter } from '@/tests/render';
 import { server } from '@/tests/server';
 
@@ -120,10 +121,10 @@ describe('TransferSection', () => {
         return HttpResponse.json(ansicht(null));
       }),
     );
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     renderWithRouter(<TransferSection circleId={1} runId={7} status="festgeschrieben" />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Zurücknehmen' }));
+    await answerDialog('Markierung „übertragen“ zurücknehmen?', 'Zurücknehmen');
     await waitFor(() => expect(geloescht).toBe(true));
     expect(await screen.findByLabelText(/Belegnummer/)).toBeInTheDocument();
   });

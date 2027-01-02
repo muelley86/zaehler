@@ -14,16 +14,7 @@ import type { FormEvent } from 'react';
 import { Pencil, Plus, Sigma, Trash2 } from 'lucide-react';
 import { Link } from 'react-router';
 
-import {
-  Button,
-  Card,
-  EmptyState,
-  LargeTitle,
-  Section,
-  Select,
-  Sheet,
-  TextField,
-} from '@/components/ui';
+import { Button, Card, EmptyState, Select, Sheet, TextField } from '@/components/ui';
 import { ApiError, api, errorMessage } from '@/lib/api';
 import { TYPE_LABELS } from '@/lib/meterLabels';
 import type {
@@ -33,6 +24,9 @@ import type {
   MeterType,
   VirtualMeasuringPointRead,
 } from '@/lib/types';
+
+import { CreateTitle } from '../_shared/CreateTitle';
+import { DeleteAction } from '../_shared/DeleteAction';
 
 export function VirtualPointsAdminPage() {
   const [vmps, setVmps] = useState<VirtualMeasuringPointRead[] | null>(null);
@@ -67,7 +61,20 @@ export function VirtualPointsAdminPage() {
 
   return (
     <>
-      <LargeTitle title="Verrechnete Messstellen" />
+      <CreateTitle title="Verrechnete Messstellen" createLabel="Verrechnung anlegen">
+        {(close) => (
+          <VmpForm
+            points={points}
+            locations={locations}
+            initial={null}
+            onSaved={() => {
+              close();
+              refresh();
+            }}
+            onCancel={close}
+          />
+        )}
+      </CreateTitle>
       <p className="text-body-sm text-secondary">
         Eine verrechnete Messstelle kombiniert die Verbräuche echter Messstellen mit Plus und Minus
         — z.&nbsp;B. realer Verbrauch der Biogasanlage = Netzbezug + Solar-Produktion −
@@ -79,22 +86,16 @@ export function VirtualPointsAdminPage() {
         </div>
       ) : null}
 
-      <Section header="Neue verrechnete Messstelle">
-        <div className="p-5">
-          <VmpForm points={points} locations={locations} initial={null} onSaved={refresh} />
-        </div>
-      </Section>
-
       {vmps && vmps.length === 0 ? (
         <EmptyState
           icon={<Sigma size={32} />}
           title="Noch keine verrechneten Messstellen"
-          description="Lege oben die erste Verrechnung aus +/− Komponenten an."
+          description="Sie entstehen aus Messstellen, die zusammengezählt oder abgezogen werden."
         />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
           {(vmps ?? []).map((v) => (
-            <VmpCard key={v.id} vmp={v} onEdit={() => setEditing(v)} onChanged={refresh} />
+            <VmpCard key={v.id} vmp={v} onEdit={() => setEditing(v)} />
           ))}
         </div>
       )}
@@ -105,48 +106,35 @@ export function VirtualPointsAdminPage() {
         title="Verrechnete Messstelle bearbeiten"
       >
         {editing ? (
-          <VmpForm
-            points={points}
-            locations={locations}
-            initial={editing}
-            onSaved={() => {
-              setEditing(null);
-              refresh();
-            }}
-            onCancel={() => setEditing(null)}
-          />
+          <>
+            <VmpForm
+              points={points}
+              locations={locations}
+              initial={editing}
+              onSaved={() => {
+                setEditing(null);
+                refresh();
+              }}
+              onCancel={() => setEditing(null)}
+            />
+            <DeleteAction
+              label="Verrechnung löschen"
+              question={`Verrechnete Messstelle „${editing.name}“ löschen?`}
+              text="Die Messstellen, aus denen sie sich zusammensetzt, bleiben erhalten."
+              path={`/virtual-measuring-points/${editing.id}`}
+              onDeleted={() => {
+                setEditing(null);
+                refresh();
+              }}
+            />
+          </>
         ) : null}
       </Sheet>
     </>
   );
 }
 
-function VmpCard({
-  vmp,
-  onEdit,
-  onChanged,
-}: {
-  vmp: VirtualMeasuringPointRead;
-  onEdit: () => void;
-  onChanged: () => void;
-}) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function remove() {
-    if (!window.confirm(`Verrechnete Messstelle "${vmp.name}" löschen?`)) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await api.delete(`/virtual-measuring-points/${vmp.id}`);
-      onChanged();
-    } catch (err) {
-      setError(errorMessage(err, 'Löschen fehlgeschlagen.'));
-    } finally {
-      setBusy(false);
-    }
-  }
-
+function VmpCard({ vmp, onEdit }: { vmp: VirtualMeasuringPointRead; onEdit: () => void }) {
   return (
     <Card>
       <div className="flex items-start justify-between gap-3">
@@ -177,16 +165,6 @@ function VmpCard({
           <Button variant="plain" size="sm" leftIcon={<Pencil size={14} />} onClick={onEdit}>
             Bearbeiten
           </Button>
-          <Button
-            variant="plain"
-            size="sm"
-            leftIcon={<Trash2 size={14} />}
-            onClick={() => void remove()}
-            disabled={busy}
-            className="text-danger hover:bg-danger/10"
-          >
-            Löschen
-          </Button>
         </div>
       </div>
 
@@ -212,12 +190,6 @@ function VmpCard({
           </li>
         ))}
       </ul>
-
-      {error ? (
-        <div className="mt-3 rounded-pill border-hairline border-danger/40 bg-danger/10 p-2 text-caption text-danger">
-          {error}
-        </div>
-      ) : null}
     </Card>
   );
 }

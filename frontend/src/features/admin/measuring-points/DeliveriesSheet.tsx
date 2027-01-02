@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Trash2 } from 'lucide-react';
 
-import { Button, Sheet, TextField } from '@/components/ui';
+import { Button, Sheet, TextField, askConfirm } from '@/components/ui';
 import { ApiError, api, errorMessage } from '@/lib/api';
 import { formatDateTimeDe, formatDe, localInputToIso, nowForInput, parseDe } from '@/lib/format';
 import type { DeliveryRead, RegisterRead } from '@/lib/types';
@@ -60,13 +60,14 @@ export function DeliveriesSheet({
   }
 
   async function remove(id: number) {
-    if (!window.confirm('Lieferung wirklich löschen?')) return;
-    try {
-      await api.delete(`/deliveries/${id}`);
-      setTick((t) => t + 1);
-    } catch (err) {
-      setError(errorMessage(err, 'Löschen fehlgeschlagen.'));
-    }
+    const deleted = await askConfirm({
+      title: 'Lieferung löschen?',
+      confirmLabel: 'Löschen',
+      destructive: true,
+      run: () => api.delete<void>(`/deliveries/${id}`),
+      errorText: 'Löschen fehlgeschlagen.',
+    });
+    if (deleted) setTick((t) => t + 1);
   }
 
   const totalRefilled = items.reduce((acc, d) => acc + Number(d.amount), 0);

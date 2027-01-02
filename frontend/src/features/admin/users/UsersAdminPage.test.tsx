@@ -6,7 +6,7 @@
 
 import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { renderWithRouter } from '@/tests/render';
@@ -152,5 +152,46 @@ describe('UsersAdminPage — Rollen-Filter', () => {
 
     await waitFor(() => expect(postBody).not.toBeNull());
     expect(postBody).toMatchObject({ username: 'neu', role: 'reader' });
+  });
+});
+
+describe('UsersAdminPage — schnelle Handlungen', () => {
+  function mockRecorder() {
+    server.use(http.get('/api/v1/users', () => HttpResponse.json([_user(2, 'rec1', 'recorder')])));
+  }
+
+  it('setzt ein Passwort unverändert zurück, auch mit Leerzeichen am Rand', async () => {
+    mockRecorder();
+    let body: unknown = null;
+    server.use(
+      http.post('/api/v1/users/2/reset-password', async ({ request }) => {
+        body = await request.json();
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const user = userEvent.setup();
+    renderWithRouter(<UsersAdminPage />);
+    await user.click((await screen.findAllByRole('button', { name: /Passwort zurücksetzen/ }))[0]!);
+    const dialog = await screen.findByRole('dialog', { name: 'Passwort von rec1 zurücksetzen' });
+    await user.type(within(dialog).getByLabelText(/Neues Passwort/), ' langes passwort ');
+    await user.click(within(dialog).getByRole('button', { name: 'Zurücksetzen' }));
+    await waitFor(() => expect(body).toEqual({ new_password: ' langes passwort ' }));
+  });
+
+  it('sagt, wenn das Umschalten von „aktiv“ scheitert', async () => {
+    mockRecorder();
+    server.use(
+      http.patch('/api/v1/users/2', () =>
+        HttpResponse.json(
+          { title: 'x', status: 400, detail: 'Geht gerade nicht.' },
+          { status: 400 },
+        ),
+      ),
+    );
+    const user = userEvent.setup();
+    renderWithRouter(<UsersAdminPage />);
+    await user.click((await screen.findAllByRole('switch'))[0]!);
+    const dialog = await screen.findByRole('dialog', { name: 'rec1 wurde nicht deaktiviert' });
+    expect(dialog).toHaveTextContent('Geht gerade nicht.');
   });
 });

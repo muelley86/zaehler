@@ -21,9 +21,16 @@ import { useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
 
-import { Button, Section, Sheet, SingleSelectDropdown, TextField } from '@/components/ui';
+import {
+  Button,
+  Section,
+  Sheet,
+  SingleSelectDropdown,
+  TextField,
+  askConfirm,
+} from '@/components/ui';
 import { MieterCreateForm } from '@/features/admin/mieters/MieterFormFields';
-import { ApiError, api, errorMessage } from '@/lib/api';
+import { ApiError, api } from '@/lib/api';
 import { formatDateDe, todayIso } from '@/lib/format';
 import type {
   MeasuringPointRead,
@@ -404,15 +411,17 @@ export function AssignmentHistoryCard<TAssignment, TMaster>({
 
   async function removePeriod(a: TAssignment) {
     const label = config.getAssignmentName(a) ?? 'unbekannt';
-    if (!window.confirm(`${config.labels.deleteConfirmNoun} "${label}" wirklich löschen?`)) return;
-    try {
-      await api.delete(
-        `/measuring-points/${mp.id}/${config.resource}/${config.getAssignmentId(a)}`,
-      );
-      refresh();
-    } catch (err) {
-      window.alert(errorMessage(err, 'Löschen fehlgeschlagen.'));
-    }
+    const deleted = await askConfirm({
+      title: `${config.labels.deleteConfirmNoun} „${label}“ löschen?`,
+      confirmLabel: 'Löschen',
+      destructive: true,
+      run: () =>
+        api.delete<void>(
+          `/measuring-points/${mp.id}/${config.resource}/${config.getAssignmentId(a)}`,
+        ),
+      errorText: 'Löschen fehlgeschlagen.',
+    });
+    if (deleted) refresh();
   }
 
   return (

@@ -14,8 +14,8 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { ExternalLink, Printer, QrCode, Unlink } from 'lucide-react';
 
-import { Button, Card } from '@/components/ui';
-import { ApiError, api, errorMessage } from '@/lib/api';
+import { Button, Card, askConfirm } from '@/components/ui';
+import { ApiError, api } from '@/lib/api';
 import type { MeasuringPointRead, QrTokenRead } from '@/lib/types';
 
 interface QrCodeCardProps {
@@ -45,13 +45,15 @@ export function QrCodeCard({ mp }: QrCodeCardProps) {
   }, [mp.id, tick]);
 
   async function unassign(token: string) {
-    if (!window.confirm(`Zuordnung von ${token} zu „${mp.name}" lösen?`)) return;
-    try {
-      await api.delete(`/qr-tokens/${token}/assign`);
-      setTick((t) => t + 1);
-    } catch (err) {
-      window.alert(errorMessage(err, 'Zuordnung konnte nicht gelöst werden.'));
-    }
+    const done = await askConfirm({
+      title: `Zuordnung von ${token} lösen?`,
+      text: `Der Code führt danach nicht mehr zu „${mp.name}“.`,
+      confirmLabel: 'Zuordnung lösen',
+      destructive: true,
+      run: () => api.delete<void>(`/qr-tokens/${token}/assign`),
+      errorText: 'Zuordnung konnte nicht gelöst werden.',
+    });
+    if (done) setTick((t) => t + 1);
   }
 
   function printSingle(token: string) {

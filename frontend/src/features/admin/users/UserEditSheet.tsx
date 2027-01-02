@@ -11,7 +11,7 @@
 import { useState } from 'react';
 import { Save, Trash2, X } from 'lucide-react';
 
-import { Button, Select, Sheet, Switch, TextField } from '@/components/ui';
+import { Button, Select, Sheet, Switch, TextField, askConfirm } from '@/components/ui';
 import { ApiError, api } from '@/lib/api';
 import type { Me, UserRead, UserRole } from '@/lib/types';
 
@@ -42,6 +42,17 @@ function isReferenceError(
     'notes' in refs &&
     'granted_accesses' in refs
   );
+}
+
+/** Sagt, was am Benutzer hängt und was stattdessen geht. */
+function explainReferences(err: ApiError & { problem: { references: ReferencesInfo } }): ApiError {
+  const r = err.problem.references;
+  return new ApiError({
+    ...err.problem,
+    detail:
+      `Benutzer hat noch Datenbezüge (${r.readings} Erfassungen, ${r.deliveries} Lieferungen, ${r.notes} Notizen, ${r.granted_accesses} erteilte Zugriffe). ` +
+      'Bitte stattdessen deaktivieren.',
+  });
 }
 
 export function UserEditSheet({ user, me, onClose, onSaved }: UserEditSheetProps) {
@@ -89,36 +100,23 @@ export function UserEditSheet({ user, me, onClose, onSaved }: UserEditSheetProps
   }
 
   async function remove() {
-    if (
-      !window.confirm(
-        `Benutzer "${user.username}" wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.`,
-      )
-    ) {
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      await api.delete(`/users/${user.id}`);
-      onSaved();
-      onClose();
-    } catch (err) {
-      if (err instanceof ApiError) {
-        if (isReferenceError(err)) {
-          const r = err.problem.references;
-          setError(
-            `Benutzer hat noch Datenbezuege (${r.readings} Erfassungen, ${r.deliveries} Lieferungen, ${r.notes} Notizen, ${r.granted_accesses} erteilte Zugriffe). ` +
-              'Bitte stattdessen deaktivieren.',
-          );
-        } else {
-          setError(err.problem.detail ?? err.problem.title);
+    const deleted = await askConfirm({
+      title: `Benutzer „${user.username}“ löschen?`,
+      text: 'Das lässt sich nicht rückgängig machen.',
+      confirmLabel: 'Löschen',
+      destructive: true,
+      run: async () => {
+        try {
+          await api.delete(`/users/${user.id}`);
+        } catch (err) {
+          throw err instanceof ApiError && isReferenceError(err) ? explainReferences(err) : err;
         }
-      } else {
-        setError('Loeschen fehlgeschlagen.');
-      }
-    } finally {
-      setBusy(false);
-    }
+      },
+      errorText: 'Löschen fehlgeschlagen.',
+    });
+    if (!deleted) return;
+    onSaved();
+    onClose();
   }
 
   return (
@@ -247,11 +245,10 @@ export function UserEditSheet({ user, me, onClose, onSaved }: UserEditSheetProps
         <div className="border-t-hairline border-separator pt-4">
           <Button
             type="button"
-            variant="plain"
+            variant="danger"
             leftIcon={<Trash2 size={14} />}
             onClick={() => void remove()}
             disabled={busy || isSelf}
-            className="text-danger hover:bg-danger/10"
             data-testid="user-edit-delete"
           >
             Benutzer löschen

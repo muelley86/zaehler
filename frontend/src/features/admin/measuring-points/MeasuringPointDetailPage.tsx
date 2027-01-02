@@ -47,6 +47,7 @@ import {
   Switch,
   TextField,
   TypeBadge,
+  askConfirm,
 } from '@/components/ui';
 import { LocationMapSheet } from '@/components/LocationMapSheet';
 import { useAuth } from '@/features/auth/auth-context';
@@ -71,6 +72,7 @@ import type {
   RegisterRead,
   RegisterStateRead,
 } from '@/lib/types';
+import { DeleteAction } from '../_shared/DeleteAction';
 import { HEATING_UNITS } from '@/lib/types';
 import { describeMeterType } from '@/lib/meterLabels';
 import { cx } from '@/components/ui/cx';
@@ -269,6 +271,14 @@ export function MeasuringPointDetailPage() {
           name={location.name}
         />
       ) : null}
+
+      <DeleteAction
+        label="Messstelle löschen"
+        question={`Messstelle „${mp.name}“ löschen?`}
+        text="Das lässt sich nicht rückgängig machen."
+        path={`/measuring-points/${mp.id}`}
+        onDeleted={() => void navigate('/admin/messstellen', { replace: true })}
+      />
     </>
   );
 }
@@ -1092,7 +1102,12 @@ function ReplaceMeterForm({
       } catch (err) {
         if (!(err instanceof ApiError) || !isPlausibilityWarning(err)) throw err;
         const detail = err.problem.detail ?? err.problem.title;
-        if (!window.confirm(`${detail}\n\nTrotzdem tauschen?`)) return;
+        const confirmed = await askConfirm({
+          title: 'Trotzdem tauschen?',
+          text: detail,
+          confirmLabel: 'Trotzdem tauschen',
+        });
+        if (!confirmed) return;
         await api.post(url, { ...body, acknowledge_warnings: true });
       }
       onReplaced();
@@ -1697,13 +1712,14 @@ function HeatingRegisterEditor({
   }
 
   async function remove(id: number, label: string) {
-    if (!window.confirm(`Register "${label}" wirklich löschen?`)) return;
-    try {
-      await api.delete(`/registers/${id}`);
-      onChanged();
-    } catch (err) {
-      window.alert(errorMessage(err, 'Löschen fehlgeschlagen.'));
-    }
+    const deleted = await askConfirm({
+      title: `Register „${label}“ löschen?`,
+      confirmLabel: 'Löschen',
+      destructive: true,
+      run: () => api.delete<void>(`/registers/${id}`),
+      errorText: 'Löschen fehlgeschlagen.',
+    });
+    if (deleted) onChanged();
   }
 
   return (

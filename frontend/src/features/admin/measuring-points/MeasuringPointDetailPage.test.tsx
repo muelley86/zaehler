@@ -25,6 +25,7 @@ import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 
+import { answerDialog } from '@/tests/dialogs';
 import { renderWithRouter } from '@/tests/render';
 import { server } from '@/tests/server';
 import type { MeasuringPointRead } from '@/lib/types';
@@ -382,7 +383,6 @@ describe('MeasuringPointDetailPage Physische Zähler', () => {
         );
       }),
     );
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     renderWithRouter(<MeasuringPointDetailPage />, {
       initialEntries: ['/admin/messstellen/1'],
     });
@@ -394,16 +394,15 @@ describe('MeasuringPointDetailPage Physische Zähler', () => {
 
     const submit = () => screen.getByRole('button', { name: /Tausch durchführen/i });
     fireEvent.click(submit());
-    await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
-    expect(confirm.mock.calls[0]?.[0]).toContain('Vorheriger Stand: 5000');
+    expect(await screen.findByText('Vorheriger Stand: 5000')).toBeInTheDocument();
+    await answerDialog('Trotzdem tauschen?', 'Abbrechen');
     await waitFor(() => expect(submit()).toBeEnabled());
     expect(bodies).toHaveLength(1);
 
-    confirm.mockReturnValue(true);
     fireEvent.click(submit());
+    await answerDialog('Trotzdem tauschen?', 'Trotzdem tauschen');
     await waitFor(() => expect(bodies).toHaveLength(3));
     expect(bodies[2]).toMatchObject({ acknowledge_warnings: true, new_serial_number: 'SN-2' });
-    confirm.mockRestore();
   });
 
   it('entfernt den Wandlerfaktor eines Zählers per PATCH, wenn das Feld geleert wird', async () => {
@@ -654,7 +653,6 @@ describe('MeasuringPointDetailPage Eigentümer-Historie', () => {
   it('löscht eine Periode nach Bestätigung per DELETE', async () => {
     _mockMp(_strom);
     _mockOwners();
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
     let deleted = false;
     server.use(
       http.delete('/api/v1/measuring-points/1/owners/30', () => {
@@ -667,9 +665,8 @@ describe('MeasuringPointDetailPage Eigentümer-Historie', () => {
     });
     const deleteButtons = await screen.findAllByRole('button', { name: 'Periode löschen' });
     fireEvent.click(deleteButtons[1]!);
+    await answerDialog(/„Bob AG“ löschen\?/, 'Löschen');
     await waitFor(() => expect(deleted).toBe(true));
-    expect(confirmSpy).toHaveBeenCalled();
-    confirmSpy.mockRestore();
   });
 
   it('zeigt einen 422-Validierungsfehler des Backends im Formular an', async () => {
@@ -984,4 +981,23 @@ it('behält den Seitentitel, während der Name bearbeitet wird', async () => {
   fireEvent.click((await screen.findAllByRole('button', { name: 'Namen bearbeiten' }))[0]!);
   expect(screen.getByLabelText('Name')).toBeInTheDocument();
   expect(screen.getByRole('heading', { level: 1, name })).toBeInTheDocument();
+});
+
+describe('MeasuringPointDetailPage Löschen', () => {
+  it('nennt den Grund, wenn noch Erfassungen daran hängen, und bleibt auf der Seite', async () => {
+    _mockMp(_strom);
+    server.use(
+      http.delete('/api/v1/measuring-points/1', () =>
+        HttpResponse.json(
+          { title: 'Cannot delete', status: 409, detail: 'Es existieren bereits 3 Erfassungen.' },
+          { status: 409 },
+        ),
+      ),
+    );
+    renderWithRouter(<MeasuringPointDetailPage />, { initialEntries: ['/admin/messstellen/1'] });
+    fireEvent.click(await screen.findByRole('button', { name: 'Messstelle löschen' }));
+    await answerDialog(/^Messstelle „.*“ löschen\?$/, 'Löschen');
+    expect(await screen.findByText('Es existieren bereits 3 Erfassungen.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Messstelle löschen' })).toBeInTheDocument();
+  });
 });

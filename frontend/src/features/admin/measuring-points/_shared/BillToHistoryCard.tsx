@@ -10,7 +10,7 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
 
-import { Button, Section, Select, Sheet, TextField } from '@/components/ui';
+import { Button, Section, Select, Sheet, TextField, askConfirm } from '@/components/ui';
 import { ApiError, api } from '@/lib/api';
 import { formatDateDe, todayIso } from '@/lib/format';
 import type { BillTo, BillToAssignmentRead, MeasuringPointRead } from '@/lib/types';
@@ -207,14 +207,15 @@ export function BillToHistoryCard({ mp }: { mp: MeasuringPointRead }) {
   }
 
   async function removePeriod(a: BillToAssignmentRead) {
-    const text = `Periode „${BILL_TO_LABEL[a.bill_to]}“ ab ${formatDateDe(a.valid_from)} wirklich löschen?`;
-    if (!window.confirm(text)) return;
-    try {
-      await api.delete(`/measuring-points/${mp.id}/bill-to/${a.id}`);
-      refresh();
-    } catch (err) {
-      window.alert(errorText(err, 'Löschen fehlgeschlagen.'));
-    }
+    const deleted = await askConfirm({
+      title: 'Periode löschen?',
+      text: `${BILL_TO_LABEL[a.bill_to]} ab ${formatDateDe(a.valid_from)}`,
+      confirmLabel: 'Löschen',
+      destructive: true,
+      run: () => api.delete<void>(`/measuring-points/${mp.id}/bill-to/${a.id}`),
+      errorText: 'Löschen fehlgeschlagen.',
+    });
+    if (deleted) refresh();
   }
 
   return (

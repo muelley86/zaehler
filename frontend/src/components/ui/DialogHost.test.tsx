@@ -171,7 +171,7 @@ describe('askText', () => {
         title: 'Passwort',
         label: 'Neues Passwort',
         confirmLabel: 'Setzen',
-        type: 'password',
+        verbatim: true,
         minLength: 12,
       });
     });

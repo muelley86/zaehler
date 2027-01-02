@@ -2,10 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { KeyRound } from 'lucide-react';
 
-import { Button, EmptyState, LargeTitle, Section, Sheet } from '@/components/ui';
+import { Button, EmptyState, Sheet } from '@/components/ui';
 import { ApiError, api, errorMessage } from '@/lib/api';
 import type { MeasuringPointRead, MieterRead } from '@/lib/types';
 
+import { CreateTitle } from '../_shared/CreateTitle';
+import { DeleteAction } from '../_shared/DeleteAction';
 import { MasterDataList } from '../_shared/MasterDataList';
 import { FormFields, MieterCreateForm } from './MieterFormFields';
 import { fromMieter, toBody } from './mieterFormState';
@@ -35,23 +37,6 @@ export function MietersAdminPage() {
 
   const refresh = () => setTick((t) => t + 1);
 
-  async function handleDelete(mieter: MieterRead) {
-    if (
-      !window.confirm(
-        `Mieter "${mieter.display_name}" löschen?\n\nMessstellen behalten ihre Daten, die historische Zuordnung wird auf „unbekannt" gesetzt.`,
-      )
-    )
-      return;
-    setError(null);
-    try {
-      await api.delete(`/mieters/${mieter.id}`);
-      refresh();
-    } catch (err) {
-      if (err instanceof ApiError) setError(err.problem.detail ?? err.problem.title);
-      else setError('Löschen fehlgeschlagen.');
-    }
-  }
-
   const mpCountByMieter = useMemo(() => {
     const map = new Map<number, number>();
     points?.forEach((mp) => {
@@ -64,16 +49,21 @@ export function MietersAdminPage() {
 
   return (
     <>
-      <LargeTitle title="Mieter" />
+      <CreateTitle title="Mieter" createLabel="Mieter anlegen">
+        {(close) => (
+          <MieterCreateForm
+            onCreated={() => {
+              close();
+              refresh();
+            }}
+          />
+        )}
+      </CreateTitle>
       {error ? (
         <div className="rounded-card border-hairline border-danger/40 bg-danger/10 p-3 text-danger">
           {error}
         </div>
       ) : null}
-
-      <Section header="Neuer Mieter">
-        <MieterCreateForm onCreated={refresh} className="p-5" />
-      </Section>
 
       <MasterDataList
         items={mieters}
@@ -94,19 +84,30 @@ export function MietersAdminPage() {
           />
         }
         onEdit={(m) => setEditing(m)}
-        onDelete={handleDelete}
       />
 
       <Sheet open={editing !== null} onClose={() => setEditing(null)} title="Mieter bearbeiten">
         {editing ? (
-          <MieterForm
-            initial={editing}
-            onSaved={() => {
-              setEditing(null);
-              refresh();
-            }}
-            onCancel={() => setEditing(null)}
-          />
+          <>
+            <MieterForm
+              initial={editing}
+              onSaved={() => {
+                setEditing(null);
+                refresh();
+              }}
+              onCancel={() => setEditing(null)}
+            />
+            <DeleteAction
+              label="Mieter löschen"
+              question={`Mieter „${editing.display_name}“ löschen?`}
+              text="Messstellen behalten ihre Daten, ihre bisherige Zuordnung steht danach auf „unbekannt“."
+              path={`/mieters/${editing.id}`}
+              onDeleted={() => {
+                setEditing(null);
+                refresh();
+              }}
+            />
+          </>
         ) : null}
       </Sheet>
     </>

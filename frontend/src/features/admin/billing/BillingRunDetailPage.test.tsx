@@ -6,6 +6,7 @@ import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 
+import { answerDialog } from '@/tests/dialogs';
 import { renderWithRouter } from '@/tests/render';
 import { server } from '@/tests/server';
 
@@ -185,7 +186,6 @@ describe('BillingRunDetailPage', () => {
         return HttpResponse.json(lauf('festgeschrieben'));
       }),
     );
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     renderWithRouter(<BillingRunDetailPage />);
 
     expect(await screen.findByText(/0,25 €\/kWh/)).toBeInTheDocument();
@@ -212,6 +212,7 @@ describe('BillingRunDetailPage', () => {
     expect(await within(zeilen).findByText('manuell')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Festschreiben' }));
+    await answerDialog('Lauf festschreiben?', 'Festschreiben');
     await waitFor(() => expect(festgeschrieben).toBe(true));
     expect(await screen.findByText('Festgeschrieben')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Festschreiben' })).not.toBeInTheDocument();
@@ -459,13 +460,12 @@ describe('Abrechnungslauf: Löschen und Laden', () => {
         () => new HttpResponse(null, { status: 204 }),
       ),
     );
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     renderWithRouter(<BillingRunDetailPage />);
     fireEvent.click(await screen.findByRole('button', { name: 'Entwurf löschen' }));
+    await answerDialog('Entwurf löschen?', 'Löschen');
     await waitFor(() =>
       expect(navigate).toHaveBeenCalledWith('/admin/abrechnungskreise/1', { replace: true }),
     );
-    confirm.mockRestore();
   });
 
   it('hat auch beim Laden und bei Fehlern einen Titel', async () => {

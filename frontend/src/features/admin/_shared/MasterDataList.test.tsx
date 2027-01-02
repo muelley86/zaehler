@@ -24,9 +24,7 @@ function LocationProbe() {
   return <div data-testid="loc">{loc.pathname}</div>;
 }
 
-function renderList(
-  props: { onEdit?: (i: Item) => void; onDelete?: (i: Item) => Promise<void> } = {},
-) {
+function renderList(props: { onEdit?: (i: Item) => void } = {}) {
   const items: Item[] = [{ id: 3, name: 'Eigt-A' }];
   return renderWithRouter(
     <>
@@ -41,7 +39,6 @@ function renderList(
         searchPlaceholder="suchen…"
         emptyState={<div>leer</div>}
         onEdit={props.onEdit ?? (() => {})}
-        onDelete={props.onDelete ?? (async () => {})}
       />
       <LocationProbe />
     </>,
@@ -65,17 +62,6 @@ describe('MasterDataList', () => {
     expect(onEdit).toHaveBeenCalledTimes(1);
     // Buttons isolieren den Klick — die Route bleibt auf der Liste.
     expect(screen.getByTestId('loc')).toHaveTextContent('/admin/eigentuemer');
-    expect(screen.getByTestId('loc')).not.toHaveTextContent('/admin/eigentuemer/3');
-  });
-
-  it('löst Löschen aus, ohne zur Detailseite zu navigieren', async () => {
-    const onDelete = vi.fn(async () => {});
-    const user = userEvent.setup();
-    renderList({ onDelete });
-
-    await user.click(screen.getByRole('button', { name: /Eigt-A löschen/ }));
-
-    expect(onDelete).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('loc')).not.toHaveTextContent('/admin/eigentuemer/3');
   });
 });

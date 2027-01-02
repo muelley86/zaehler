@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { answerDialog } from '@/tests/dialogs';
 import { renderWithRouter } from '@/tests/render';
 import { server } from '@/tests/server';
 import type { SupplierRead } from '@/lib/types';
@@ -92,6 +93,7 @@ describe('SuppliersAdminPage', () => {
     const user = userEvent.setup();
     renderWithRouter(<SuppliersAdminPage />);
 
+    await user.click(await screen.findByRole('button', { name: 'Lieferant anlegen' }));
     await user.type(await screen.findByLabelText('Name'), 'Neuer Versorger');
     await user.type(screen.getByLabelText('E-Mail'), 'info@example.com');
     await user.click(screen.getByRole('button', { name: 'Anlegen' }));
@@ -105,7 +107,6 @@ describe('SuppliersAdminPage', () => {
 
   it('löscht einen Lieferanten nach Bestätigung per DELETE', async () => {
     _mock([_supplier({ id: 3, name: 'Alt-Versorger' })]);
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
     let deleted = false;
     server.use(
       http.delete('/api/v1/suppliers/3', () => {
@@ -117,9 +118,10 @@ describe('SuppliersAdminPage', () => {
     renderWithRouter(<SuppliersAdminPage />);
 
     await screen.findByText('Alt-Versorger');
-    await user.click(screen.getByRole('button', { name: /löschen/i }));
+    await user.click(screen.getByRole('button', { name: 'Alt-Versorger bearbeiten' }));
+    await user.click(await screen.findByRole('button', { name: 'Lieferant löschen' }));
+    await answerDialog('Lieferant „Alt-Versorger“ löschen?', 'Löschen');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     await waitFor(() => expect(deleted).toBe(true));
-    expect(confirmSpy).toHaveBeenCalled();
-    confirmSpy.mockRestore();
   });
 });

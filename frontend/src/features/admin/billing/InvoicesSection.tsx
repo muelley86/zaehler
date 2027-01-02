@@ -6,7 +6,7 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronRight, FileText, Trash2 } from 'lucide-react';
 
-import { Section } from '@/components/ui';
+import { Section, askConfirm } from '@/components/ui';
 import { api } from '@/lib/api';
 import { formatDateDe, formatDe } from '@/lib/format';
 import type { BillingInvoiceRead } from '@/lib/types';
@@ -39,13 +39,14 @@ export function InvoicesSection({ circleId }: { circleId: number }) {
   }, [circleId, tick]);
 
   async function remove(inv: BillingInvoiceRead) {
-    if (!window.confirm(`Rechnung ${inv.nummer} wirklich löschen?`)) return;
-    try {
-      await api.delete(`/billing-circles/${circleId}/invoices/${inv.id}`);
-      setTick((t) => t + 1);
-    } catch (err) {
-      setError(errorText(err, 'Löschen fehlgeschlagen.'));
-    }
+    const deleted = await askConfirm({
+      title: `Rechnung ${inv.nummer} löschen?`,
+      confirmLabel: 'Löschen',
+      destructive: true,
+      run: () => api.delete<void>(`/billing-circles/${circleId}/invoices/${inv.id}`),
+      errorText: 'Löschen fehlgeschlagen.',
+    });
+    if (deleted) setTick((t) => t + 1);
   }
 
   return (

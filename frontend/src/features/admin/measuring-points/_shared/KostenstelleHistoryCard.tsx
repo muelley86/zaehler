@@ -10,7 +10,7 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
 
-import { Button, Section, Sheet, TextField } from '@/components/ui';
+import { Button, Section, Sheet, TextField, askConfirm } from '@/components/ui';
 import { ApiError, api } from '@/lib/api';
 import { formatDateDe, todayIso } from '@/lib/format';
 import type { KostenstelleAssignmentRead, MeasuringPointRead } from '@/lib/types';
@@ -217,13 +217,15 @@ export function KostenstelleHistoryCard({
   }
 
   async function removePeriod(a: KostenstelleAssignmentRead) {
-    if (!window.confirm(`Kostenstellen-Periode "${a.kostenstelle}" wirklich löschen?`)) return;
-    try {
-      await api.delete(`/measuring-points/${mp.id}/kostenstellen/${a.id}`);
-      refresh();
-    } catch (err) {
-      window.alert(errorText(err, 'Löschen fehlgeschlagen.'));
-    }
+    const deleted = await askConfirm({
+      title: 'Periode löschen?',
+      text: `Kostenstelle ${a.kostenstelle} ab ${formatDateDe(a.valid_from)}`,
+      confirmLabel: 'Löschen',
+      destructive: true,
+      run: () => api.delete<void>(`/measuring-points/${mp.id}/kostenstellen/${a.id}`),
+      errorText: 'Löschen fehlgeschlagen.',
+    });
+    if (deleted) refresh();
   }
 
   return (

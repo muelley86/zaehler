@@ -2,15 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Crosshair, Map as MapIcon, MapPin } from 'lucide-react';
 
-import {
-  Button,
-  EmptyState,
-  LargeTitle,
-  MultiSelectDropdown,
-  Section,
-  Sheet,
-  TextField,
-} from '@/components/ui';
+import { Button, EmptyState, MultiSelectDropdown, Sheet, TextField } from '@/components/ui';
 import type { DropdownOption } from '@/components/ui';
 import { LocationMap } from '@/components/LocationMap';
 import { ApiError, api, errorMessage } from '@/lib/api';
@@ -18,6 +10,8 @@ import { useFilterPrefs } from '@/features/prefs/filter-prefs-context';
 import { setCodec, useStickyState } from '@/lib/useStickyState';
 import type { LocationRead, MainLocationRead, MeasuringPointRead } from '@/lib/types';
 
+import { CreateTitle } from '../_shared/CreateTitle';
+import { DeleteAction } from '../_shared/DeleteAction';
 import { MasterDataList } from '../_shared/MasterDataList';
 
 // Default-Karten-Zentrum (Kassel, Mitte Deutschland) wenn der User noch
@@ -68,18 +62,6 @@ export function LocationsAdminPage() {
 
   const refresh = () => setTick((t) => t + 1);
 
-  async function handleDelete(loc: LocationRead) {
-    if (!window.confirm(`Standort "${loc.name}" löschen?`)) return;
-    setError(null);
-    try {
-      await api.delete(`/locations/${loc.id}`);
-      refresh();
-    } catch (err) {
-      if (err instanceof ApiError) setError(err.problem.detail ?? err.problem.title);
-      else setError('Löschen fehlgeschlagen.');
-    }
-  }
-
   const mpCountByLocation = useMemo(() => {
     const map = new Map<number, number>();
     points?.forEach((mp) => {
@@ -111,14 +93,22 @@ export function LocationsAdminPage() {
 
   return (
     <>
-      <LargeTitle title="Zählerstandorte" />
+      <CreateTitle title="Zählerstandorte" createLabel="Zählerstandort anlegen">
+        {(close) => (
+          <LocationCreateForm
+            mainLocations={mainLocations}
+            onCreated={() => {
+              close();
+              refresh();
+            }}
+          />
+        )}
+      </CreateTitle>
       {error ? (
         <div className="rounded-card border-hairline border-danger/40 bg-danger/10 p-3 text-danger">
           {error}
         </div>
       ) : null}
-
-      <CreateForm onCreated={refresh} mainLocations={mainLocations} />
 
       {mainLocationPills.length > 0 ? (
         <MultiSelectDropdown
@@ -163,21 +153,32 @@ export function LocationsAdminPage() {
             <div className="text-tertiary">Keine Standorte für diesen Hauptstandort.</div>
           }
           onEdit={(l) => setEditing(l)}
-          onDelete={handleDelete}
         />
       )}
 
       <Sheet open={editing !== null} onClose={() => setEditing(null)} title="Standort bearbeiten">
         {editing ? (
-          <EditForm
-            loc={editing}
-            mainLocations={mainLocations}
-            onSaved={() => {
-              setEditing(null);
-              refresh();
-            }}
-            onCancel={() => setEditing(null)}
-          />
+          <>
+            <EditForm
+              loc={editing}
+              mainLocations={mainLocations}
+              onSaved={() => {
+                setEditing(null);
+                refresh();
+              }}
+              onCancel={() => setEditing(null)}
+            />
+            <DeleteAction
+              label="Zählerstandort löschen"
+              question={`Zählerstandort „${editing.name}“ löschen?`}
+              text="Messstellen behalten ihre Daten, verlieren aber ihren Standort."
+              path={`/locations/${editing.id}`}
+              onDeleted={() => {
+                setEditing(null);
+                refresh();
+              }}
+            />
+          </>
         ) : null}
       </Sheet>
     </>
@@ -659,22 +660,6 @@ function EditForm({
 // ---------------------------------------------------------------------------
 // Create-Form
 // ---------------------------------------------------------------------------
-
-function CreateForm({
-  onCreated,
-  mainLocations,
-}: {
-  onCreated: () => void;
-  mainLocations: MainLocationRead[];
-}) {
-  return (
-    <Section header="Neuer Zählerstandort">
-      <div className="p-5">
-        <LocationCreateForm mainLocations={mainLocations} onCreated={onCreated} />
-      </div>
-    </Section>
-  );
-}
 
 /**
  * Das eigentliche Anlege-Formular — ohne Rahmen, damit es auch außerhalb der

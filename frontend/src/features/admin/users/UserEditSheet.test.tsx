@@ -11,6 +11,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { answerDialog } from '@/tests/dialogs';
 import { renderWithRouter } from '@/tests/render';
 import { server } from '@/tests/server';
 import type { Me, UserRead } from '@/lib/types';
@@ -71,7 +72,6 @@ describe('UserEditSheet', () => {
   });
 
   it('Loeschen mit Confirm schickt DELETE und schliesst das Sheet', async () => {
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
     let deleteHit = false;
     server.use(
       http.delete('/api/v1/users/:id', () => {
@@ -88,16 +88,14 @@ describe('UserEditSheet', () => {
     );
 
     await user.click(screen.getByTestId('user-edit-delete'));
+    await answerDialog('Benutzer „recorder1“ löschen?', 'Löschen');
 
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
-    expect(confirmSpy).toHaveBeenCalled();
     expect(deleteHit).toBe(true);
     expect(onClose).toHaveBeenCalled();
-    confirmSpy.mockRestore();
   });
 
   it('Loeschen ohne Confirm sendet kein DELETE', async () => {
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
     let deleteHit = false;
     server.use(
       http.delete('/api/v1/users/:id', () => {
@@ -111,13 +109,13 @@ describe('UserEditSheet', () => {
       <UserEditSheet user={_RECORDER} me={_ADMIN_ME} onClose={() => {}} onSaved={() => {}} />,
     );
     await user.click(screen.getByTestId('user-edit-delete'));
+    await answerDialog('Benutzer „recorder1“ löschen?', 'Abbrechen');
+    await waitFor(() => expect(screen.getAllByRole('dialog')).toHaveLength(1));
 
     expect(deleteHit).toBe(false);
-    confirmSpy.mockRestore();
   });
 
   it('zeigt benutzerfreundliche Fehlermeldung bei 409 mit references', async () => {
-    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
     server.use(
       http.delete('/api/v1/users/:id', () =>
         HttpResponse.json(
@@ -136,15 +134,15 @@ describe('UserEditSheet', () => {
       <UserEditSheet user={_RECORDER} me={_ADMIN_ME} onClose={() => {}} onSaved={() => {}} />,
     );
     await user.click(screen.getByTestId('user-edit-delete'));
+    await answerDialog('Benutzer „recorder1“ löschen?', 'Löschen');
 
     await waitFor(() => {
-      const errEl = screen.getByTestId('user-edit-error');
+      const errEl = screen.getByText(/Benutzer hat noch Datenbezüge/);
       expect(errEl).toHaveTextContent(/3 Erfassungen/);
       expect(errEl).toHaveTextContent(/1 Lieferungen/);
       expect(errEl).toHaveTextContent(/2 Notizen/);
       expect(errEl).toHaveTextContent(/deaktivieren/);
     });
-    confirmSpy.mockRestore();
   });
 
   it('Bei eigenem Konto sind Rolle, Aktiv-Switch und Loeschen disabled', () => {

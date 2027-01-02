@@ -17,6 +17,7 @@ import {
   Sheet,
   SingleSelectDropdown,
   TextField,
+  askConfirm,
 } from '@/components/ui';
 import { api } from '@/lib/api';
 import type {
@@ -95,23 +96,26 @@ export function BillingCircleDetailPage() {
   }, []);
 
   async function removeCircle() {
-    if (!circle || !window.confirm(`Abrechnungskreis "${circle.code}" wirklich löschen?`)) return;
-    try {
-      await api.delete(`/billing-circles/${circle.id}`);
-      void navigate('/admin/abrechnungskreise', { replace: true });
-    } catch (err) {
-      setError(errorText(err, 'Löschen fehlgeschlagen.'));
-    }
+    if (!circle) return;
+    const deleted = await askConfirm({
+      title: `Abrechnungskreis „${circle.code}“ löschen?`,
+      confirmLabel: 'Löschen',
+      destructive: true,
+      run: () => api.delete<void>(`/billing-circles/${circle.id}`),
+      errorText: 'Löschen fehlgeschlagen.',
+    });
+    if (deleted) void navigate('/admin/abrechnungskreise', { replace: true });
   }
 
   async function removePosition(p: BillingPositionRead) {
-    if (!window.confirm(`Position "${p.label}" wirklich löschen?`)) return;
-    try {
-      await api.delete(`/billing-circles/${circleId}/positions/${p.id}`);
-      refresh();
-    } catch (err) {
-      setError(errorText(err, 'Löschen fehlgeschlagen.'));
-    }
+    const deleted = await askConfirm({
+      title: `Position „${p.label}“ löschen?`,
+      confirmLabel: 'Löschen',
+      destructive: true,
+      run: () => api.delete<void>(`/billing-circles/${circleId}/positions/${p.id}`),
+      errorText: 'Löschen fehlgeschlagen.',
+    });
+    if (deleted) refresh();
   }
 
   function reorderPositions(ids: number[]) {
@@ -167,7 +171,7 @@ export function BillingCircleDetailPage() {
               <Button variant="bordered" size="sm" onClick={() => setEditCircle(true)}>
                 Bearbeiten
               </Button>
-              <Button variant="bordered" size="sm" onClick={() => void removeCircle()}>
+              <Button variant="danger" size="sm" onClick={() => void removeCircle()}>
                 Löschen
               </Button>
             </div>

@@ -4,9 +4,11 @@
  */
 
 import { http, HttpResponse } from 'msw';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { answerDialog } from '@/tests/dialogs';
+import { renderWithRouter } from '@/tests/render';
 import { server } from '@/tests/server';
 import { TwoFactorSection } from './TwoFactorSection';
 
@@ -37,7 +39,6 @@ afterEach(() => {
 
 describe('TwoFactorSection — Backup-Codes neu generieren', () => {
   it('sendet Passwort und Code und zeigt danach die neuen Codes', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     let body: unknown = null;
     server.use(
       http.get('/api/v1/auth/2fa/status', () =>
@@ -49,9 +50,10 @@ describe('TwoFactorSection — Backup-Codes neu generieren', () => {
       }),
     );
 
-    render(<TwoFactorSection />);
+    renderWithRouter(<TwoFactorSection />);
     fireEvent.click(await screen.findByText('Backup-Codes neu generieren'));
-    fireEvent.change(screen.getByLabelText('Aktuelles Passwort'), {
+    await answerDialog('Neue Backup-Codes erzeugen?', 'Weiter');
+    fireEvent.change(await screen.findByLabelText('Aktuelles Passwort'), {
       target: { value: 'geheim-12345' },
     });
     fireEvent.change(screen.getByLabelText('2FA-Code oder Backup-Code'), {
@@ -70,7 +72,6 @@ describe('TwoFactorSection — Backup-Codes neu generieren', () => {
   });
 
   it('zeigt den Fehler des Servers bei falschem Code', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
     server.use(
       http.get('/api/v1/auth/2fa/status', () =>
         HttpResponse.json({ enabled: true, backup_codes_remaining: 3 }),
@@ -83,9 +84,12 @@ describe('TwoFactorSection — Backup-Codes neu generieren', () => {
       ),
     );
 
-    render(<TwoFactorSection />);
+    renderWithRouter(<TwoFactorSection />);
     fireEvent.click(await screen.findByText('Backup-Codes neu generieren'));
-    fireEvent.change(screen.getByLabelText('Aktuelles Passwort'), { target: { value: 'x' } });
+    await answerDialog('Neue Backup-Codes erzeugen?', 'Weiter');
+    fireEvent.change(await screen.findByLabelText('Aktuelles Passwort'), {
+      target: { value: 'x' },
+    });
     fireEvent.change(screen.getByLabelText('2FA-Code oder Backup-Code'), {
       target: { value: '000000' },
     });

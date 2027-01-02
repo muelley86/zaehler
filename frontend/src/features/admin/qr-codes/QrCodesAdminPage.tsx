@@ -16,21 +16,23 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link2, Plus, Printer, Settings2, Trash2, Unlink } from 'lucide-react';
+import { Link2, Printer, Settings2, Trash2, Unlink } from 'lucide-react';
 
 import {
   Button,
   Card,
   EmptyState,
-  LargeTitle,
   Pill,
   Section,
   Select,
   TextField,
+  askConfirm,
+  showMessage,
 } from '@/components/ui';
 import { ApiError, api, errorMessage } from '@/lib/api';
 import { formatDateTimeDe } from '@/lib/format';
 import type { QrTokenRead } from '@/lib/types';
+import { CreateTitle } from '../_shared/CreateTitle';
 
 import {
   DEFAULT_LAYOUTS,
@@ -236,9 +238,10 @@ export function QrCodesAdminPage() {
     const layout = applyOverride(baseLayout, prefs.overrides[prefs.selectedLayout]);
     const ok = openTokensPrintWindow(list, layout);
     if (!ok) {
-      window.alert(
-        'Druckfenster konnte nicht geöffnet werden — bitte Pop-up-Blocker für diese Seite erlauben.',
-      );
+      void showMessage({
+        title: 'Druckfenster blockiert',
+        text: 'Bitte im Browser Pop-ups für diese Seite erlauben.',
+      });
     }
   }
 
@@ -291,15 +294,22 @@ export function QrCodesAdminPage() {
 
   return (
     <>
-      <LargeTitle title="QR-Codes" />
+      <CreateTitle title="QR-Codes" createLabel="QR-Codes erzeugen">
+        {(close) => (
+          <CreateForm
+            onCreated={() => {
+              close();
+              refresh();
+            }}
+          />
+        )}
+      </CreateTitle>
 
       {error ? (
         <div className="rounded-card border-hairline border-danger/40 bg-danger/10 p-3 text-danger">
           {error}
         </div>
       ) : null}
-
-      <CreateForm onCreated={refresh} />
 
       <Section header="Druck-Layout">
         <div className="space-y-3 p-5">
@@ -480,7 +490,6 @@ export function QrCodesAdminPage() {
 }
 
 function CreateForm({ onCreated }: { onCreated: () => void }) {
-  const [open, setOpen] = useState(false);
   const [count, setCount] = useState(12);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -491,8 +500,6 @@ function CreateForm({ onCreated }: { onCreated: () => void }) {
     setError(null);
     try {
       await api.post('/qr-tokens', { count });
-      setOpen(false);
-      setCount(12);
       onCreated();
     } catch (err) {
       if (err instanceof ApiError) setError(err.problem.detail ?? err.problem.title);
@@ -503,43 +510,25 @@ function CreateForm({ onCreated }: { onCreated: () => void }) {
   }
 
   return (
-    <Section header="Neue QR-Codes erzeugen">
-      {!open ? (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="flex w-full items-center gap-2 px-5 py-3.5 text-left text-body font-semibold text-primary-deep transition-colors hover:bg-fill/40"
-        >
-          <Plus size={16} strokeWidth={2.5} />
-          QR-Codes auf Vorrat erzeugen
-        </button>
-      ) : (
-        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3 p-5">
-          <TextField
-            label="Anzahl"
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={200}
-            value={String(count)}
-            onChange={(e) => setCount(Math.max(1, Math.min(200, Number(e.target.value) || 1)))}
-            numeric
-            hint={
-              '1 bis 200 — werden alle als „frei" angelegt und können danach den Messstellen zugeordnet werden.'
-            }
-            error={error}
-          />
-          <div className="flex gap-2">
-            <Button type="submit" variant="filled" fullWidth disabled={busy}>
-              {busy ? 'Erzeuge…' : `${count} erzeugen`}
-            </Button>
-            <Button type="button" variant="bordered" onClick={() => setOpen(false)} disabled={busy}>
-              Abbrechen
-            </Button>
-          </div>
-        </form>
-      )}
-    </Section>
+    <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
+      <TextField
+        label="Anzahl"
+        type="number"
+        inputMode="numeric"
+        min={1}
+        max={200}
+        value={String(count)}
+        onChange={(e) => setCount(Math.max(1, Math.min(200, Number(e.target.value) || 1)))}
+        numeric
+        hint={
+          '1 bis 200 — werden alle als „frei" angelegt und können danach den Messstellen zugeordnet werden.'
+        }
+        error={error}
+      />
+      <Button type="submit" variant="filled" fullWidth disabled={busy}>
+        {busy ? 'Erzeuge…' : `${count} erzeugen`}
+      </Button>
+    </form>
   );
 }
 
@@ -633,38 +622,30 @@ function TokenRow({
   onToggleSelect: () => void;
   onChanged: () => void;
 }) {
-  const [busy, setBusy] = useState(false);
   const previewUrl = `/api/v1/qr-tokens/${token.token}/qr?format=png&size=small`;
 
   async function unassign() {
-    if (!window.confirm(`Zuordnung von ${token.token} wirklich lösen?`)) return;
-    setBusy(true);
-    try {
-      await api.delete(`/qr-tokens/${token.token}/assign`);
-      onChanged();
-    } catch (err) {
-      window.alert(errorMessage(err, 'Zuordnung konnte nicht gelöst werden.'));
-    } finally {
-      setBusy(false);
-    }
+    const done = await askConfirm({
+      title: `Zuordnung von ${token.token} lösen?`,
+      text: 'Der Code führt danach zu keiner Messstelle mehr und lässt sich neu zuordnen.',
+      confirmLabel: 'Zuordnung lösen',
+      destructive: true,
+      run: () => api.delete<void>(`/qr-tokens/${token.token}/assign`),
+      errorText: 'Zuordnung konnte nicht gelöst werden.',
+    });
+    if (done) onChanged();
   }
 
   async function deleteToken() {
-    if (
-      !window.confirm(
-        `Token ${token.token} unwiderruflich löschen? Der Sticker wird damit unbrauchbar.`,
-      )
-    )
-      return;
-    setBusy(true);
-    try {
-      await api.delete(`/qr-tokens/${token.token}`);
-      onChanged();
-    } catch (err) {
-      window.alert(errorMessage(err, 'Löschen fehlgeschlagen.'));
-    } finally {
-      setBusy(false);
-    }
+    const done = await askConfirm({
+      title: `Token ${token.token} löschen?`,
+      text: 'Ein gedruckter Aufkleber wird damit unbrauchbar.',
+      confirmLabel: 'Löschen',
+      destructive: true,
+      run: () => api.delete<void>(`/qr-tokens/${token.token}`),
+      errorText: 'Löschen fehlgeschlagen.',
+    });
+    if (done) onChanged();
   }
 
   function printSingle() {
@@ -715,7 +696,6 @@ function TokenRow({
           size="sm"
           leftIcon={<Printer size={14} />}
           onClick={printSingle}
-          disabled={busy}
           title="Drucken / SVG anzeigen"
         >
           <span className="sr-only">Drucken</span>
@@ -727,7 +707,6 @@ function TokenRow({
             size="sm"
             leftIcon={<Unlink size={14} />}
             onClick={() => void unassign()}
-            disabled={busy}
             title="Zuordnung lösen"
           >
             <span className="sr-only">Zuordnung lösen</span>
@@ -739,7 +718,6 @@ function TokenRow({
           size="sm"
           leftIcon={<Trash2 size={14} />}
           onClick={() => void deleteToken()}
-          disabled={busy}
           title="Token löschen"
         >
           <span className="sr-only">Löschen</span>

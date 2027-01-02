@@ -2,10 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Handshake } from 'lucide-react';
 
-import { Button, EmptyState, LargeTitle, Section, Sheet, TextField } from '@/components/ui';
+import { Button, EmptyState, Sheet, TextField } from '@/components/ui';
 import { ApiError, api, errorMessage } from '@/lib/api';
 import type { MeasuringPointRead, SupplierRead } from '@/lib/types';
 
+import { CreateTitle } from '../_shared/CreateTitle';
+import { DeleteAction } from '../_shared/DeleteAction';
 import { MasterDataList } from '../_shared/MasterDataList';
 
 export function SuppliersAdminPage() {
@@ -32,23 +34,6 @@ export function SuppliersAdminPage() {
 
   const refresh = () => setTick((t) => t + 1);
 
-  async function handleDelete(supplier: SupplierRead) {
-    if (
-      !window.confirm(
-        `Lieferant "${supplier.name}" löschen?\n\nMessstellen behalten ihre Daten, die historische Zuordnung wird auf „unbekannt" gesetzt.`,
-      )
-    )
-      return;
-    setError(null);
-    try {
-      await api.delete(`/suppliers/${supplier.id}`);
-      refresh();
-    } catch (err) {
-      if (err instanceof ApiError) setError(err.problem.detail ?? err.problem.title);
-      else setError('Löschen fehlgeschlagen.');
-    }
-  }
-
   const mpCountBySupplier = useMemo(() => {
     const map = new Map<number, number>();
     points?.forEach((mp) => {
@@ -61,14 +46,21 @@ export function SuppliersAdminPage() {
 
   return (
     <>
-      <LargeTitle title="Lieferanten" />
+      <CreateTitle title="Lieferanten" createLabel="Lieferant anlegen">
+        {(close) => (
+          <CreateForm
+            onCreated={() => {
+              close();
+              refresh();
+            }}
+          />
+        )}
+      </CreateTitle>
       {error ? (
         <div className="rounded-card border-hairline border-danger/40 bg-danger/10 p-3 text-danger">
           {error}
         </div>
       ) : null}
-
-      <CreateForm onCreated={refresh} />
 
       <MasterDataList
         items={suppliers}
@@ -89,19 +81,30 @@ export function SuppliersAdminPage() {
           />
         }
         onEdit={(s) => setEditing(s)}
-        onDelete={handleDelete}
       />
 
       <Sheet open={editing !== null} onClose={() => setEditing(null)} title="Lieferant bearbeiten">
         {editing ? (
-          <SupplierForm
-            initial={editing}
-            onSaved={() => {
-              setEditing(null);
-              refresh();
-            }}
-            onCancel={() => setEditing(null)}
-          />
+          <>
+            <SupplierForm
+              initial={editing}
+              onSaved={() => {
+                setEditing(null);
+                refresh();
+              }}
+              onCancel={() => setEditing(null)}
+            />
+            <DeleteAction
+              label="Lieferant löschen"
+              question={`Lieferant „${editing.name}“ löschen?`}
+              text="Messstellen behalten ihre Daten, ihre bisherige Zuordnung steht danach auf „unbekannt“."
+              path={`/suppliers/${editing.id}`}
+              onDeleted={() => {
+                setEditing(null);
+                refresh();
+              }}
+            />
+          </>
         ) : null}
       </Sheet>
     </>
@@ -228,15 +231,13 @@ function CreateForm({ onCreated }: { onCreated: () => void }) {
   }
 
   return (
-    <Section header="Neuer Lieferant">
-      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3 p-5">
-        <FormFields state={state} onChange={setState} />
-        {error ? <div className="text-caption text-danger">{error}</div> : null}
-        <Button type="submit" variant="filled" disabled={busy} fullWidth>
-          {busy ? 'Speichere…' : 'Anlegen'}
-        </Button>
-      </form>
-    </Section>
+    <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
+      <FormFields state={state} onChange={setState} />
+      {error ? <div className="text-caption text-danger">{error}</div> : null}
+      <Button type="submit" variant="filled" disabled={busy} fullWidth>
+        {busy ? 'Speichere…' : 'Anlegen'}
+      </Button>
+    </form>
   );
 }
 

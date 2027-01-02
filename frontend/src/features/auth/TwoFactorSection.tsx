@@ -14,7 +14,7 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Copy, Printer, ShieldAlert, ShieldCheck } from 'lucide-react';
 
-import { Button, Row, RowGroup, Section, Sheet, TextField } from '@/components/ui';
+import { Button, Row, RowGroup, Section, Sheet, TextField, askConfirm } from '@/components/ui';
 import { ApiError, api } from '@/lib/api';
 import { useAuth } from '@/features/auth/auth-context';
 import type { BackupCodesResponse, TotpSetupResponse, TotpStatusResponse } from '@/lib/types';
@@ -50,9 +50,13 @@ export function TwoFactorSection() {
     }
   }
 
-  function startRegenerate() {
-    if (!window.confirm('Alte Backup-Codes werden ungültig. Fortfahren?')) return;
-    setSheet({ kind: 'regenerate' });
+  async function startRegenerate() {
+    const confirmed = await askConfirm({
+      title: 'Neue Backup-Codes erzeugen?',
+      text: 'Die alten Codes gelten danach nicht mehr.',
+      confirmLabel: 'Weiter',
+    });
+    if (confirmed) setSheet({ kind: 'regenerate' });
   }
 
   async function regenerateCodes(body: { current_password: string; code: string }) {
@@ -78,7 +82,7 @@ export function TwoFactorSection() {
             sublabel={status ? `${status.backup_codes_remaining} Backup-Codes übrig` : '—'}
           />
           <Row
-            onClick={startRegenerate}
+            onClick={() => void startRegenerate()}
             label="Backup-Codes neu generieren"
             sublabel="Alte werden sofort ungültig"
           />

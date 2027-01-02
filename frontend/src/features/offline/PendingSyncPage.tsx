@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { CheckCircle2, RefreshCw } from 'lucide-react';
 
-import { Button, EmptyState, LargeTitle, Section, Sheet } from '@/components/ui';
+import { Button, EmptyState, LargeTitle, Section, Sheet, askConfirm } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
 import { refreshOverview } from '@/features/overview/overviewStore';
 import { formatDateTimeDe, formatDe } from '@/lib/format';
@@ -91,8 +91,15 @@ export function PendingSyncPage() {
   }
 
   async function handleDiscard(item: OutboxReading) {
-    if (!window.confirm('Diesen Eintrag endgültig verwerfen?')) return;
-    await discardItem(item.id);
+    const discarded = await askConfirm({
+      title: 'Erfassung verwerfen?',
+      text: `${item.mpName}, ${item.registerLabel}: Der Stand ist noch nicht übertragen und geht endgültig verloren.`,
+      confirmLabel: 'Verwerfen',
+      destructive: true,
+      run: () => discardItem(item.id),
+      errorText: 'Verwerfen fehlgeschlagen.',
+    });
+    if (!discarded) return;
     closeDetail();
     void refreshOverview();
   }

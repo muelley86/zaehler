@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { answerDialog } from '@/tests/dialogs';
 import { renderWithRouter } from '@/tests/render';
 import { server } from '@/tests/server';
 
@@ -114,14 +115,13 @@ describe('BillingCircleDetailPage', () => {
     server.use(
       http.delete('/api/v1/billing-circles/1', () => new HttpResponse(null, { status: 204 })),
     );
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     renderWithRouter(<BillingCircleDetailPage />);
     const [button] = await screen.findAllByRole('button', { name: 'Löschen' });
     if (button) fireEvent.click(button);
+    await answerDialog(/Abrechnungskreis .* löschen\?/, 'Löschen');
     await waitFor(() =>
       expect(navigate).toHaveBeenCalledWith('/admin/abrechnungskreise', { replace: true }),
     );
-    confirm.mockRestore();
   });
 
   it('ordnet Läufe, Rechnungen, Verlauf, Zählerstände, Prüfbericht und Positionen', async () => {

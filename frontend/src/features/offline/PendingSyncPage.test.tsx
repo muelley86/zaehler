@@ -1,8 +1,10 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
+import { answerDialog } from '@/tests/dialogs';
+import { renderWithRouter } from '@/tests/render';
 import { AuthContext } from '@/features/auth/auth-context';
 import type { AuthState } from '@/features/auth/auth-context';
 import * as overviewStore from '@/features/overview/overviewStore';
@@ -58,7 +60,7 @@ it('ein abgelehnter Eintrag lässt sich erneut versuchen und behält seine Fotos
   await updateItem(id, { status: 'error', lastError: 'Serverfehler', serverErrors: 9 });
   const runSyncNow = vi.fn();
 
-  render(
+  renderWithRouter(
     <AuthContext.Provider value={auth}>
       <OnlineStatusContext.Provider
         value={{
@@ -85,7 +87,6 @@ it('ein abgelehnter Eintrag lässt sich erneut versuchen und behält seine Fotos
 
 it('nach dem Verwerfen zählt die Übersicht neu', async () => {
   const refresh = vi.spyOn(overviewStore, 'refreshOverview').mockResolvedValue();
-  vi.spyOn(window, 'confirm').mockReturnValue(true);
   await enqueueGroup({
     userId: 1,
     readings: [
@@ -102,7 +103,7 @@ it('nach dem Verwerfen zählt die Übersicht neu', async () => {
     ],
     photos: [],
   });
-  render(
+  renderWithRouter(
     <AuthContext.Provider value={auth}>
       <OnlineStatusContext.Provider
         value={{
@@ -120,6 +121,7 @@ it('nach dem Verwerfen zählt die Übersicht neu', async () => {
   );
   fireEvent.click(await screen.findByTestId('pending-sync-item'));
   fireEvent.click(await screen.findByRole('button', { name: 'Verwerfen' }));
+  await answerDialog('Erfassung verwerfen?', 'Verwerfen');
 
   await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
   expect(await listItems(1)).toHaveLength(0);

@@ -1,5 +1,5 @@
 /**
- * Abrechnungskreise der Stromabrechnung: Monatsübersicht, Liste, darunter eingeklappt Anlegen und
+ * Abrechnungskreise der Stromabrechnung: Monatsübersicht, Liste, darunter eingeklappt der
  * Stammdaten-Import.
  * Stammdaten, Positionen und Prüfbericht liegen auf `/admin/abrechnungskreise/:id`.
  */
@@ -8,15 +8,15 @@ import type { FormEvent } from 'react';
 import { Link } from 'react-router';
 import { ChevronRight, Receipt } from 'lucide-react';
 
-import { Button, EmptyState, LargeTitle, Section } from '@/components/ui';
+import { Button, EmptyState, Section } from '@/components/ui';
 import { api } from '@/lib/api';
 import type { BillingCircleRead } from '@/lib/types';
 
+import { CreateTitle } from '../_shared/CreateTitle';
 import { CircleFields } from './CircleFields';
 import { circleBody, circleFormState, errorText } from './circleForm';
 import { MonthOverviewCard } from './MonthOverviewCard';
 import { StammdatenImportCard } from './StammdatenImportCard';
-import { ToggleSection } from './ToggleSection';
 import { UnassignedMetersCard } from './UnassignedMetersCard';
 import type { CircleFormState } from './circleForm';
 
@@ -42,7 +42,16 @@ export function BillingCirclesAdminPage() {
 
   return (
     <>
-      <LargeTitle title="Abrechnungskreise" />
+      <CreateTitle title="Abrechnungskreise" createLabel="Kreis anlegen">
+        {(close) => (
+          <CreateForm
+            onCreated={() => {
+              close();
+              setTick((t) => t + 1);
+            }}
+          />
+        )}
+      </CreateTitle>
       {error ? (
         <div className="rounded-card border-hairline border-danger/40 bg-danger/10 p-3 text-danger">
           {error}
@@ -61,10 +70,10 @@ export function BillingCirclesAdminPage() {
         ) : (
           <ul className="divide-y divide-separator">
             {items.map((c) => (
-              <li key={c.id} className="even:bg-fill">
+              <li key={c.id}>
                 <Link
                   to={`/admin/abrechnungskreise/${c.id}`}
-                  className="flex items-center gap-3 px-5 py-3 hover:bg-fill-strong"
+                  className="flex items-center gap-3 px-5 py-3 hover:bg-fill/40"
                 >
                   <span className="num w-14 text-headline text-label">{c.code}</span>
                   <span className="min-w-0 flex-1">
@@ -81,7 +90,6 @@ export function BillingCirclesAdminPage() {
           </ul>
         )}
       </Section>
-      <CreateForm onCreated={() => setTick((t) => t + 1)} />
       <StammdatenImportCard onApplied={() => setTick((t) => t + 1)} />
       <UnassignedMetersCard tick={tick} />
     </>
@@ -99,7 +107,6 @@ function CreateForm({ onCreated }: { onCreated: () => void }) {
     setError(null);
     try {
       await api.post('/billing-circles', circleBody(state));
-      setState(circleFormState());
       onCreated();
     } catch (err) {
       setError(errorText(err, 'Anlegen fehlgeschlagen.'));
@@ -109,14 +116,12 @@ function CreateForm({ onCreated }: { onCreated: () => void }) {
   }
 
   return (
-    <ToggleSection title="Neuer Abrechnungskreis">
-      <form onSubmit={(e) => void submit(e)} className="space-y-3 p-5">
-        <CircleFields state={state} onChange={setState} />
-        {error ? <div className="text-caption text-danger">{error}</div> : null}
-        <Button type="submit" variant="filled" disabled={busy} fullWidth>
-          {busy ? 'Speichere…' : 'Anlegen'}
-        </Button>
-      </form>
-    </ToggleSection>
+    <form onSubmit={(e) => void submit(e)} className="space-y-3">
+      <CircleFields state={state} onChange={setState} />
+      {error ? <div className="text-caption text-danger">{error}</div> : null}
+      <Button type="submit" variant="filled" disabled={busy} fullWidth>
+        {busy ? 'Speichere…' : 'Anlegen'}
+      </Button>
+    </form>
   );
 }

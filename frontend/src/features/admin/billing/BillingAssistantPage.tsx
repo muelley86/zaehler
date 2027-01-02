@@ -11,7 +11,7 @@ import type { ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { ArrowLeft, Check, Circle } from 'lucide-react';
 
-import { Button, LargeTitle, Section, TextField } from '@/components/ui';
+import { Button, LargeTitle, Section, TextField, askConfirm } from '@/components/ui';
 import { api } from '@/lib/api';
 import { formatDateDe, formatDe } from '@/lib/format';
 import { useLatestRef } from '@/lib/useLatestRef';
@@ -179,8 +179,13 @@ export function BillingAssistantPage() {
     );
   }
 
-  function festschreiben(runId: number) {
-    if (!window.confirm('Lauf festschreiben? Danach sind keine Änderungen mehr möglich.')) return;
+  async function festschreiben(runId: number) {
+    const confirmed = await askConfirm({
+      title: 'Lauf festschreiben?',
+      text: 'Danach sind keine Änderungen mehr möglich.',
+      confirmLabel: 'Festschreiben',
+    });
+    if (!confirmed) return;
     void aktion(
       () => api.post(`${basis}/runs/${runId}/finalize`, {}),
       'Festschreiben fehlgeschlagen.',
@@ -405,7 +410,7 @@ export function BillingAssistantPage() {
             <Button
               variant="filled"
               disabled={busy || blockierend.length > 0 || ergebnis === null}
-              onClick={() => festschreiben(run.id)}
+              onClick={() => void festschreiben(run.id)}
             >
               Festschreiben
             </Button>

@@ -133,14 +133,14 @@ function TextDialog({ id, options, onSettle }: DialogProps<TextOptions, string |
     label,
     hint,
     confirmLabel,
-    type = 'text',
+    verbatim = false,
     minLength = 1,
     run,
     errorText,
   } = options;
   const { busy, error, execute } = useRun(id, title, () => onSettle(null), errorText);
   const [input, setInput] = useState('');
-  const value = type === 'password' ? input : input.trim();
+  const value = verbatim ? input : input.trim();
   const tooShort = value.length < minLength;
 
   async function submit(e: FormEvent<HTMLFormElement>) {
@@ -162,8 +162,7 @@ function TextDialog({ id, options, onSettle }: DialogProps<TextOptions, string |
         <TextField
           label={label}
           hint={hint}
-          type={type}
-          autoComplete={type === 'password' ? 'new-password' : 'off'}
+          autoComplete="off"
           data-autofocus
           value={input}
           onChange={(e) => setInput(e.target.value)}

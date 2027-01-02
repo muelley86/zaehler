@@ -20,7 +20,8 @@ export interface TextOptions {
   label: string;
   hint?: string;
   confirmLabel: string;
-  type?: 'text' | 'password';
+  /** Eingabe samt Leerraum am Rand übernehmen (Passwörter). */
+  verbatim?: boolean;
   minLength?: number;
   run?: (value: string) => Promise<void>;
   errorText?: string;
@@ -64,7 +65,7 @@ export function askConfirm(options: ConfirmOptions): Promise<boolean> {
   });
 }
 
-/** Der eingegebene Text ohne Leerraum am Rand (Passwörter unverändert), `null` bei Abbruch. */
+/** Der eingegebene Text ohne Leerraum am Rand (außer `verbatim`), `null` bei Abbruch. */
 export function askText(options: TextOptions): Promise<string | null> {
   return new Promise((resolve) => {
     const id = nextId++;

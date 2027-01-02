@@ -4,7 +4,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 
 import { useLocation, useNavigationType } from 'react-router';
 
@@ -73,15 +73,13 @@ describe('AppShell', () => {
 
   it('meldet einen gescheiterten Logout statt nichts zu tun', async () => {
     logout.mockRejectedValueOnce(new Error('Netzwerkfehler'));
-    const alert = vi.spyOn(window, 'alert').mockImplementation(() => undefined);
     renderShell();
 
     fireEvent.click(screen.getByTestId('sidebar-logout'));
 
-    await waitFor(() =>
-      expect(alert).toHaveBeenCalledWith(expect.stringContaining('Abmelden fehlgeschlagen')),
-    );
-    alert.mockRestore();
+    expect(
+      await screen.findByRole('dialog', { name: 'Abmelden fehlgeschlagen' }),
+    ).toBeInTheDocument();
   });
 
   it('zeigt die Version nur in der Leiste, unter dem Namen der App', () => {

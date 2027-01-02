@@ -4,7 +4,7 @@
  * auf der Verdrahtung des Switches mit dem FilterPrefs-Context.
  */
 
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { renderWithRouter } from '@/tests/render';
@@ -54,14 +54,13 @@ describe('MorePage — Filter merken', () => {
 describe('MorePage — Abmelden', () => {
   it('meldet einen fehlgeschlagenen Logout statt still Erfolg vorzutäuschen', async () => {
     logout.mockRejectedValue(new Error('Netzwerkfehler'));
-    const alert = vi.spyOn(window, 'alert').mockImplementation(() => undefined);
     renderWithRouter(<MorePage />);
 
     fireEvent.click(screen.getByText('Abmelden'));
 
-    await waitFor(() =>
-      expect(alert).toHaveBeenCalledWith(expect.stringContaining('Abmelden fehlgeschlagen')),
-    );
+    expect(
+      await screen.findByRole('dialog', { name: 'Abmelden fehlgeschlagen' }),
+    ).toBeInTheDocument();
   });
 });
 

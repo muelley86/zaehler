@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Check, Copy } from 'lucide-react';
 
-import { Button, Section, TextField } from '@/components/ui';
+import { Button, Section, TextField, askConfirm } from '@/components/ui';
 import { api } from '@/lib/api';
 import { formatDateDe, formatDe } from '@/lib/format';
 import type { BillingRunStatus, BillingTransferRecipient, BillingTransferView } from '@/lib/types';
@@ -131,16 +131,17 @@ function Recipient({
   }
 
   async function zuruecknehmen() {
-    if (!transfer || !window.confirm('Markierung „übertragen“ zurücknehmen?')) return;
-    setBusy(true);
-    onError(null);
-    try {
-      onChanged(await api.delete<BillingTransferView>(`${base}/transfers/${transfer.id}`));
-    } catch (err) {
-      onError(errorText(err, 'Konnte die Markierung nicht zurücknehmen.'));
-    } finally {
-      setBusy(false);
-    }
+    if (!transfer) return;
+    let next: BillingTransferView | null = null;
+    await askConfirm({
+      title: 'Markierung „übertragen“ zurücknehmen?',
+      confirmLabel: 'Zurücknehmen',
+      run: async () => {
+        next = await api.delete<BillingTransferView>(`${base}/transfers/${transfer.id}`);
+      },
+      errorText: 'Konnte die Markierung nicht zurücknehmen.',
+    });
+    if (next) onChanged(next);
   }
 
   return (

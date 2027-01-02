@@ -7,6 +7,7 @@ import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 
+import { answerDialog } from '@/tests/dialogs';
 import { renderWithRouter } from '@/tests/render';
 import { server } from '@/tests/server';
 
@@ -310,7 +311,6 @@ describe('BillingAssistantPage', () => {
   });
 
   it('schreibt erst nach einer Rückfrage fest', async () => {
-    const rueckfrage = vi.spyOn(window, 'confirm').mockReturnValue(false);
     let aufrufe = 0;
     const laeufe = [lauf('entwurf', false)];
     server.use(
@@ -324,11 +324,12 @@ describe('BillingAssistantPage', () => {
     renderWithRouter(<BillingAssistantPage />, START);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Festschreiben' }));
-    expect(rueckfrage).toHaveBeenCalledOnce();
+    await answerDialog('Lauf festschreiben?', 'Abbrechen');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(aufrufe).toBe(0);
 
-    rueckfrage.mockReturnValue(true);
     fireEvent.click(screen.getByRole('button', { name: 'Festschreiben' }));
+    await answerDialog('Lauf festschreiben?', 'Festschreiben');
     expect(await screen.findByText(/Festgeschrieben – Version 1/)).toBeInTheDocument();
     expect(aufrufe).toBe(1);
   });
