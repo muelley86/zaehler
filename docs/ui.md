@@ -104,7 +104,10 @@
   Auflösung „Gesamt" oder Vergleich → Balken je Zeile (Vergleich: beide
   Perioden nebeneinander), Tag/Woche/Monat/Jahr → Verlauf je Gruppe(+Richtung)
   über `period_end`, Linie mit Umschalter auf Balken; ein Chart je (Zählerart,
-  Einheit), Lesbarkeits-Hinweis ab 25 Serien. **Vergleichstabelle**:
+  Einheit), Lesbarkeits-Hinweis ab 25 Serien. Ein Verlauf zeichnet je Diagramm höchstens die
+  25 Serien mit dem größten Verbrauch (`MAX_TIMESERIES`) und sagt das; Tabelle und Export enthalten alle.
+  Kommt das Ergebnis aus dem Lese-Cache, steht „Stand von …“ darüber; Berichte dürfen im Service Worker
+  60 s rechnen statt 5 s (`isReportRead`). **Vergleichstabelle**:
   Messstelle | Zählerart | Zeitraum A | Zeitraum B | Δ | Δ % — die beiden
   Perioden-Köpfe zeigen den vom Backend zurückgemeldeten Datumsbereich des
   ausgeführten Laufs (`periodLabel`: „01.01.2025 – 31.12.2025", offene Enden
@@ -160,6 +163,12 @@
     `--keyboard-inset`; die Tab-Leiste verschwindet, „Speichern“ sitzt über der Tastatur.
   - **Erfassungsliste** (`readingsListCache.ts`): Einträge und Filter stehen nach Zurück sofort
     wieder da. Nur im Arbeitsspeicher, geleert mit den übrigen Nutzer-Caches in `AuthProvider`.
+- **Tippflächen**: unter 768 px mindestens 40 px hoch (`min-h-10 … md:min-h-0`), auch Links in Tabellen und
+  Kontrollkästchen (Label drumherum).
+- **Kopieren** nur über `useCopy` (`lib/useCopy.ts`): `navigator.clipboard` fehlt ohne HTTPS, und ein stiller
+  Fehlschlag wäre bei Backup-Codes gefährlich.
+- **Änderungsprotokoll**: je 200 Einträge, „Ältere Einträge laden“ holt weitere (`before_id`); die Rohdaten
+  stehen zugeklappt unter „Einzelheiten“.
 - Dialoge (`components/ui/Sheet.tsx`): am Handy an der Kopfzeile nach unten wegziehbar.
   Der Hintergrund wird an `html` gesperrt (`useScrollLock`), nie an `body`: sonst springt die Seite
   auf Position 0.
@@ -209,6 +218,9 @@
   - „Zurück“-Links über dem Titel nur ab 768 px (`hidden md:inline-flex`), am Handy übernimmt
     das die Kopfzeile.
 - Messstellen-Detailseite (`features/admin/measuring-points/MeasuringPointDetailPage.tsx`):
+  - Je Messstelle eine eigene Instanz (`key={id}`), damit beim Wechsel über die Suche nie Daten der vorigen
+    stehen bleiben. Scheitert der Verbrauch, steht dort der Fehler, nicht die alte Kurve.
+  - „Zähler tauschen“ fragt Anfangsstände für die Register des **neuen** Zählers ab (`newMeterRegisters.ts`).
   - Verbrauchskurve: Summe und Durchschnitt je Einheit und Richtung (`consumptionTotals`),
     nie h mit L oder Bezug mit Einspeisung (OBIS `2.8.x`) addieren. Der Durchschnitt teilt
     durch die Zahl der Perioden: HT und NT zählen als eine, maßgeblich ist das Register mit
