@@ -50,10 +50,9 @@ const rowsOf = (table: HTMLElement) =>
     .map((row) => row.textContent);
 
 describe('Verbrauch', () => {
-  it('Zeitraum-Auswahl, Kennzahlen mit Vergleich, Balken, Abweichungen, größte Verbraucher', async () => {
+  it('Kennzahlen mit Vergleich, Balken, Abweichungen, größte Verbraucher', async () => {
     mockDashboard({ items: [HAUS, STALL, GARTEN] });
     show();
-    expect(screen.getByTestId('global-date-range')).toBeInTheDocument();
     const totals = await block('Verbrauch im Zeitraum');
     expect(totals).toHaveTextContent('310 kWh');
     expect(totals).toHaveTextContent('Vergleich mit 01.06.2026 – 31.07.2026');

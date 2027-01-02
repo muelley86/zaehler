@@ -23,7 +23,6 @@ import {
   X,
 } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { GlobalDateRange } from '@/components/GlobalDateRange';
 import {
   Area,
   AreaChart,
@@ -1371,7 +1370,6 @@ function ConsumptionChart({
     return (
       <Section header="Verbrauchskurve">
         <div className="space-y-3 p-5 text-caption text-tertiary">
-          <GlobalDateRange />
           {error ? (
             <p role="alert" className="text-danger">
               {error}
@@ -1393,7 +1391,6 @@ function ConsumptionChart({
   return (
     <Section header={`Verbrauchskurve · ${consumption.length} Punkte`}>
       <div className="space-y-3 p-5">
-        <GlobalDateRange />
         <div className="flex flex-wrap items-baseline gap-x-8 gap-y-3">
           {totals.map((t) => (
             <div key={t.key}>

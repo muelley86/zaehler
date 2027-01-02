@@ -32,6 +32,7 @@ export function Dropdown({
   align = 'left',
   variant = 'pill',
   large = false,
+  triggerClassName,
   hideChevron = false,
   id,
   ariaLabelledBy,
@@ -48,6 +49,8 @@ export function Dropdown({
   hideChevron?: boolean;
   /** Größere Schrift/Höhe für Touch-Leisten (nur ``pill``). */
   large?: boolean;
+  /** Ersetzt das Aussehen des Triggers, etwa in der dunklen Leiste links. */
+  triggerClassName?: string;
   /** DOM-id des Trigger-Buttons (z. B. für ``aria-labelledby``). */
   id?: string;
   /** ``aria-labelledby`` des Trigger-Buttons — verknüpft ein sichtbares Feld-Label. */
@@ -125,7 +128,7 @@ export function Dropdown({
   const content = typeof children === 'function' ? children(() => setOpen(false)) : children;
 
   return (
-    <div className={isField ? 'block w-full' : 'inline-block'}>
+    <div className={isField || triggerClassName ? 'block w-full' : 'inline-block'}>
       <button
         ref={triggerRef}
         id={id}
@@ -138,7 +141,8 @@ export function Dropdown({
         aria-haspopup="true"
         aria-expanded={open}
         className={
-          isField
+          triggerClassName ??
+          (isField
             ? cx(
                 'flex w-full items-center justify-between gap-2 rounded-pill border-hairline border-border bg-fill text-label transition-colors hover:bg-fill-strong',
                 'h-11 px-3.5 text-body',
@@ -151,7 +155,7 @@ export function Dropdown({
                 active
                   ? 'border-primary bg-primary-soft text-primary-deep'
                   : 'border-border bg-fill text-secondary hover:bg-fill-strong',
-              )
+              ))
         }
       >
         <span className={isField ? 'min-w-0 flex-1 truncate text-left' : undefined}>{label}</span>

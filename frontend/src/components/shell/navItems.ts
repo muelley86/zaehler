@@ -62,6 +62,12 @@ export function railItems(me: Me | null, wide: boolean): ShellNavItem[] {
 export const replaceForm = (to: string, pathname: string): { replace?: true } =>
   to === pathname && (to === RECORD_PATH || to === HOME_PATH) ? { replace: true } : {};
 
+/** Seiten, deren Inhalt am Handy dem gemeinsamen Zeitraum folgt. Die Übersicht hat dort keine Monate. */
+const RANGE_PATH = /^\/(erfassungen|auswertungen|admin\/messstellen\/[^/]+)$/;
+
+export const usesDateRange = (pathname: string): boolean =>
+  RANGE_PATH.test(withoutTrailingSlash(pathname));
+
 /** Der Router behandelt `/admin/` wie `/admin`, hier muss es auch so sein. */
 function withoutTrailingSlash(pathname: string): string {
   return pathname.replace(/\/+$/, '') || '/';

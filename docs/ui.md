@@ -22,8 +22,8 @@
   - **Handy** (`DueList.tsx`): alle Messstellen nach Zählerstandort, „Ohne Standort“ und „Verrechnet“ zuletzt;
     je Zeile Name, letzte Ablesung und „Fällig“. Die sechs Filter liegen im Dialog hinter „Filter“, aktive
     stehen als entfernbare Marken darunter.
-  - **Ab 768 px**: Filter inline, „Nur fällige“ und die Monatstabelle mit Blättern (`MonthPages.tsx`, gemeinsam
-    mit „Monate“). Liste und Tabelle stehen nie zugleich im DOM.
+  - **Ab 768 px**: Filter inline, „Nur fällige“ und die Monatstabelle für den zentralen Zeitraum (`MonthPages.tsx`,
+    gemeinsam mit „Monate“). Was fällig ist, hängt nie am Zeitraum. Liste und Tabelle stehen nie zugleich im DOM.
   - **Monatstabelle** (Regeln in `monthTable.ts`): je Messstelle eine Zeile pro Einheit und Richtung (HT und NT
     summiert, h und L nie addiert), „Verrechnet“ als letzte Gruppe ohne Lücken, Werte taggenau verteilt. Ab 100
     ohne, darunter mit einer Nachkommastelle. L ist die letzte Ablesung der Messstelle:
@@ -62,16 +62,16 @@
     durch Filter oder Löschen, schließen sich seine Einzelheiten.
   - Die Warnung des Servers steht beim Bearbeiten im Formular („Trotzdem speichern“, „Korrigieren“) und gilt nur
     für die Werte, zu denen sie kam.
-  - Am Handy liegen die Filter samt Zeitraum im Dialog hinter „Filter“ (`components/ui/FilterSheet.tsx`, auch auf der
-    Übersicht). Der Zeitraum steht immer als Marke da, lässt sich aber nicht entfernen.
+  - Am Handy liegen die Filter im Dialog hinter „Filter“ (`components/ui/FilterSheet.tsx`, auch auf der Übersicht).
   - Register ohne OBIS-Kennzahl (Wasser) heißen nach ihrer Bezeichnung, nie nach dem internen Code.
 - Auswertungen (`features/analysis/AnalysisPage.tsx`, Route `/auswertungen`): drei Ansichten, in der
   Adresse als `?ansicht=`. Ohne Angabe „Monate“, sonst `verbrauch` oder `bericht`. Nur die gezeigte
   Ansicht ist eingehängt und lädt.
-  - **Monate** (`MonthsView.tsx`): die Monatstabelle aus `features/overview/` mit `useOverview`. Am Handy vier
-    Monate, ab 768 px zwölf, „Weiter“ endet am laufenden Monat. Bis ein neues Fenster geladen ist, bleibt das
-    alte stehen. Namen führen Admins zur Detailseite, alle anderen zu den Erfassungen.
-  - **Verbrauch** (`ConsumptionView.tsx`): Zeitraum, Kennzahlen mit Vergleich, Balken je Monat für eine
+  - **Monate** (`MonthsView.tsx`): die Monatstabelle aus `features/overview/` mit `useOverview`. Sie zeigt die vollen
+    Monate des zentralen Zeitraums (`monthsOfRange`), höchstens die letzten zwölf, am Handy vier, und sagt es, wenn
+    sie kürzt. Künftige Monate entfallen, sobald der Zeitraum begonnen hat. Liegt er im laufenden Jahresfenster,
+    wird nichts nachgeladen. Bis neue Monate geladen sind, bleiben die alten stehen. Namen führen Admins zur Detailseite, alle anderen zu den Erfassungen.
+  - **Verbrauch** (`ConsumptionView.tsx`): Kennzahlen mit Vergleich, Balken je Monat für eine
     Zählerart, Abweichungen über 30 %, größte Verbraucher. Je Einheit und Richtung ein eigenes Diagramm
     (`monthlyByType.ts`), nie eine gemeinsame Achse. Monate, die in der Antwort fehlen, sind „keine Daten“,
     nie 0. Jedes Diagramm hat eine Tabelle für Vorleseprogramme.
@@ -123,9 +123,10 @@
   „alt / neu").
 - Globaler Datumsbereich (`components/GlobalDateRange.tsx`, State in
   `features/prefs/FilterPrefsProvider.tsx`, Helfer in `lib/dateRange.ts`):
-  app-weiter Zeitraum-Filter. Er steht auf den Seiten selbst bei den Filtern (Erfassungen,
-  Messstellen-Detailseite über der Verbrauchskurve, Auswertungen ▸ Verbrauch und
-  Bericht — dort nur bei Perioden-Preset `shared_range`), nicht in der Navigation; sitzungspersistent
+  app-weiter Zeitraum-Filter, zentral im App-Rahmen und nicht auf den Seiten: ab 768 px immer in der
+  Leiste links über „Übersicht“, am Handy als Zeile unter der Kopfzeile auf den Seiten, deren Inhalt ihm folgt
+  (`usesDateRange` in `navItems.ts`: Erfassungen, Auswertungen, Messstellen-Detailseite; die Übersicht hat dort
+  keine Monate). „Bericht“ nennt ihn bei Perioden-Preset `shared_range`; sitzungspersistent
   (sessionStorage `app.dateRange`). Standard (v2.71.0): 1. Tag des Vormonats
   bis letzter Tag des laufenden Monats; „Datum zurücksetzen" stellt genau
   diesen Standard wieder her. Die ◀/▶-Pfeile verschieben monatsweise

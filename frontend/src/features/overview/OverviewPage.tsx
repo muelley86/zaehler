@@ -42,7 +42,8 @@ const DUE_ONLY_KEY = 'filters.overview.dueOnly';
 
 export function OverviewPage() {
   const filter = useDashboardFilters();
-  const view = useMonthView();
+  // Am Handy steht hier keine Monatstabelle, der Zeitraum ändert also nichts.
+  const view = useMonthView(useIsDesktop());
   return (
     <div className="min-h-full bg-bg">
       <div className="space-y-5 p-4 pb-12 md:p-7">
@@ -118,7 +119,7 @@ function OverviewContent(props: OverviewContentProps) {
         <RecordColumn
           {...column}
           {...{ item, all, open, isOpen, now, box, focus }}
-          months={props.shown.months}
+          months={props.shown.loadedMonths}
           loaded={hasConsumption(props.shown.overview)}
           picks={picks}
         />

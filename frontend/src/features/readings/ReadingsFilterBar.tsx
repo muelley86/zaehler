@@ -3,7 +3,6 @@
 import { useMemo } from 'react';
 import { Search } from 'lucide-react';
 
-import { GlobalDateRange } from '@/components/GlobalDateRange';
 import {
   FilterSheet,
   MultiSelectDropdown,
@@ -11,8 +10,6 @@ import {
   TextField,
   type DropdownOption,
 } from '@/components/ui';
-import { useFilterPrefs } from '@/features/prefs/filter-prefs-context';
-import { formatRangeShort } from '@/lib/dateRange';
 import { TYPE_LABELS } from '@/lib/meterLabels';
 import type { MeasuringPointRead, MeterType } from '@/lib/types';
 import { useIsDesktop } from '@/lib/useMediaQuery';
@@ -29,7 +26,6 @@ interface ReadingsFilterBarProps {
 
 export function ReadingsFilterBar({ filters, points, registers }: ReadingsFilterBarProps) {
   const isDesktop = useIsDesktop();
-  const { dateRange } = useFilterPrefs();
   const { values, set, reset } = filters;
   const chips = activeFilters(filters, points, registers);
   const search = (
@@ -51,19 +47,12 @@ export function ReadingsFilterBar({ filters, points, registers }: ReadingsFilter
       <div className="flex flex-wrap items-center gap-2">
         {search}
         {dropdowns}
-        <GlobalDateRange />
         {chips.length > 0 || values.search ? <ResetFiltersButton onReset={reset} /> : null}
       </div>
     );
   }
   return (
-    <FilterSheet
-      activeCount={chips.length}
-      chips={[{ key: 'range', label: formatRangeShort(dateRange) }, ...chips]}
-      onReset={reset}
-      leading={search}
-    >
-      <GlobalDateRange />
+    <FilterSheet activeCount={chips.length} chips={chips} onReset={reset} leading={search}>
       <div className="flex flex-wrap items-center gap-2">{dropdowns}</div>
     </FilterSheet>
   );

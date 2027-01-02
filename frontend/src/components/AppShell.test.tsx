@@ -66,10 +66,31 @@ describe('AppShell', () => {
     onlineState.isOnline = true;
   });
 
-  it('enthält keinen Zeitraum, der steht bei den Filtern der Seiten', () => {
-    renderShell();
-    expect(screen.queryByTestId(/global-date-range/)).not.toBeInTheDocument();
+  it('zeigt den Zeitraum im Menü über „Übersicht“, auf jeder Seite', () => {
+    renderShell('/mehr');
+    const range = screen.getByTestId('global-date-range-rail');
+    const home = within(screen.getByTestId('sidebar-nav')).getByRole('link', { name: /Übersicht/ });
+    expect(range.compareDocumentPosition(home)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
+
+  it.each(['/erfassungen', '/auswertungen', '/admin/messstellen/7'])(
+    'zeigt ihn am Handy unter der Kopfzeile: %s',
+    (path) => {
+      renderShell(path);
+      const bar = screen.getByTestId('global-date-range-mobile');
+      expect(screen.getByTestId('app-mobile-header').compareDocumentPosition(bar)).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    },
+  );
+
+  it.each(['/', '/erfassen', '/mehr', '/admin/messstellen'])(
+    'lässt ihn am Handy weg, wo er nichts bewirkt: %s',
+    (path) => {
+      renderShell(path);
+      expect(screen.queryByTestId('global-date-range-mobile')).not.toBeInTheDocument();
+    },
+  );
 
   it('meldet einen gescheiterten Logout statt nichts zu tun', async () => {
     logout.mockRejectedValueOnce(new Error('Netzwerkfehler'));

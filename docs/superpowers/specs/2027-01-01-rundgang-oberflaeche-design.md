@@ -93,6 +93,8 @@ eine Komponentenbibliothek brächte Risiko für Offline, QR und Abrechnung ohne 
 - **Suche:** vorhandene globale Suche, zusätzlich ⌘K / Strg+K.
 - **Zeitraum:** verlässt die Navigation und steht bei den Filtern der Seiten, die ihn nutzen
   (Erfassungen; Auswertungen ▸ Verbrauch und Bericht). Er bleibt seitenübergreifend derselbe.
+  **Geändert am 02.01.2027 auf Wunsch des Nutzers:** wieder zentral im App-Rahmen, in der Leiste links über
+  „Übersicht“, am Handy unter der Kopfzeile. Die Monatstabelle folgt ihm, ihr eigenes Blättern entfällt.
 - **Offline- und Alter-Hinweise** bleiben, direkt unter der Kopfzeile.
 
 ### Verhalten wie eine App

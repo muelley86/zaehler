@@ -860,13 +860,12 @@ describe('MeasuringPointDetailPage Lieferanten-Historie', () => {
 });
 
 describe('MeasuringPointDetailPage Verbrauchskurve — Datumsfilter', () => {
-  it('bietet den Zeitraum auch bei leerer Kurve an', async () => {
+  it('nennt bei leerer Kurve den Zeitraum als Grund', async () => {
     _mockMp(_strom);
     renderWithRouter(<MeasuringPointDetailPage />, {
       initialEntries: ['/admin/messstellen/1'],
     });
-    expect(await screen.findByTestId('global-date-range')).toBeInTheDocument();
-    expect(screen.getByText(/Im gewählten Zeitraum/)).toBeInTheDocument();
+    expect(await screen.findByText(/Im gewählten Zeitraum/)).toBeInTheDocument();
   });
 
   it('sendet den globalen Datumsbereich als from_at/to_at an die Consumption-Query', async () => {

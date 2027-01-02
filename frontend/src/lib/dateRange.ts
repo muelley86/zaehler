@@ -52,6 +52,15 @@ export function formatRangeDe(range: DateRange): string {
   return `${formatDateDe(range.from)} – ${formatDateDe(range.to)}`;
 }
 
+/** „01.12.26“ und „31.01.27“ für zwei Zeilen; ein offenes Ende heißt „offen“. */
+export function formatRangeLines({ from, to }: DateRange): [string, string] {
+  const short = (iso: string): string => {
+    const [year = '', month = '', day = ''] = iso.split('-');
+    return iso ? `${day}.${month}.${year.slice(-2)}` : 'offen';
+  };
+  return [short(from), short(to)];
+}
+
 /**
  * Kompakte Darstellung für enge Container (Sidebar): zeigt IMMER beide Daten,
  * Jahre 2-stellig (YY). Bei gleichem Jahr wird das (redundante) Start-Jahr

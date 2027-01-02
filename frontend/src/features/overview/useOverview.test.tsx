@@ -24,7 +24,7 @@ import { useDueCount, useOverview } from './useOverview';
 
 const NOW = new Date(2027, 0, 1, 12);
 const WINDOW = monthWindow(NOW);
-const OLDER = monthWindow(NOW, -12);
+const OLDER = monthWindow(new Date('2026-01-15T12:00'));
 const PENDING_AT = '2026-12-31T10:00:00Z';
 
 function as(userId: number, role: UserRole = 'recorder') {
@@ -376,8 +376,8 @@ describe('useOverview', () => {
   it('behält höchstens drei Fenster', async () => {
     const urls = mockDashboard();
     const { result, rerender } = renderOverview();
-    for (const offset of [0, -12, -24, -36]) {
-      rerender(monthWindow(NOW, offset));
+    for (const year of [2027, 2026, 2025, 2024]) {
+      rerender(monthWindow(new Date(year, 0, 15)));
       await waitFor(() => expect(result.current.refreshing).toBe(false));
     }
     rerender(WINDOW);
