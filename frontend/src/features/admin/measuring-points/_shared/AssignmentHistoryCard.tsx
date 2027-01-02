@@ -252,7 +252,11 @@ function AssignmentPeriodForm<TAssignment, TMaster>({
         value={validTo}
         onChange={(e) => setValidTo(e.target.value)}
       />
-      {error ? <div className="text-caption text-danger">{error}</div> : null}
+      {error ? (
+        <div role="alert" className="text-caption text-danger">
+          {error}
+        </div>
+      ) : null}
       <div className="flex gap-2">
         <Button type="submit" variant="filled" disabled={busy} fullWidth>
           {busy ? 'Speichere…' : 'Speichern'}
@@ -336,7 +340,11 @@ function ChangeAssignmentForm<TAssignment, TMaster>({
         onChange={(e) => setValidFrom(e.target.value)}
         required
       />
-      {error ? <div className="text-caption text-danger">{error}</div> : null}
+      {error ? (
+        <div role="alert" className="text-caption text-danger">
+          {error}
+        </div>
+      ) : null}
       <div className="flex gap-2">
         <Button type="submit" variant="filled" disabled={busy} fullWidth>
           {busy ? 'Speichere…' : config.labels.changeSubmitLabel}

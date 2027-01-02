@@ -59,7 +59,11 @@ export function InvoicesSection({ circleId }: { circleId: number }) {
             setTick((t) => t + 1);
           }}
         />
-        {error ? <div className="text-caption text-danger">{error}</div> : null}
+        {error ? (
+          <div role="alert" className="text-caption text-danger">
+            {error}
+          </div>
+        ) : null}
       </div>
       {invoices.length === 0 ? (
         <div className="px-5 pb-5 text-caption text-tertiary">Noch keine Rechnungen.</div>

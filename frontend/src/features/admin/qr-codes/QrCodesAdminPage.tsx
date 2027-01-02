@@ -658,13 +658,15 @@ function TokenRow({
 
   return (
     <li className="flex items-center gap-3 px-5 py-3.5">
-      <input
-        type="checkbox"
-        checked={selected}
-        onChange={onToggleSelect}
-        className="h-4 w-4 accent-primary"
-        aria-label={`Token ${token.token} zur Auswahl hinzufügen`}
-      />
+      <label className="-m-3.5 flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center">
+        <input
+          type="checkbox"
+          checked={selected}
+          onChange={onToggleSelect}
+          className="h-4 w-4 accent-primary"
+          aria-label={`Token ${token.token} zur Auswahl hinzufügen`}
+        />
+      </label>
       <div className="rounded-card border-hairline border-border bg-white p-1.5">
         <img
           src={previewUrl}

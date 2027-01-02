@@ -28,7 +28,7 @@ export function ToggleSection({
             onClick={() => setOpen((o) => !o)}
             aria-expanded={open}
             aria-controls={panelId}
-            className="flex w-full items-center gap-1 text-left"
+            className="flex min-h-10 w-full items-center gap-1 text-left md:min-h-0"
           >
             {open ? <ChevronDown size={14} aria-hidden /> : <ChevronRight size={14} aria-hidden />}
             {title}

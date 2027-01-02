@@ -108,7 +108,7 @@ function Chip({ chip, onOpen, onRemoved }: ChipProps) {
         onRemoved();
       }}
       className={cx(
-        'flex min-h-8 shrink-0 items-center gap-1 rounded-pill border-hairline px-2.5 text-caption font-medium',
+        'flex min-h-10 shrink-0 items-center gap-1 rounded-pill border-hairline px-2.5 text-caption font-medium',
         onRemove
           ? 'border-primary bg-primary-soft text-primary-deep'
           : 'border-border bg-fill text-secondary',

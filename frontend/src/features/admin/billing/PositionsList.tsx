@@ -239,7 +239,7 @@ function SortableGroup({
             onClick={onToggle}
             aria-expanded={open}
             aria-controls={panelId}
-            className="flex w-full min-w-0 items-center gap-1 text-left"
+            className="flex min-h-10 w-full min-w-0 items-center gap-1 text-left md:min-h-0"
           >
             {open ? (
               <ChevronDown size={16} aria-hidden className="shrink-0" />

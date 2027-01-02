@@ -108,7 +108,11 @@ export function MonthOverviewCard({ tick = 0 }: { tick?: number }) {
             Später
           </Button>
         </div>
-        {error ? <div className="text-caption text-danger">{error}</div> : null}
+        {error ? (
+          <div role="alert" className="text-caption text-danger">
+            {error}
+          </div>
+        ) : null}
         {data.kreise.length === 0 ? (
           <div className="text-caption text-tertiary">Noch keine Abrechnungskreise.</div>
         ) : (

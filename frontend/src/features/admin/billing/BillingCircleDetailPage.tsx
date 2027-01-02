@@ -299,7 +299,11 @@ function CircleEditForm({
   return (
     <form onSubmit={(e) => void save(e)} className="space-y-3">
       <CircleFields state={state} onChange={setState} />
-      {error ? <div className="text-caption text-danger">{error}</div> : null}
+      {error ? (
+        <div role="alert" className="text-caption text-danger">
+          {error}
+        </div>
+      ) : null}
       <div className="flex gap-2">
         <Button type="submit" variant="filled" disabled={busy} fullWidth>
           {busy ? 'Speichere…' : 'Speichern'}
@@ -497,7 +501,11 @@ function PositionForm({
           hint="Erster Tag, an dem die Position nicht mehr gilt. Zählt der Monat noch mit: der 1. des Folgemonats."
         />
       </div>
-      {error ? <div className="text-caption text-danger">{error}</div> : null}
+      {error ? (
+        <div role="alert" className="text-caption text-danger">
+          {error}
+        </div>
+      ) : null}
       <div className="flex gap-2">
         <Button type="submit" variant="filled" disabled={busy} fullWidth>
           {busy ? 'Speichere…' : 'Speichern'}
@@ -551,7 +559,11 @@ function CheckSection({ circleId, tick }: { circleId: number; tick: number }) {
           onChange={(e) => setStichtag(e.target.value)}
           hint="In der Regel der Monatsletzte des Abrechnungsmonats."
         />
-        {error ? <div className="text-caption text-danger">{error}</div> : null}
+        {error ? (
+          <div role="alert" className="text-caption text-danger">
+            {error}
+          </div>
+        ) : null}
         {report ? (
           <>
             {report.findings.length === 0 ? (

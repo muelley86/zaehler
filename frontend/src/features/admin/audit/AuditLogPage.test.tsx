@@ -51,3 +51,26 @@ it('lädt ältere Einträge nach, statt die ersten 200 als „gesamt“ auszugeb
   expect(await screen.findByText('250 Einträge gesamt')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Ältere Einträge laden' })).not.toBeInTheDocument();
 });
+
+it('klappt die Einzelheiten eines Eintrags ein', async () => {
+  server.use(
+    http.get('/api/v1/audit-log', () =>
+      HttpResponse.json([
+        {
+          id: 1,
+          user_id: 1,
+          action: 'update',
+          entity_type: 'measuring_point',
+          entity_id: 7,
+          diff: { name: 'Halle' },
+          ip_address: null,
+          created_at: '2026-01-02T10:00:00Z',
+        },
+      ]),
+    ),
+  );
+  renderWithRouter(<AuditLogPage />);
+  const details = (await screen.findByText('Einzelheiten')).closest('details');
+  expect(details).not.toHaveAttribute('open');
+  expect(details).toHaveTextContent('"name": "Halle"');
+});

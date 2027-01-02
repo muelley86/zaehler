@@ -644,7 +644,11 @@ function EditForm({
         onLatitudeChange={setLatitude}
         onLongitudeChange={setLongitude}
       />
-      {error ? <div className="text-caption text-danger">{error}</div> : null}
+      {error ? (
+        <div role="alert" className="text-caption text-danger">
+          {error}
+        </div>
+      ) : null}
       <div className="flex gap-2">
         <Button type="submit" variant="filled" disabled={busy} fullWidth>
           {busy ? 'Speichere…' : 'Speichern'}
@@ -752,7 +756,11 @@ export function LocationCreateForm({
         onLatitudeChange={setLatitude}
         onLongitudeChange={setLongitude}
       />
-      {error ? <div className="text-caption text-danger">{error}</div> : null}
+      {error ? (
+        <div role="alert" className="text-caption text-danger">
+          {error}
+        </div>
+      ) : null}
       <Button type="submit" variant="filled" disabled={busy} fullWidth>
         {busy ? 'Speichere…' : 'Anlegen'}
       </Button>

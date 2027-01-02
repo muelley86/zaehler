@@ -52,7 +52,7 @@ export function LocationDetailPage() {
                 href={googleMapsUrl(loc.latitude, loc.longitude)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-pill border-hairline border-border bg-fill px-3 py-1.5 text-caption font-semibold text-primary-deep transition-colors hover:bg-fill-strong"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-pill border-hairline border-border bg-fill px-3 py-1.5 text-caption font-semibold text-primary-deep transition-colors hover:bg-fill-strong"
               >
                 In Google Maps öffnen
                 <ExternalLink size={12} />

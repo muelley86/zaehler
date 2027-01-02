@@ -76,7 +76,11 @@ export function InvoiceUpload({
         PDF hochladen
       </Button>
       {busy ? <div className="text-caption text-tertiary">Rechnung wird gelesen…</div> : null}
-      {error ? <div className="text-caption text-danger">{error}</div> : null}
+      {error ? (
+        <div role="alert" className="text-caption text-danger">
+          {error}
+        </div>
+      ) : null}
     </div>
   );
 }

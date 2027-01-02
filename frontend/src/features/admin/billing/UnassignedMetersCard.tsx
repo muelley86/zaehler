@@ -72,7 +72,11 @@ export function UnassignedMetersCard({ tick = 0 }: { tick?: number }) {
               onChange={(e) => setStichtag(e.target.value)}
               hint="Strom-Messstellen mit Zähler, die zum Stichtag in keinem Kreis als Position stehen."
             />
-            {error ? <div className="text-caption text-danger">{error}</div> : null}
+            {error ? (
+              <div role="alert" className="text-caption text-danger">
+                {error}
+              </div>
+            ) : null}
             {meters === null ? null : meters.length === 0 ? (
               <div className="rounded-card bg-success/10 p-3 text-caption text-success">
                 Alle Strom-Messstellen mit Zähler werden abgerechnet.

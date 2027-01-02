@@ -280,7 +280,7 @@ export function BillingRunDetailPage() {
         {r !== null ? (
           <Link
             to={`/admin/abrechnungskreise/${circleId}/laeufe/${run.id}/anhang`}
-            className="inline-flex items-center gap-1 text-body text-primary-deep"
+            className="inline-flex min-h-10 items-center gap-1 text-body text-primary-deep hover:underline md:min-h-0"
           >
             <FileText size={16} /> Rechnungsanhang (Druckansicht)
           </Link>
@@ -289,7 +289,7 @@ export function BillingRunDetailPage() {
         <a
           href={`/api/v1${base}/monats-json`}
           download
-          className="inline-flex items-center gap-1 text-body text-primary-deep"
+          className="inline-flex min-h-10 items-center gap-1 text-body text-primary-deep hover:underline md:min-h-0"
         >
           <Download size={16} /> Monats-JSON für Excel
         </a>
@@ -597,7 +597,11 @@ function ParameterSection({
             disabled={disabled}
           />
         </div>
-        {error ? <div className="text-caption text-danger">{error}</div> : null}
+        {error ? (
+          <div role="alert" className="text-caption text-danger">
+            {error}
+          </div>
+        ) : null}
         {disabled ? null : (
           <Button type="submit" variant="bordered" disabled={busy}>
             {busy ? 'Rechne…' : 'Übernehmen und neu rechnen'}
@@ -683,7 +687,11 @@ function LineForm({
         onChange={(e) => setNote(e.target.value)}
         maxLength={500}
       />
-      {error ? <div className="text-caption text-danger">{error}</div> : null}
+      {error ? (
+        <div role="alert" className="text-caption text-danger">
+          {error}
+        </div>
+      ) : null}
       <div className="flex gap-2">
         <Button type="submit" variant="filled" disabled={busy} fullWidth>
           {busy ? 'Rechne…' : 'Speichern'}

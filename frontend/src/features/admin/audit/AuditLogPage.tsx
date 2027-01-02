@@ -157,9 +157,14 @@ export function AuditLogPage() {
                       ) : null}
                     </div>
                     {r.diff ? (
-                      <pre className="num mt-2 overflow-x-auto rounded-card border-hairline border-border bg-fill/60 p-3 text-caption break-words whitespace-pre-wrap text-secondary">
-                        {JSON.stringify(r.diff, null, 2)}
-                      </pre>
+                      <details className="mt-1">
+                        <summary className="flex min-h-10 w-fit cursor-pointer items-center text-caption font-semibold text-primary-deep md:min-h-0">
+                          Einzelheiten
+                        </summary>
+                        <pre className="num mt-2 overflow-x-auto rounded-card border-hairline border-border bg-fill/60 p-3 text-caption break-words whitespace-pre-wrap text-secondary">
+                          {JSON.stringify(r.diff, null, 2)}
+                        </pre>
+                      </details>
                     ) : null}
                   </li>
                 ))}

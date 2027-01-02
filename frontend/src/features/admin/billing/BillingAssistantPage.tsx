@@ -370,7 +370,7 @@ export function BillingAssistantPage() {
               ) : null}
               <Link
                 to={`/admin/abrechnungskreise/${circleId}/laeufe/${run.id}`}
-                className="text-body text-primary-deep"
+                className="inline-flex min-h-10 items-center text-body text-primary-deep hover:underline md:min-h-0"
               >
                 Zeilen und manuelle Werte bearbeiten
               </Link>
@@ -390,13 +390,13 @@ export function BillingAssistantPage() {
             <div className="flex flex-wrap gap-4">
               <Link
                 to={`/admin/abrechnungskreise/${circleId}/laeufe/${run.id}/anhang`}
-                className="text-body text-primary-deep"
+                className="inline-flex min-h-10 items-center text-body text-primary-deep hover:underline md:min-h-0"
               >
                 Rechnungsanhang drucken
               </Link>
               <Link
                 to={`/admin/abrechnungskreise/${circleId}/laeufe/${run.id}`}
-                className="text-body text-primary-deep"
+                className="inline-flex min-h-10 items-center text-body text-primary-deep hover:underline md:min-h-0"
               >
                 Nach Agrarmonitor übertragen
               </Link>

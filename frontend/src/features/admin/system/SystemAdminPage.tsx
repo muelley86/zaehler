@@ -214,7 +214,7 @@ function RestoreSection() {
           accept=".zip,application/zip"
           aria-label="Backup-Datei wählen"
           onChange={(e) => void handleFile(e)}
-          className="block w-full text-body text-label file:mr-3 file:rounded-pill file:border-0 file:bg-primary-fill file:px-4 file:py-2 file:text-white"
+          className="block w-full text-body text-label file:mr-3 file:min-h-11 file:rounded-pill file:border-0 file:bg-primary-fill file:px-4 file:py-2 file:text-white"
         />
         {busy === 'upload' ? <div className="text-caption text-tertiary">Prüfe Backup…</div> : null}
         {error ? (

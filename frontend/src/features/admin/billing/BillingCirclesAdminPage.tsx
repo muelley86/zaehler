@@ -118,7 +118,11 @@ function CreateForm({ onCreated }: { onCreated: () => void }) {
   return (
     <form onSubmit={(e) => void submit(e)} className="space-y-3">
       <CircleFields state={state} onChange={setState} />
-      {error ? <div className="text-caption text-danger">{error}</div> : null}
+      {error ? (
+        <div role="alert" className="text-caption text-danger">
+          {error}
+        </div>
+      ) : null}
       <Button type="submit" variant="filled" disabled={busy} fullWidth>
         {busy ? 'Speichere…' : 'Anlegen'}
       </Button>

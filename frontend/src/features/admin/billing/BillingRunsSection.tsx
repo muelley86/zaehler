@@ -91,7 +91,11 @@ export function BillingRunsSection({ circleId }: { circleId: number }) {
             />
           ) : null}
         </div>
-        {error ? <div className="text-caption text-danger">{error}</div> : null}
+        {error ? (
+          <div role="alert" className="text-caption text-danger">
+            {error}
+          </div>
+        ) : null}
         <Button type="submit" disabled={busy || !monat}>
           {busy ? 'Lege an…' : festgeschrieben ? 'Neue Version anlegen' : 'Entwurf anlegen'}
         </Button>
@@ -119,7 +123,10 @@ export function BillingRunsSection({ circleId }: { circleId: number }) {
                 : 'Zwei oder mehr Läufe anhaken, um sie nebeneinanderzustellen.'}
             </span>
           </div>
-          <table className="w-full text-left text-caption" aria-label="Abrechnungsläufe">
+          <table
+            className="w-full text-left text-caption whitespace-nowrap"
+            aria-label="Abrechnungsläufe"
+          >
             <thead className="text-tertiary">
               <tr>
                 <th className="w-8 py-1 pr-3">
@@ -127,8 +134,8 @@ export function BillingRunsSection({ circleId }: { circleId: number }) {
                 </th>
                 <th className="py-1 pr-3">Monat</th>
                 <th className="py-1 pr-3">Status</th>
-                <th className="py-1 pr-3 text-right">Preis</th>
                 <th className="py-1 pr-3 text-right">Summe</th>
+                <th className="py-1 pr-3 text-right">Preis</th>
                 <th className="py-1 pr-3 text-right">Differenz</th>
                 <th className="py-1 pr-3 text-right">Differenz kWh</th>
                 <th className="py-1 text-right">Blockierend</th>
@@ -137,19 +144,21 @@ export function BillingRunsSection({ circleId }: { circleId: number }) {
             <tbody>
               {runs.map((r) => (
                 <tr key={r.id} className="border-t border-separator even:bg-fill">
-                  <td className="py-1 pr-3">
-                    <input
-                      type="checkbox"
-                      className="accent-primary"
-                      aria-label={`${r.monat} · V${r.version} zum Vergleich auswählen`}
-                      checked={auswahl.includes(r.id)}
-                      onChange={() => umschalten(r.id)}
-                    />
+                  <td className="pr-1">
+                    <label className="flex h-10 w-10 cursor-pointer items-center justify-center md:h-6 md:w-6">
+                      <input
+                        type="checkbox"
+                        className="accent-primary"
+                        aria-label={`${r.monat} · V${r.version} zum Vergleich auswählen`}
+                        checked={auswahl.includes(r.id)}
+                        onChange={() => umschalten(r.id)}
+                      />
+                    </label>
                   </td>
                   <td className="py-1 pr-3">
                     <Link
                       to={`/admin/abrechnungskreise/${circleId}/laeufe/${r.id}`}
-                      className="text-primary-deep"
+                      className="inline-flex min-h-10 items-center font-semibold text-primary-deep hover:underline md:min-h-0"
                     >
                       {r.monat} · V{r.version}
                     </Link>
@@ -159,14 +168,14 @@ export function BillingRunsSection({ circleId }: { circleId: number }) {
                       {RUN_STATUS_LABEL[r.status]}
                     </span>
                   </td>
+                  <td className="py-1 pr-3 text-right tabular-nums">{eur(r.gesamt_eur)}</td>
                   <td className="py-1 pr-3 text-right tabular-nums">
                     {r.preis_eur === null ? '—' : `${formatDe(r.preis_eur)} €/kWh`}
                   </td>
-                  <td className="py-1 pr-3 text-right tabular-nums">{eur(r.gesamt_eur)}</td>
-                  <td className="py-1 pr-3 text-right whitespace-nowrap tabular-nums">
+                  <td className="py-1 pr-3 text-right tabular-nums">
                     {mitProzent(eurDiff(r.differenz_eur), r.differenz_prozent)}
                   </td>
-                  <td className="py-1 pr-3 text-right whitespace-nowrap tabular-nums">
+                  <td className="py-1 pr-3 text-right tabular-nums">
                     {r.differenz_kwh === null
                       ? '—'
                       : mitProzent(kwhDiff(r.differenz_kwh), r.differenz_kwh_prozent)}

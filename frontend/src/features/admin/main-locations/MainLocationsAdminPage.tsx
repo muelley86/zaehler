@@ -156,7 +156,11 @@ function EditForm({
     <form onSubmit={(e) => void save(e)} className="space-y-3">
       <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} required />
       <TextField label="Notiz" value={note} onChange={(e) => setNote(e.target.value)} />
-      {error ? <div className="text-caption text-danger">{error}</div> : null}
+      {error ? (
+        <div role="alert" className="text-caption text-danger">
+          {error}
+        </div>
+      ) : null}
       <div className="flex gap-2">
         <Button type="submit" variant="filled" disabled={busy} fullWidth>
           {busy ? 'Speichere…' : 'Speichern'}
@@ -202,7 +206,11 @@ function CreateForm({ onCreated }: { onCreated: () => void }) {
         required
       />
       <TextField label="Notiz (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
-      {error ? <div className="text-caption text-danger">{error}</div> : null}
+      {error ? (
+        <div role="alert" className="text-caption text-danger">
+          {error}
+        </div>
+      ) : null}
       <Button type="submit" variant="filled" disabled={busy} fullWidth>
         {busy ? 'Speichere…' : 'Anlegen'}
       </Button>

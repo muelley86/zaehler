@@ -196,7 +196,11 @@ function SupplierForm({
   return (
     <form onSubmit={(e) => void save(e)} className="space-y-3">
       <FormFields state={state} onChange={setState} />
-      {error ? <div className="text-caption text-danger">{error}</div> : null}
+      {error ? (
+        <div role="alert" className="text-caption text-danger">
+          {error}
+        </div>
+      ) : null}
       <div className="flex gap-2">
         <Button type="submit" variant="filled" disabled={busy} fullWidth>
           {busy ? 'Speichere…' : 'Speichern'}
@@ -233,7 +237,11 @@ function CreateForm({ onCreated }: { onCreated: () => void }) {
   return (
     <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
       <FormFields state={state} onChange={setState} />
-      {error ? <div className="text-caption text-danger">{error}</div> : null}
+      {error ? (
+        <div role="alert" className="text-caption text-danger">
+          {error}
+        </div>
+      ) : null}
       <Button type="submit" variant="filled" disabled={busy} fullWidth>
         {busy ? 'Speichere…' : 'Anlegen'}
       </Button>

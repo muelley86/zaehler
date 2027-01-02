@@ -132,7 +132,7 @@ function LayerSwitcher({ value, onChange }: { value: LayerId; onChange: (l: Laye
           aria-checked={value === o.id}
           onClick={() => onChange(o.id)}
           className={cx(
-            'rounded-pill px-2.5 py-1 text-caption font-semibold transition-colors',
+            'min-h-10 rounded-pill px-3 py-1 text-caption font-semibold transition-colors md:min-h-0 md:px-2.5',
             value === o.id
               ? 'bg-primary-soft text-primary-deep'
               : 'text-secondary hover:bg-fill hover:text-label',

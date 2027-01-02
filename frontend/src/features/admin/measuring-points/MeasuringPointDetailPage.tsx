@@ -495,7 +495,7 @@ function StammdatenReadView({
               <button
                 type="button"
                 onClick={onMapOpen}
-                className="inline-flex items-center gap-1.5 rounded-pill bg-primary-soft px-2 py-0.5 font-semibold text-primary-deep transition-colors hover:bg-primary/20"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-pill bg-primary-soft px-3 py-0.5 font-semibold text-primary-deep transition-colors hover:bg-primary/20 md:min-h-0 md:px-2"
               >
                 <MapIcon size={14} />
                 {mp.location_name}
@@ -520,7 +520,7 @@ function StammdatenReadView({
           mp.main_location_name ? (
             <Link
               to="/admin/hauptstandorte"
-              className="font-semibold text-primary-deep underline-offset-2 hover:underline"
+              className="-my-2 inline-flex min-h-10 items-center font-semibold text-primary-deep underline-offset-2 hover:underline md:my-0 md:min-h-0"
             >
               {mp.main_location_name}
             </Link>
