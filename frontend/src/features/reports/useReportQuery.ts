@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { api, errorMessage } from '@/lib/api';
+import type { WithMeta } from '@/lib/api';
 import type { ReportAggregateResponse, ReportDimension, ReportGranularity } from '@/lib/types';
 import { useLatestRef } from '@/lib/useLatestRef';
 
@@ -26,6 +27,8 @@ export interface ReportRun {
   input: ReportRunInput;
   result: ReportAggregateResponse;
   resultB: ReportAggregateResponse | null;
+  /** Stand der Zahlen, wenn sie aus dem Cache kamen; `null` = frisch gerechnet. */
+  cachedAt: Date | null;
 }
 
 export interface ReportQueryState {
@@ -36,6 +39,11 @@ export interface ReportQueryState {
   /** Anstehende Query weicht vom letzten Lauf ab → „erneut auswerten". */
   stale: boolean;
   execute: () => void;
+}
+
+function cacheTime(...answers: (WithMeta<unknown> | null)[]): Date | null {
+  const times = answers.flatMap((a) => (a?.fromCache && a.servedAt ? [a.servedAt] : []));
+  return times.sort((a, b) => a.getTime() - b.getTime())[0] ?? null;
 }
 
 function sameInput(a: ReportRunInput, b: ReportRunInput): boolean {
@@ -60,17 +68,25 @@ export function useReportQuery(pending: ReportRunInput): ReportQueryState {
     setLoading(true);
     setError(null);
 
-    const a = api.get<ReportAggregateResponse>(
+    const a = api.getWithMeta<ReportAggregateResponse>(
       `/reports/aggregate?${input.queryA}`,
       controller.signal,
     );
     const b = input.queryB
-      ? api.get<ReportAggregateResponse>(`/reports/aggregate?${input.queryB}`, controller.signal)
+      ? api.getWithMeta<ReportAggregateResponse>(
+          `/reports/aggregate?${input.queryB}`,
+          controller.signal,
+        )
       : Promise.resolve(null);
     Promise.all([a, b])
-      .then(([result, resultB]) => {
+      .then(([answerA, answerB]) => {
         if (controller.signal.aborted) return;
-        setRun({ input, result, resultB });
+        setRun({
+          input,
+          result: answerA.data,
+          resultB: answerB?.data ?? null,
+          cachedAt: cacheTime(answerA, answerB),
+        });
         setLoading(false);
       })
       .catch((err: unknown) => {

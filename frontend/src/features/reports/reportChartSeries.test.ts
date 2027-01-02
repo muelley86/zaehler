@@ -168,3 +168,41 @@ describe('countSeries', () => {
     expect(countSeries(timeseries)).toBe(2);
   });
 });
+
+describe('buildReportChartGroups — viele Messstellen', () => {
+  const days = (count: number): string[] =>
+    Array.from({ length: count }, (_, i) =>
+      new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10),
+    );
+
+  it('zeigt nur die 25 Serien mit dem größten Verbrauch und nennt die Gesamtzahl', () => {
+    const rows = Array.from({ length: 40 }, (_, i) =>
+      row({
+        group_key: i,
+        group_label: `MP ${i}`,
+        period_end: '2026-01-31',
+        consumption: String(i),
+      }),
+    );
+    const [group] = buildReportChartGroups({ rows, comparison: null, granularity: 'month' });
+    expect(group?.seriesKeys).toHaveLength(25);
+    expect(group?.totalSeries).toBe(40);
+    const labels = Object.values(group?.labelOf ?? {});
+    expect(labels).toContain('MP 39');
+    expect(labels).not.toContain('MP 14');
+    // Datenpunkte enthalten nur die gezeigten Serien (plus `x`).
+    expect(Object.keys(group?.data[0] ?? {})).toHaveLength(26);
+  });
+
+  it('bereitet 200 Messstellen × 365 Tage in linearer Zeit auf', () => {
+    const rows = days(365).flatMap((period_end) =>
+      Array.from({ length: 200 }, (_, i) =>
+        row({ group_key: i, group_label: `MP ${i}`, period_end }),
+      ),
+    );
+    const start = performance.now();
+    buildReportChartGroups({ rows, comparison: null, granularity: 'day' });
+    // Quadratisch dauerte es mehrere Sekunden, linear deutlich unter einer.
+    expect(performance.now() - start).toBeLessThan(1500);
+  });
+});

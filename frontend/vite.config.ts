@@ -8,6 +8,7 @@ import path from 'node:path';
 import {
   API_CACHE_NAME,
   isCacheableApiRead,
+  isReportRead,
   markCachedResponse,
 } from './src/lib/offline/apiCache.ts';
 
@@ -94,6 +95,18 @@ export default defineConfig({
             options: {
               cacheName: 'esri-tiles',
               expiration: { maxEntries: 200, maxAgeSeconds: 60 * 60 * 24 * 30 },
+            },
+          },
+          {
+            // Muss vor der allgemeinen Regel stehen: die erste passende gilt.
+            urlPattern: isReportRead,
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: API_CACHE_NAME,
+              networkTimeoutSeconds: 60,
+              expiration: { maxEntries: 200, maxAgeSeconds: 60 * 60 * 24 * 30 },
+              cacheableResponse: { statuses: [200] },
+              plugins: [{ cachedResponseWillBeUsed: markCachedResponse }],
             },
           },
           {

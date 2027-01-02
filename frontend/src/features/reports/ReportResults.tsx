@@ -9,6 +9,7 @@
 import { Suspense, lazy, useMemo, useState } from 'react';
 import { BarChart3, Filter } from 'lucide-react';
 
+import { StaleDataHint } from '@/components/StaleDataHint';
 import { EmptyState, Pill, Section } from '@/components/ui';
 import { TYPE_LABELS } from '@/lib/meterLabels';
 import { ComparisonTable, ResultTable } from './ReportTables';
@@ -54,6 +55,10 @@ function ChartSkeleton({ compact }: { compact: boolean }) {
   );
 }
 
+function isGroupCapped(group: ReportChartGroup): boolean {
+  return group.mode === 'timeseries' && group.totalSeries > group.seriesKeys.length;
+}
+
 function ChartView({
   groups,
   chartType,
@@ -73,9 +78,10 @@ function ChartView({
     );
   }
   const totalSeries = countSeries(groups);
+  const isCapped = groups.some(isGroupCapped);
   return (
     <div className="space-y-5">
-      {totalSeries > MAX_CHART_SERIES_HINT ? (
+      {!isCapped && totalSeries > MAX_CHART_SERIES_HINT ? (
         <div className="rounded-card border-hairline border-border bg-fill/60 px-4 py-3 text-caption text-secondary">
           {totalSeries} Serien im Diagramm — zur besseren Lesbarkeit die Auswahl über die Filter
           eingrenzen.
@@ -83,7 +89,13 @@ function ChartView({
       ) : null}
       {groups.map((g) => (
         <Section key={g.id} header={`${TYPE_LABELS[g.meterType]} · ${g.unit}`}>
-          <div className="p-5">
+          <div className="space-y-3 p-5">
+            {isGroupCapped(g) ? (
+              <p className="text-caption text-secondary">
+                Gezeigt werden die {g.seriesKeys.length} größten von {g.totalSeries} Serien. Für
+                andere die Auswahl über die Filter eingrenzen; Tabelle und Export enthalten alle.
+              </p>
+            ) : null}
             <Suspense fallback={<ChartSkeleton compact={compact} />}>
               <ReportChart group={g} chartType={chartType} compact={compact} />
             </Suspense>
@@ -142,6 +154,8 @@ export function ReportResults({
           Filter geändert – erneut auswerten.
         </div>
       ) : null}
+
+      <StaleDataHint servedAt={run.cachedAt} fromCache={run.cachedAt !== null} />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div role="group" aria-label="Darstellung" className="flex items-center gap-1.5">

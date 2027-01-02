@@ -25,6 +25,8 @@ export interface ReportChartGroup {
   unit: string;
   mode: ReportChartMode;
   seriesKeys: string[];
+  /** Serien im Ergebnis; mehr als `seriesKeys`, wenn das Diagramm nur die größten zeigt. */
+  totalSeries: number;
   labelOf: Record<string, string>;
   data: ReportChartDatum[];
 }
@@ -38,6 +40,10 @@ export const COMPARE_B_KEY = 'b';
 // die Auswahl (z. B. über die Filter) einzugrenzen — sehr viele Linien/Balken
 // werden sonst unleserlich.
 export const MAX_CHART_SERIES_HINT = 25;
+
+// Ein Verlauf zeigt höchstens so viele Linien: 200 davon über fünf Jahre kann
+// niemand lesen, und der Browser steht beim Zeichnen still.
+export const MAX_TIMESERIES = 25;
 
 interface LabelRow {
   group_key: number | null;
@@ -74,7 +80,8 @@ function partition<T extends { meter_type: MeterType; unit: string }>(
   for (const r of rows) {
     const id = groupId(r.meter_type, r.unit);
     const bucket = map.get(id) ?? { meterType: r.meter_type, unit: r.unit, rows: [] };
-    map.set(id, { ...bucket, rows: [...bucket.rows, r] });
+    bucket.rows.push(r);
+    map.set(id, bucket);
   }
   return [...map.values()];
 }
@@ -88,6 +95,7 @@ function categoricalFromRows(rows: ReportRow[]): ReportChartGroup[] {
       unit,
       mode: 'categorical',
       seriesKeys: [VALUE_KEY],
+      totalSeries: groupRows.length,
       labelOf: { [VALUE_KEY]: 'Verbrauch' },
       data: groupRows.map((r) => ({
         x: seriesLabel(r, bidiGroups),
@@ -111,6 +119,7 @@ function categoricalFromComparison(
       unit,
       mode: 'categorical',
       seriesKeys: [COMPARE_A_KEY, COMPARE_B_KEY],
+      totalSeries: groupRows.length,
       labelOf: { [COMPARE_A_KEY]: labels.a, [COMPARE_B_KEY]: labels.b },
       data: groupRows.map((r) => ({
         x: seriesLabel(r, bidiGroups),
@@ -121,21 +130,33 @@ function categoricalFromComparison(
   );
 }
 
+/** Die Serien mit dem größten Verbrauch, in der Reihenfolge des Ergebnisses. */
+function largestSeries(rows: readonly ReportRow[]): { keys: Set<string>; total: number } {
+  const sums = new Map<string, number>();
+  for (const r of rows) {
+    if (r.period_end === null) continue;
+    const key = rowKey(r);
+    sums.set(key, (sums.get(key) ?? 0) + Number(r.consumption));
+  }
+  const largest = [...sums].sort(([, a], [, b]) => b - a).slice(0, MAX_TIMESERIES);
+  return { keys: new Set(largest.map(([key]) => key)), total: sums.size };
+}
+
 function timeseriesFromRows(rows: ReportRow[]): ReportChartGroup[] {
   const bidiGroups = groupsWithEinspeisung(rows);
   return sortGroups(
     partition(rows).map(({ meterType, unit, rows: groupRows }) => {
+      const { keys, total } = largestSeries(groupRows);
       const labelOf: Record<string, string> = {};
       const byDate = new Map<string, Record<string, number>>();
       for (const r of groupRows) {
         if (r.period_end === null) continue;
         const key = rowKey(r);
+        if (!keys.has(key)) continue;
         labelOf[key] = seriesLabel(r, bidiGroups);
         const datum = byDate.get(r.period_end) ?? {};
-        byDate.set(r.period_end, {
-          ...datum,
-          [key]: (datum[key] ?? 0) + Number(r.consumption),
-        });
+        datum[key] = (datum[key] ?? 0) + Number(r.consumption);
+        byDate.set(r.period_end, datum);
       }
       const data = [...byDate.entries()]
         .sort(([a], [b]) => a.localeCompare(b))
@@ -146,6 +167,7 @@ function timeseriesFromRows(rows: ReportRow[]): ReportChartGroup[] {
         unit,
         mode: 'timeseries',
         seriesKeys: Object.keys(labelOf),
+        totalSeries: total,
         labelOf,
         data,
       };

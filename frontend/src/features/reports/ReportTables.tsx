@@ -8,7 +8,7 @@ import { BarChart3 } from 'lucide-react';
 import { Link } from 'react-router';
 
 import { EmptyState, Section } from '@/components/ui';
-import { formatDe } from '@/lib/format';
+import { formatDateDe, formatDe } from '@/lib/format';
 import { TYPE_LABELS } from '@/lib/meterLabels';
 import type { ReportRow } from '@/lib/types';
 import { directionSuffix, displayGroupLabel, groupsWithEinspeisung } from './reportUtils';
@@ -100,7 +100,9 @@ export function ResultTable({
                   {suffix ? <span className="text-secondary"> · {suffix}</span> : null}
                 </td>
                 <td className="p-2 text-secondary">{TYPE_LABELS[r.meter_type]}</td>
-                {showPeriod ? <td className="p-2 text-secondary">{r.period_end ?? ''}</td> : null}
+                {showPeriod ? (
+                  <td className="p-2 text-secondary">{formatDateDe(r.period_end)}</td>
+                ) : null}
                 <td className="p-2 text-right text-label tabular-nums">
                   {formatDe(r.consumption)} {r.unit}
                 </td>
