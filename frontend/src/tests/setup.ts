@@ -2,6 +2,8 @@ import '@testing-library/jest-dom/vitest';
 
 import { afterAll, afterEach, beforeAll, vi } from 'vitest';
 
+import { cancelDialogs } from '@/components/ui/dialogs';
+
 import { server } from './server';
 
 // jsdom hat kein URL.createObjectURL / revokeObjectURL — beide werden vom
@@ -52,6 +54,8 @@ if (!('ResizeObserver' in globalThis)) {
 // MSW 2 hieß die Option onUnhandledRequest).
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }));
 afterEach(() => server.resetHandlers());
+// Eine offene Rückfrage gehört zu ihrem Test.
+afterEach(cancelDialogs);
 // Laufende Nachlade-Requests der letzten Komponente abschließen lassen: ihre
 // Antwort träfe sonst auf ein schon abgebautes jsdom („window is not defined").
 const SETTLE_MS = 20;

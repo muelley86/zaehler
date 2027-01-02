@@ -13,6 +13,7 @@ import { render, type RenderOptions } from '@testing-library/react';
 import type { ReactElement, ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 
+import { DialogHost } from '@/components/ui';
 import { FilterPrefsProvider } from '@/features/prefs/FilterPrefsProvider';
 
 interface Options extends RenderOptions {
@@ -27,6 +28,7 @@ export function renderWithRouter(
     return (
       <MemoryRouter initialEntries={initialEntries}>
         <FilterPrefsProvider>{children}</FilterPrefsProvider>
+        <DialogHost />
       </MemoryRouter>
     );
   }

@@ -1,6 +1,8 @@
 export { Button } from './Button';
 export { Card } from './Card';
 export { DateInput } from './DateInput';
+export { DialogHost } from './DialogHost';
+export { askConfirm, askText, showMessage } from './dialogs';
 export { Dropdown } from './Dropdown';
 export { EmptyState } from './EmptyState';
 export { LargeTitle } from './LargeTitle';
