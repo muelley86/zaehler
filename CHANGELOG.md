@@ -10,6 +10,14 @@ Ab v1.0.0 wird dieses File **automatisch** von
 generiert. Manuelle Einträge bitte oberhalb der nächsten Tag-Zeile
 ergänzen, sonst werden sie beim nächsten Lauf überschrieben.
 
+## [2.102.3](https://github.com/muelley86/zaehler/compare/v2.102.2...v2.102.3) (2027-01-02)
+
+
+### Fehlerbehebungen
+
+* **frontend:** Speichern in der installierten App nicht mehr von der Tastaturleiste verdeckt ([f8f2b75](https://github.com/muelley86/zaehler/commit/f8f2b75f8fc1693cc9d5432abc19eba0749fd02d))
+* **frontend:** Speichern in der installierten App nicht mehr von der Tastaturleiste verdeckt ([fc51ddf](https://github.com/muelley86/zaehler/commit/fc51ddf5a683e51445b379621221ac2c0d2f6016))
+
 ## [2.102.2](https://github.com/muelley86/zaehler/compare/v2.102.1...v2.102.2) (2027-01-02)
 
 
