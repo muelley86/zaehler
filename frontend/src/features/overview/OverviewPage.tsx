@@ -21,7 +21,7 @@ import { boolCodec, useStickyState } from '@/lib/useStickyState';
 
 import { DueHeader, RoundButtons } from './DueHeader';
 import { DueList } from './DueList';
-import { dueInRoundOrder } from './dueOrder';
+import { inRoundOrder } from './dueOrder';
 import { MonthPanel, MonthViewFrame } from './MonthPages';
 import type { OverviewItem } from './monthTable';
 import type { SelectRow } from './MonthTableRow';
@@ -32,6 +32,7 @@ import { useColumnFocus } from './useColumnFocus';
 import { useColumnSelection } from './useColumnSelection';
 import { useMoveToRecordPage } from './useMoveToRecordPage';
 import { useMonthView, type MonthView, type ShownMonths } from './useMonthView';
+import { useOpenPoints } from './useOpenPoints';
 import { useNow } from './useOverview';
 import { useSelection } from './useSelection';
 
@@ -61,7 +62,7 @@ interface OverviewContentProps {
   filter: DashboardFiltersState;
 }
 
-function useOverviewContent({ view, shown, filter }: OverviewContentProps) {
+function useOverviewContent({ shown, filter }: OverviewContentProps) {
   const isDesktop = useIsDesktop();
   const isWide = useIsWide();
   const now = useNow();
@@ -70,19 +71,19 @@ function useOverviewContent({ view, shown, filter }: OverviewContentProps) {
   const dueOnly = isDesktop && dueSwitch;
   const all = shown.overview.items ?? NO_ITEMS;
   const selection = useSelection(all, shown.overview.virtualItems, filter.filters);
-  const due = useMemo(() => dueInRoundOrder(selection.items, now), [selection.items, now]);
+  const { isDue, isOpen } = useOpenPoints(now, shown.overview.asOf);
+  const due = useMemo(() => inRoundOrder(selection.items.filter(isDue)), [selection.items, isDue]);
+  const open = useMemo(() => due.filter(isOpen), [due, isOpen]);
 
   const { box, focus } = useColumnFocus();
   const visible = dueOnly ? due : selection.items;
   const { filters } = filter;
-  const chosen = useColumnSelection({ enabled: isWide, all, visible, due, filters, dueOnly, box });
+  const chosen = useColumnSelection({ enabled: isWide, all, visible, open, filters, dueOnly, box });
   useMoveToRecordPage(chosen.item?.id ?? null);
 
-  const { refreshing, error, fromCache } = view.overview;
-  const isUpToDate = !refreshing && error === null && !fromCache;
   return {
-    ...{ isDesktop, isWide, now, dueOnly, setDueOnly, all, selection, due, visible },
-    ...{ box, focus, chosen, isUpToDate },
+    ...{ isDesktop, isWide, now, dueOnly, setDueOnly, all, selection, due, open, isOpen },
+    ...{ visible, box, focus, chosen },
   };
 }
 
@@ -93,7 +94,7 @@ const WITH_COLUMN = 'grid grid-cols-[minmax(0,1fr)_22.5rem] items-start gap-6';
 /** Kopf, Filter und Messstellen; ab 1200 px daneben die Spalte zum Erfassen. */
 function OverviewContent(props: OverviewContentProps) {
   const content = useOverviewContent(props);
-  const { isWide, chosen, focus } = content;
+  const { isWide, now, all, open, isOpen, chosen, box, focus } = content;
   const { item, ...column } = chosen;
   const [picks, setPicks] = useState(0);
   const shownMpId = item?.id ?? null;
@@ -115,9 +116,8 @@ function OverviewContent(props: OverviewContentProps) {
       </div>
       {isWide && item ? (
         <RecordColumn
-          {...content}
           {...column}
-          item={item}
+          {...{ item, all, open, isOpen, now, box, focus }}
           months={props.shown.months}
           picks={picks}
         />

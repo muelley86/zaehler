@@ -11,6 +11,7 @@ import { useLatestRef } from '@/lib/useLatestRef';
 
 import { forgetReport, saveCount, userGuard } from './formStore';
 import type { SavedGroup } from './RecordPanel';
+import { forgetStored } from './savedMarks';
 import { undoSave } from './undoSave';
 import type { UndoResult } from './undoSave';
 import { READINGS_CHANGED_EVENT } from './useRecordData';
@@ -100,7 +101,10 @@ export function useUndoNotices(onUndone?: (group: SavedGroup) => void) {
       const phase = outcome.failed === 0 ? 'done' : 'failed';
       setState((last) => settle(last, { ...notice, phase, result: resultText(outcome) }));
       const key = { userId: notice.userId, mpId: notice.group.mpId };
-      if (outcome.failed === 0 && saveCount(key) === notice.saves) undone.current?.(notice.group);
+      if (outcome.failed === 0 && saveCount(key) === notice.saves) {
+        forgetStored(key.userId, key.mpId);
+        undone.current?.(notice.group);
+      }
       reload(notice, outcome);
     },
     [undone],

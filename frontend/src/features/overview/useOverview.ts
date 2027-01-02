@@ -5,8 +5,8 @@ import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useAuth } from '@/features/auth/auth-context';
 import type { DashboardVirtualMeasuringPoint } from '@/lib/types';
 
-import { isItemDue } from './dueOrder';
 import type { OverviewItem } from './monthTable';
+import { useOpenPoints } from './useOpenPoints';
 import { monthWindow, type MonthWindow } from './monthWindow';
 import {
   EMPTY_ENTRY,
@@ -29,6 +29,10 @@ export interface Overview {
   error: string | null;
   /** true: nur Stammdaten-Abbild, keine Verbräuche. */
   snapshotOnly: boolean;
+  /** true: Übersicht gescheitert, nur die Messstellen; siehe `error`. */
+  pointsOnly: boolean;
+  /** Nummer der Anfrage, von der die Zahlen stammen, siehe `useOpenPoints`. */
+  asOf: number;
   retry: () => void;
 }
 
@@ -71,6 +75,8 @@ export function useOverview(range: MonthWindow, enabled = true): Overview {
     refreshing: entry ? entry.refreshing : enabled,
     error: current.error,
     snapshotOnly: current.snapshotOnly,
+    pointsOnly: current.pointsOnly,
+    asOf: current.asOf,
     retry,
   };
 }
@@ -81,7 +87,8 @@ export const useNow = (): Date => useSyncExternalStore(subscribeOverview, readMo
 /** Fällige Messstellen im laufenden Zwölf-Monats-Fenster, ungefiltert. */
 export function useDueCount(enabled: boolean): number {
   const now = useNow();
-  const { items } = useOverview(monthWindow(now), enabled);
+  const { items, asOf } = useOverview(monthWindow(now), enabled);
+  const { isDue } = useOpenPoints(now, asOf);
   if (!enabled || items === null) return 0;
-  return items.filter((item) => isItemDue(item, now)).length;
+  return items.filter(isDue).length;
 }

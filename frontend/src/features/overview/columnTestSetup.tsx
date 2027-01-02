@@ -1,6 +1,6 @@
 /** Übersicht und „Erfassen“ mit Adresse, Verlauf und veränderlicher Breite, für die Spalte. */
 
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { Route, Routes, useLocation, useNavigate } from 'react-router';
@@ -11,7 +11,7 @@ import { FilterPrefsProvider } from '@/features/prefs/FilterPrefsProvider';
 import { RecordPage } from '@/features/recording/RecordPage';
 import { RecordRoute } from '@/features/recording/RecordRoute';
 import { heldHistory } from '@/features/recording/roundTestSetup';
-import type { EntryRead, UserRole } from '@/lib/types';
+import type { EntryRead, MeasuringPointRead, UserRole } from '@/lib/types';
 import { server } from '@/tests/server';
 
 import { OverviewPage } from './OverviewPage';
@@ -41,6 +41,35 @@ export function mockWidth(initial: number): { resize: (width: number) => void } 
       act(() => lists.forEach((list) => list.dispatchEvent(new Event('change'))));
     },
   };
+}
+
+/** Messstelle mit einem zweiten Register „Nacht“. */
+export function withNight(mp: MeasuringPointRead): MeasuringPointRead {
+  return {
+    ...mp,
+    physical_meters: mp.physical_meters.map((meter) => ({
+      ...meter,
+      registers: meter.registers.flatMap((r) => [r, { ...r, id: r.id + 1, label: 'Nacht' }]),
+    })),
+  };
+}
+
+/** Messstelle, deren Register Lieferungen annimmt. */
+export function withDeliveries(mp: MeasuringPointRead): MeasuringPointRead {
+  return {
+    ...mp,
+    physical_meters: mp.physical_meters.map((meter) => ({
+      ...meter,
+      registers: meter.registers.map((r) => ({ ...r, accepts_deliveries: true })),
+    })),
+  };
+}
+
+/** Antwort, die erst `answer` gibt. */
+export function heldAnswer() {
+  let answer = (_: Response) => {};
+  const response = new Promise<Response>((resolve) => (answer = resolve));
+  return { handler: vi.fn(() => response), answer: (value: Response) => answer(value) };
 }
 
 /** Ablesung eines Registers für `GET /entries`. */
@@ -127,5 +156,9 @@ export function openOverview(entryPath = '/', role: UserRole = 'admin') {
   );
   return { ...view, hold, release, steps, user: userEvent.setup() };
 }
+
+/** Zeile der Monatstabelle. */
+export const row = (name: string) =>
+  within(screen.getByRole('table', { name: /Messstelle und Monat/ })).getByRole('link', { name });
 
 export const column = () => screen.getByRole('complementary', { name: 'Gewählte Messstelle' });

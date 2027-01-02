@@ -1,6 +1,6 @@
 /** Ablauf der Spalte: Speichern, Weitergehen, „Rückgängig“ und QR-Codes. */
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useLocation, useSearchParams } from 'react-router';
 
 import { HOME_PATH } from '@/components/shell/navItems';
@@ -15,22 +15,19 @@ import { useRecordData } from '@/features/recording/useRecordData';
 import { useUndoNotices } from '@/features/recording/useUndoNotices';
 import type { ScannedQr } from '@/features/scanner/parseScannedUrl';
 
-import type { OverviewItem } from './monthTable';
 import type { ColumnFocus } from './useColumnFocus';
-import { useDueWalk } from './useDueWalk';
+import { useDueWalk, type DueWalkSource } from './useDueWalk';
 
-export interface RecordColumnSource {
-  item: OverviewItem;
-  all: OverviewItem[];
-  due: OverviewItem[];
-  now: Date;
-  isUpToDate: boolean;
+export interface RecordColumnSource extends DueWalkSource {
   select: (mpId: number) => void;
   focus: ColumnFocus;
 }
 
+type CodeEnded = (target: number | null) => void;
+type Code = ReturnType<typeof useColumnCode>;
+
 /** Code aus Adresse oder Scanner, mit denselben Regeln wie auf der Seite „Erfassen“. */
-function useColumnCode(onEnded: (target: number | null) => void) {
+function useColumnCode(onEnded: CodeEnded) {
   const [params] = useSearchParams();
   const state: unknown = useLocation().state;
   const go = useCodeNavigation({
@@ -44,13 +41,13 @@ function useColumnCode(onEnded: (target: number | null) => void) {
 }
 
 /** „Rückgängig“: Der Zähler ist wieder offen, auch in einem Rundgang vom Handy. */
-function useColumnUndo(onUndone: (mpId: number) => void) {
+function useColumnUndo(onUndone: () => void) {
   const userId = useAuth().me?.id ?? null;
   const reopened = useRef(new Set<number>());
   const notices = useUndoNotices(({ mpId }) => {
     reopened.current.add(mpId);
     if (userId !== null) undoSaved(userId, mpId);
-    onUndone(mpId);
+    onUndone();
   });
   return {
     notices,
@@ -59,25 +56,22 @@ function useColumnUndo(onUndone: (mpId: number) => void) {
   };
 }
 
-export function useRecordColumn(source: RecordColumnSource) {
-  const { item, select, focus } = source;
-  const data = useRecordData(item.id);
-  const mp = data.points?.find(({ id }) => id === item.id);
-  const view: RecordView = mp ? { kind: 'form', mp } : { kind: 'loading' };
-  const walk = useDueWalk(source);
-  const undo = useColumnUndo(walk.markUndone);
-  const code = { ended: (target: number | null) => afterSave.onCodeEnded(target) };
-  const { go, qr, pending } = useColumnCode((target) => code.ended(target));
+type Walk = ReturnType<typeof useDueWalk>;
 
-  const isReady = view.kind === 'form' && !pending;
-  useEffect(() => {
-    if (isReady) focus.arrive();
-  }, [item.id, isReady, focus]);
+interface MoveOnSource extends Pick<RecordColumnSource, 'select' | 'focus'> {
+  view: RecordView;
+  walk: Walk;
+  isReopened: (mpId: number) => boolean;
+}
 
-  const afterSave = useMoveOnAfterSave({
+/** Code und Weitergehen brauchen einander: Ein Code hält das Weitergehen auf und beendet es. */
+function useCodeAndMoveOn({ view, walk, isReopened, select, focus }: MoveOnSource) {
+  const codeEnded = useRef<CodeEnded>(() => {});
+  const code = useColumnCode((target) => codeEnded.current(target));
+  const { onSaved, onCodeEnded } = useMoveOnAfterSave({
     view,
-    isReopened: undo.isReopened,
-    pending,
+    isReopened,
+    pending: code.pending,
     moveOn: ({ keepNotice }) => {
       if (walk.hasStopped) return;
       if (walk.next === null) {
@@ -85,31 +79,57 @@ export function useRecordColumn(source: RecordColumnSource) {
         return;
       }
       if (!keepNotice) {
-        qr.dismiss();
+        code.qr.dismiss();
         focus.expect();
       }
       select(walk.next);
     },
   });
+  useLayoutEffect(() => {
+    codeEnded.current = onCodeEnded;
+  });
+  return { code, onSaved };
+}
+
+/** Knöpfe zum Scannen. */
+const scanHandlers = ({ qr, go }: Code, focus: ColumnFocus) => ({
+  cancelScan: () => {
+    focus.expect();
+    qr.cancel();
+  },
+  handleScanned: (scanned: ScannedQr) => {
+    qr.dismiss();
+    go.toScanned(scanned);
+  },
+});
+
+export function useRecordColumn(source: RecordColumnSource) {
+  const { item, select, focus } = source;
+  const data = useRecordData(item.id);
+  const mp = data.points?.find(({ id }) => id === item.id);
+  const view: RecordView = mp ? { kind: 'form', mp } : { kind: 'loading' };
+  const walk = useDueWalk(source);
+  const undo = useColumnUndo(walk.restart);
+  const { isReopened } = undo;
+  const { code, onSaved } = useCodeAndMoveOn({ view, walk, isReopened, select, focus });
+
+  const isReady = view.kind === 'form' && !code.pending;
+  useEffect(() => {
+    if (isReady) focus.arrive();
+  }, [item.id, isReady, focus]);
 
   function handleSaved(group: SavedGroup, message: string) {
     undo.notices.onSaved(group, message);
     // Eine Lieferung ist keine Ablesung: Die Messstelle bleibt offen.
     if (group.readingIds.length + group.itemIds.length === 0) return;
     undo.forget(group.mpId);
-    walk.markSaved();
-    if (walk.wasDue) afterSave.onSaved(group.mpId);
-  }
-  function cancelScan() {
-    focus.expect();
-    qr.cancel();
-  }
-  function handleScanned(scanned: ScannedQr) {
-    qr.dismiss();
-    go.toScanned(scanned);
+    walk.restart();
+    if (walk.wasDue) onSaved(group.mpId);
   }
   return {
-    ...{ data, view, qr, go, pending, handleSaved, cancelScan, handleScanned },
+    ...{ data, view, handleSaved },
+    ...code,
+    ...scanHandlers(code, focus),
     undoNotices: undo.notices,
     isAllDone: walk.isAllDone,
     saveLabel: walk.wasDue && walk.next !== null ? 'Speichern und weiter' : 'Speichern',

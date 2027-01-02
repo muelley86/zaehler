@@ -1,16 +1,16 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo } from 'react';
 import type { ReactNode } from 'react';
 
 import { Pill, Skeleton, TypeBadge } from '@/components/ui';
 import { useAuth } from '@/features/auth/auth-context';
 import { MeasuringPointNotes } from '@/features/measuring-point-notes/MeasuringPointNotes';
-import { refreshOverview } from '@/features/overview/overviewStore';
 import { activeRegisters } from '@/features/overview/snapshotItems';
 import { formatDateDe } from '@/lib/format';
 import { describeMeterType } from '@/lib/meterLabels';
 import type { MeasuringPointRead, RegisterRead } from '@/lib/types';
 
 import { DeliveryForm } from './DeliveryForm';
+import type { FormState } from './formStore';
 import { ReadingsForm } from './ReadingsForm';
 import type { StoredReading } from './saveMessages';
 import { useRecordData } from './useRecordData';
@@ -73,7 +73,7 @@ export function ReadOnlyPanel({ mpId, data, hint }: ReadOnlyPanelProps) {
     <div className="space-y-4">
       <PanelHeader mp={mp} registers={activeRegisters(mp)} states={data.states} />
       {hint ? <p className="text-body text-secondary">{hint}</p> : null}
-      <MeasuringPointNotes key={mpId} mpId={mpId} variant="card" />
+      <MeasuringPointNotes key={mpId} mpId={mpId} variant="card" addVariant="tinted" />
     </div>
   );
 }
@@ -97,17 +97,9 @@ function PanelContent({ mp, data, suggestedMonth, saveLabel, onSaved }: PanelCon
     },
     [mpId, mpName, onSaved],
   );
-  // Hier statt im Formular: Der Wechsel zu „Lieferung“ verwirft sonst die Fotos.
   const { form, actions } = useRecordForm(key, { onSettled: reloadStates, onFinished });
-  const [mode, setMode] = useState<Mode>('reading');
   const registers = useMemo(() => activeRegisters(mp), [mp]);
   const refillable = registers.filter((register) => register.accepts_deliveries);
-
-  function handleDelivered() {
-    reloadStates();
-    void refreshOverview();
-    onFinished([], ''); // Die Lieferung meldet ihr Formular selbst.
-  }
 
   return (
     <div className="space-y-4">
@@ -115,9 +107,9 @@ function PanelContent({ mp, data, suggestedMonth, saveLabel, onSaved }: PanelCon
         {mp.transformer_factor !== null ? <FactorHint factor={mp.transformer_factor} /> : null}
         <MeasuringPointNotes mpId={mpId} variant="compact" />
       </PanelHeader>
-      {refillable.length > 0 ? <ModeSwitch mode={mode} onChange={setMode} /> : null}
-      {refillable.length > 0 && mode === 'delivery' ? (
-        <DeliveryForm registers={refillable} onSaved={handleDelivered} />
+      {refillable.length > 0 ? <ModeSwitch mode={form.mode} onChange={actions.showMode} /> : null}
+      {refillable.length > 0 && form.mode === 'delivery' ? (
+        <DeliveryForm registers={refillable} delivery={form.delivery} actions={actions} />
       ) : (
         <ReadingsForm
           {...{ userId, mp, registers, states, pendingRegisterIds, form, actions }}
@@ -128,7 +120,7 @@ function PanelContent({ mp, data, suggestedMonth, saveLabel, onSaved }: PanelCon
   );
 }
 
-type Mode = 'reading' | 'delivery';
+type Mode = FormState['mode'];
 
 function ModeSwitch({ mode, onChange }: { mode: Mode; onChange: (mode: Mode) => void }) {
   return (

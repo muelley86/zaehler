@@ -28,9 +28,12 @@ export const NOTE_MAX_LENGTH = 500;
 interface MeasuringPointNotesProps {
   mpId: number;
   variant: 'card' | 'compact';
+  /** Eingebettet ist „Speichern“ die Haupthandlung, nicht die Notiz. */
+  addVariant?: 'filled' | 'tinted';
 }
 
-export function MeasuringPointNotes({ mpId, variant }: MeasuringPointNotesProps) {
+export function MeasuringPointNotes(props: MeasuringPointNotesProps) {
+  const { mpId, variant, addVariant = variant === 'compact' ? 'tinted' : 'filled' } = props;
   const { me } = useAuth();
   const [notes, setNotes] = useState<MeasuringPointNoteRead[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -170,13 +173,7 @@ export function MeasuringPointNotes({ mpId, variant }: MeasuringPointNotesProps)
               Abbrechen
             </Button>
           ) : null}
-          {/* Eingebettet ist „Speichern“ die Haupthandlung. */}
-          <Button
-            type="submit"
-            variant={variant === 'compact' ? 'tinted' : 'filled'}
-            size="sm"
-            disabled={busy || !text.trim()}
-          >
+          <Button type="submit" variant={addVariant} size="sm" disabled={busy || !text.trim()}>
             {busy ? 'Speichere…' : 'Notiz hinzufügen'}
           </Button>
         </div>

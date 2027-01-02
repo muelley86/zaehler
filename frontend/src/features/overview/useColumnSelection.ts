@@ -1,6 +1,7 @@
 /**
  * Gewählte Messstelle für die Spalte rechts. Sie steht als `?mp=` in der Adresse;
- * fehlt sie dort, gilt die erste fällige, sonst die erste sichtbare. Diese Vorwahl
+ * fehlt sie dort, gilt die erste offene, sonst die erste sichtbare, sonst die erste
+ * überhaupt: Ohne Spalte blieben Code und Scanner stumm. Diese Vorwahl
  * bleibt dann stehen: Wechselte sie beim Aktualisieren, landete ein halb getippter
  * Stand beim falschen Zähler.
  */
@@ -22,8 +23,8 @@ interface SelectionSource {
   all: OverviewItem[];
   /** Was die Tabelle zeigt. */
   visible: OverviewItem[];
-  /** Davon die fälligen, in der Reihenfolge des Rundgangs. */
-  due: OverviewItem[];
+  /** Offene der gefilterten Auswahl, in der Reihenfolge des Rundgangs. */
+  open: OverviewItem[];
   filters: DashboardFilters;
   dueOnly: boolean;
   /** Die Spalte. */
@@ -44,14 +45,12 @@ export interface ColumnSelection {
 const firstRow = (items: OverviewItem[]): OverviewItem | undefined =>
   groupByLocation(items)[0]?.items[0];
 
-/** Auch Eingaben, die nicht im Formularspeicher stehen: Lieferung und Notiz zur Messstelle. */
-const hasOpenInput = (box: HTMLElement | null): boolean =>
-  [...(box?.querySelectorAll<HTMLInputElement>('input, textarea') ?? [])].some(
-    ({ value }) => value !== '',
-  );
+/** Die Notiz zur Messstelle steht nicht im Formularspeicher. */
+const hasOpenNote = (box: HTMLElement | null): boolean =>
+  [...(box?.querySelectorAll('textarea') ?? [])].some(({ value }) => value !== '');
 
 export function useColumnSelection(source: SelectionSource): ColumnSelection {
-  const { enabled, all, visible, due, filters, dueOnly, box } = source;
+  const { enabled, all, visible, open, filters, dueOnly, box } = source;
   const userId = useAuth().me?.id ?? null;
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -60,7 +59,7 @@ export function useColumnSelection(source: SelectionSource): ColumnSelection {
 
   const [preset, setPreset] = useState<number | null>(null);
   const addressed = byId(parseMpId(raw));
-  const first = enabled ? (due[0] ?? firstRow(visible) ?? null) : null;
+  const first = enabled ? (open[0] ?? firstRow(visible) ?? firstRow(all) ?? null) : null;
   const fallback = addressed ? null : (byId(preset) ?? first);
   if ((fallback?.id ?? null) !== preset) setPreset(fallback?.id ?? null);
 
@@ -71,7 +70,7 @@ export function useColumnSelection(source: SelectionSource): ColumnSelection {
   const leaveHidden = useLatestRef(() => {
     const target = firstRow(visible);
     if (!enabled || !isHidden || !target || params.has('token')) return;
-    if (hasUnsaved({ userId, mpId: item.id }) || hasOpenInput(box.current)) return;
+    if (hasUnsaved({ userId, mpId: item.id }) || hasOpenNote(box.current)) return;
     select(target.id);
   });
   // Nur wenn der Benutzer filtert: Ein Link oder ein Scan darf Ausgeblendetes öffnen.

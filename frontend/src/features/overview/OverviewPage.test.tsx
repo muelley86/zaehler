@@ -166,7 +166,7 @@ describe('Rundgang', () => {
     beginSave({ userId: 1, mpId: 5 }, '').finish({ values: { 51: '7' }, stored });
     mockDashboard({ items: [GAS] });
     renderOverview();
-    await lead('Alles abgelesen');
+    await lead('1 Zähler ist fällig');
     expect(button('Rundgang fortsetzen')).toBeInTheDocument();
   });
 

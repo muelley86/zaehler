@@ -1,6 +1,6 @@
 /** Monatstabelle: Aufbau, Zellzustände und Bedienung aus Sicht der Nutzer. */
 
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -70,6 +70,14 @@ const rowNamed = (name: RegExp) => screen.getByRole('row', { name });
 const cellsIn = (row: HTMLElement) => within(row).getAllByRole('cell');
 
 describe('Aufbau', () => {
+  it('der laufende Monat wechselt mit dem gemeinsamen Zeitpunkt', () => {
+    show([item()]);
+    expect(screen.getByText('Januar 2027, laufender Monat')).toBeInTheDocument();
+    vi.setSystemTime(new Date('2027-02-01T08:00'));
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(screen.queryByText(/laufender Monat/)).toBeNull();
+  });
+
   it('eine Tabelle mit Spaltenköpfen je Monat und Zeilenkopf je Messstelle', () => {
     show([item()]);
     expect(screen.getByRole('table', { name: /Verbrauch je Messstelle und Monat/ })).toBeVisible();

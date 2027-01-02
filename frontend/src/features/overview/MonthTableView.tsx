@@ -15,6 +15,7 @@ import { cx } from '@/components/ui/cx';
 import type { MonthGroup, MonthRow } from './monthTable';
 import { MonthTableRow, type SelectRow } from './MonthTableRow';
 import { monthKey, monthLabel } from './monthWindow';
+import { useNow } from './useOverview';
 
 interface MonthTableProps {
   groups: MonthGroup[];
@@ -119,7 +120,7 @@ function GroupRows(props: GroupRowsProps) {
 }
 
 function MonthHead({ months }: { months: string[] }) {
-  const currentMonth = monthKey(new Date());
+  const currentMonth = monthKey(useNow());
   const cell = 'sticky top-(--app-header) z-5 border-b border-border-strong bg-bg py-1.5';
   return (
     <thead>

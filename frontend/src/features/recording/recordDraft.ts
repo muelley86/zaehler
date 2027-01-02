@@ -8,11 +8,25 @@
 export type ReadingTime =
   { kind: 'now' } | { kind: 'at'; input: string } | { kind: 'monthEnd'; month: string };
 
+/** Angefangene Lieferung. */
+export interface DeliveryDraft {
+  /** `null`: das erste nachfüllbare Register. */
+  registerId: number | null;
+  amount: string;
+  /** datetime-local-String. */
+  at: string;
+  note: string;
+  /** Beim letzten Schreiben war sie unterwegs; ob sie ankam, ist offen. */
+  sending: boolean;
+}
+
 export interface RecordDraft {
   /** Register → Eingabe, wie getippt. */
   values: Record<number, string>;
   time: ReadingTime;
   note: string;
+  /** Fehlt ohne Menge und Notiz. */
+  delivery?: DeliveryDraft | undefined;
 }
 
 type JsonObject = Record<string, unknown>;
@@ -59,6 +73,14 @@ function parseValues(value: unknown): Record<number, string> | null {
   return values;
 }
 
+function parseDelivery(value: unknown): DeliveryDraft | null {
+  if (!isObject(value)) return null;
+  const { registerId, amount, at, note, sending } = value;
+  if (registerId !== null && typeof registerId !== 'number') return null;
+  if (typeof amount !== 'string' || typeof at !== 'string' || typeof note !== 'string') return null;
+  return { registerId, amount, at, note, sending: sending === true };
+}
+
 export function readDraft(userId: number, mpId: number, today: string): RecordDraft | null {
   const { drafts } = readSession(userId);
   const stored = isObject(drafts) ? drafts[mpId] : null;
@@ -66,15 +88,17 @@ export function readDraft(userId: number, mpId: number, today: string): RecordDr
   const values = parseValues(stored['values']);
   const time = parseTime(stored['time']);
   const note = stored['note'];
-  return values && time && typeof note === 'string' ? { values, time, note } : null;
+  const delivery = parseDelivery(stored['delivery']);
+  if (!values || !time || typeof note !== 'string') return null;
+  return { values, time, note, ...(delivery ? { delivery } : {}) };
 }
 
 export const isBlank = (values: Record<number, string>): boolean =>
   Object.values(values).every((raw) => raw.trim() === '');
 
 /** Der Zeitpunkt allein zählt nicht als Eingabe. */
-function isEmpty({ values, note }: RecordDraft): boolean {
-  return note.trim() === '' && isBlank(values);
+function isEmpty({ values, note, delivery }: RecordDraft): boolean {
+  return note.trim() === '' && isBlank(values) && delivery === undefined;
 }
 
 /** Leerer Entwurf → löschen. Entwürfe früherer Tage fallen dabei weg. */

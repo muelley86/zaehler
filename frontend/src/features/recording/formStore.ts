@@ -10,11 +10,14 @@
 
 import { todayIso } from '@/lib/format';
 
+import { deliveryDraft, hasDeliveryInput, openDelivery } from './deliveryState';
+import type { DeliveryState } from './deliveryState';
 import { clearRecordSession, isBlank, readDraft, writeDraft } from './recordDraft';
 import type { ReadingTime } from './recordDraft';
 import { markSaved } from './round';
 import { NO_MESSAGES, storedMessage } from './saveMessages';
 import type { Messages, StoredReading } from './saveMessages';
+import { clearStored } from './savedMarks';
 import type { SaveWarning } from './saveReadings';
 
 export interface FormKey {
@@ -47,6 +50,9 @@ export interface FormState {
   sentInput: string | null;
   /** Speichern läuft; das Formular ist gesperrt. */
   saving: boolean;
+  /** Gezeigt wird der Stand oder die Lieferung; beide behalten ihre Eingaben. */
+  mode: 'reading' | 'delivery';
+  delivery: DeliveryState;
 }
 
 type Change = (form: FormState) => Partial<FormState>;
@@ -103,6 +109,8 @@ function openForm({ userId, mpId }: FormKey): FormState {
     finished: [],
     sentInput: null,
     saving: false,
+    mode: draft?.delivery && isBlank(draft.values) ? 'delivery' : 'reading',
+    delivery: openDelivery(draft?.delivery),
   };
 }
 
@@ -120,12 +128,16 @@ function write(key: FormKey, form: FormState): void {
   forms.set(idOf(key), form);
   if (key.userId !== null) {
     const { values, note, day } = form;
-    writeDraft(key.userId, key.mpId, { values, note, time: storedTimeOf(form) }, day);
+    const delivery = deliveryDraft(form.delivery);
+    const draft = { values, note, time: storedTimeOf(form), delivery };
+    writeDraft(key.userId, key.mpId, draft, day);
   }
   emit();
 }
 
-const isOutdated = (form: FormState): boolean => !form.saving && form.day !== todayIso();
+const isSending = (form: FormState): boolean => form.saving || form.delivery.saving;
+
+const isOutdated = (form: FormState): boolean => !isSending(form) && form.day !== todayIso();
 
 /** Öffnet das Formular beim ersten Lesen; danach immer dasselbe Objekt. */
 export function readForm(key: FormKey): FormState {
@@ -161,14 +173,25 @@ export function editForm(key: FormKey, change: Change): void {
   });
 }
 
-/** Meldung ohne Speichern; lässt auch gestrige Eingaben stehen. */
-export function showMessages(key: FormKey, messages: Messages): void {
-  write(key, { ...readForm(key), messages });
+/** Ohne Eingabe des Benutzers; lässt auch gestrige Eingaben stehen. */
+export function updateForm(key: FormKey, change: Change): void {
+  const form = readForm(key);
+  write(key, { ...form, ...change(form) });
 }
+
+export const showMessages = (key: FormKey, messages: Messages): void =>
+  updateForm(key, () => ({ messages }));
 
 /** Ein Teil der Register ist gesichert, am Rest wartet noch ein Wert. */
 export const isHalfSaved = (key: FormKey): boolean =>
   (forms.get(idOf(key))?.stored.length ?? 0) > 0;
+
+/** Alle halb gespeicherten Messstellen des Benutzers von heute. */
+export const halfSavedIds = (userId: number | null): number[] =>
+  [...forms].flatMap(([id, form]) => {
+    const isOwn = id.startsWith(`${userId}:`);
+    return isOwn && form.stored.length > 0 && !isOutdated(form) ? [Number(id.split(':')[1])] : [];
+  });
 
 /** Ein Erfassen läuft: etwas ist gesichert oder unterwegs und noch nicht abgeholt. */
 export function isInProgress(key: FormKey): boolean {
@@ -183,14 +206,17 @@ export function hasUnsaved(key: FormKey): boolean {
   if (!form || isOutdated(form)) {
     return userId !== null && readDraft(userId, mpId, todayIso()) !== null;
   }
-  const { values, note, photos, warnings } = form;
+  const { values, note, photos, warnings, delivery } = form;
   const filled = !isBlank(values) || note.trim() !== '' || photos.length + warnings.length > 0;
-  return filled || isInProgress(key);
+  return filled || hasDeliveryInput(delivery) || delivery.saving || isInProgress(key);
 }
 
 export const isSaving = (key: FormKey): boolean => forms.get(idOf(key))?.saving ?? false;
 
 export const saveCount = (key: FormKey): number => saveCounts.get(idOf(key)) ?? 0;
+
+/** Ohne Ansicht hört niemand mehr auf das Ergebnis. */
+export const isWatched = (key: FormKey): boolean => watchers.has(idOf(key));
 
 /** Wie `SaveRun`: nach Abmelden oder Benutzerwechsel überholt. `end` gibt ihn frei. */
 export function userGuard(userId: number | null) {
@@ -229,6 +255,9 @@ export function endSavesOfOthers(userId: number | null): void {
     if (run.userId === userId) continue;
     runs.delete(id);
     forms.delete(id);
+  }
+  for (const [id, form] of forms) {
+    if (form.delivery.saving && !id.startsWith(`${userId}:`)) forms.delete(id);
   }
   for (const guard of guards) {
     if (guard.userId !== userId) guards.delete(guard);
@@ -310,7 +339,7 @@ export function forgetReport(key: FormKey): void {
 function releaseForm(key: FormKey): void {
   const id = idOf(key);
   const form = forms.get(id);
-  if (!form || runs.has(id)) return;
+  if (!form || isSending(form)) return;
   const halfDone = form.stored.length > 0;
   if (form.warnings.length > 0 || (halfDone && !isBlank(form.values))) return;
   // Feld geleert und gegangen: still abschließen, auch Notiz und Entwurf.
@@ -360,9 +389,11 @@ export function clearRecordForms(userId: number): void {
   for (const guard of guards) {
     if (guard.userId === userId) guards.delete(guard);
   }
+  clearStored(userId);
   clearRecordSession(userId);
 }
 
 export function resetRecordFormsForTests(): void {
+  clearStored(null);
   for (const entries of [forms, watchers, moving, left, runs, saveCounts, guards]) entries.clear();
 }

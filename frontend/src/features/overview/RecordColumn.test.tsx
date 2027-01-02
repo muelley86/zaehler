@@ -302,7 +302,10 @@ describe('Speichern', () => {
     await user.type(screen.getByRole('textbox', { name: /^Nacht/ }), '6');
     await user.click(button(SAVE_ON));
     await screen.findByRole('button', { name: 'Trotzdem speichern' });
-    await screen.findByRole('region', { name: '2 Zähler sind fällig' });
+    // Die Übersicht kennt den ersten Stand; am zweiten wartet noch ein Wert.
+    await waitFor(() =>
+      expect(screen.queryByRole('link', { name: 'Stand für Brunnen nachtragen' })).toBeNull(),
+    );
     await atPoint('Brunnen');
     await user.click(button('Trotzdem speichern'));
     await atPoint('Carport');

@@ -10,6 +10,7 @@ import { withoutStored } from './recordDraft';
 import { readingInput, readingTimeError } from './readingTime';
 import { NO_MESSAGES, messagesOf } from './saveMessages';
 import type { Messages, StoredReading } from './saveMessages';
+import { markStored } from './savedMarks';
 import { saveReadings } from './saveReadings';
 import type { ReadingEntry, SaveInput, SaveOutcome } from './saveReadings';
 
@@ -110,7 +111,10 @@ async function save(
     isCurrent: run.isCurrent,
   });
   const added = storedBy(outcome, pass);
-  if (added.length > 0) void refreshOverview();
+  if (added.length > 0) {
+    if (run.isCurrent()) markStored(submit.userId, submit.mp.id);
+    void refreshOverview();
+  }
   const stored = [...form.stored, ...added];
   // Beim ersten Stand gehen die Fotos der Reihe nach hinaus.
   const attached = [...new Set([...form.attached, ...photos.slice(0, outcome.photoCount)])];

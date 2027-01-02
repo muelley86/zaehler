@@ -33,7 +33,7 @@ function rangeLabel(months: string[]): string {
 export function MonthViewFrame({ view, children }: { view: MonthView; children: ReactNode }) {
   const { pages, overview, shown } = view;
   const { error } = overview;
-  const waiting = shown !== null && overview.items === null;
+  const waiting = shown !== null && shown.overview !== overview;
   return (
     <>
       <StaleDataHint
@@ -51,9 +51,9 @@ export function MonthViewFrame({ view, children }: { view: MonthView; children: 
   );
 }
 
-function busyLabel({ pages, overview }: MonthView): string | null {
+function busyLabel({ pages, overview, shown }: MonthView): string | null {
   if (!overview.refreshing) return null;
-  return overview.items === null ? `Lädt ${rangeLabel(pages.months)}…` : 'Aktualisiere…';
+  return shown?.overview !== overview ? `Lädt ${rangeLabel(pages.months)}…` : 'Aktualisiere…';
 }
 
 interface MonthPanelProps {
@@ -82,6 +82,11 @@ export function MonthPanel(props: MonthPanelProps) {
       {overview.snapshotOnly ? (
         <p role="note" className="text-body-sm text-secondary">
           Ohne Verbindung sind nur die Messstellen verfügbar, keine Monatswerte.
+        </p>
+      ) : null}
+      {overview.pointsOnly ? (
+        <p role="note" className="text-body-sm text-secondary">
+          Die Verbräuche fehlen, solange sich die Übersicht nicht laden lässt.
         </p>
       ) : null}
       <div>

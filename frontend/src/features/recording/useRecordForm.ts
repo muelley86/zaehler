@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
 
+import type { DeliveryInput } from './deliveryState';
 import {
   editForm,
   finishIfDone,
@@ -14,6 +15,7 @@ import {
 import type { FormKey, FormState } from './formStore';
 import { MAX_PHOTOS } from './PhotoPicker';
 import type { ReadingTime } from './recordDraft';
+import { editDelivery, showMode, submitDelivery, takeDelivered } from './saveDelivery';
 import type { StoredReading } from './saveMessages';
 
 /**
@@ -31,6 +33,9 @@ function actionsFor(key: FormKey) {
     removePhoto: (file: File) =>
       editForm(key, ({ photos }) => ({ photos: photos.filter((photo) => photo !== file) })),
     finishIfDone: (registerIds: number[]) => finishIfDone(key, registerIds),
+    showMode: (mode: FormState['mode']) => showMode(key, mode),
+    editDelivery: (change: Partial<DeliveryInput>) => editDelivery(key, change),
+    submitDelivery: (registerId: number) => submitDelivery(key, registerId),
   };
 }
 
@@ -39,7 +44,7 @@ export type FormActions = ReturnType<typeof actionsFor>;
 interface FormEvents {
   /** Ein Speichern ist zu Ende, auch eines, das eine frühere Instanz begonnen hat. */
   onSettled: () => void;
-  /** Das Erfassen ist vor dieser Ansicht fertig geworden; genau einmal. */
+  /** Das Erfassen ist vor dieser Ansicht fertig geworden; genau einmal. Ohne Stände: eine Lieferung. */
   onFinished: (stored: StoredReading[], message: string) => void;
 }
 
@@ -63,13 +68,19 @@ export function useRecordForm(
   }, [key]);
 
   // Als Aufräumfunktion: läuft, sobald `saving` endet.
-  const { saving, finished } = form;
+  const { saving, finished, delivery } = form;
   useEffect(() => (saving ? onSettled : undefined), [saving, onSettled]);
+  useEffect(() => (delivery.saving ? onSettled : undefined), [delivery.saving, onSettled]);
 
   useEffect(() => {
     if (finished.length === 0) return;
     const done = takeFinished(key);
     if (done) onFinished(done.stored, done.message);
   }, [finished, key, onFinished]);
+
+  // Die Lieferung meldet ihr Formular selbst.
+  useEffect(() => {
+    if (delivery.finished && takeDelivered(key)) onFinished([], '');
+  }, [delivery.finished, key, onFinished]);
   return { form, actions };
 }

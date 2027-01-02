@@ -10,11 +10,16 @@ import { NetworkError, api, errorMessage } from '@/lib/api';
 import { loadMasterDataSnapshot } from '@/lib/offline/masterData';
 import { latestPendingByRegister } from '@/lib/offline/outbox';
 import { SYNCED_EVENT, subscribeTransferred } from '@/lib/offline/syncEngine';
-import type { DashboardResponse, DashboardVirtualMeasuringPoint, Me } from '@/lib/types';
+import type {
+  DashboardResponse,
+  DashboardVirtualMeasuringPoint,
+  Me,
+  MeasuringPointRead,
+} from '@/lib/types';
 
 import type { OverviewItem } from './monthTable';
 import { dayKey, type MonthWindow } from './monthWindow';
-import { itemsFromSnapshot, mpIdByRegister } from './snapshotItems';
+import { itemsFromSnapshot, mpIdByRegister, pointsAsItems } from './snapshotItems';
 
 type Range = Pick<MonthWindow, 'from' | 'to'>;
 type User = Pick<Me, 'id' | 'role'>;
@@ -26,6 +31,8 @@ export interface OverviewEntry {
   servedAt: Date | null;
   fromCache: boolean;
   snapshotOnly: boolean;
+  /** Die Übersicht ist gescheitert: nur die Messstellen, `error` nennt den Grund. */
+  pointsOnly: boolean;
   refreshing: boolean;
   error: string | null;
   /** Nummer der Anfrage, von der die letzte frische Serverantwort stammt. */
@@ -41,6 +48,7 @@ export const EMPTY_ENTRY: OverviewEntry = {
   servedAt: null,
   fromCache: false,
   snapshotOnly: false,
+  pointsOnly: false,
   refreshing: false,
   error: null,
   asOf: 0,
@@ -96,6 +104,9 @@ export function subscribeOverview(listener: () => void): () => void {
 }
 
 export const readEntry = (range: Range): OverviewEntry | undefined => entries.get(keyOf(range));
+
+/** Was jetzt gespeichert ist, kennt erst eine später begonnene Anfrage (`asOf` größer). */
+export const nextMark = (): number => ++sequence;
 
 export const readOverlay = (): Overlay => overlay;
 
@@ -201,6 +212,25 @@ async function fromSnapshot({ id, role }: User): Promise<OverviewEntry | null> {
   };
 }
 
+/** Antwortet nur `/dashboard` nicht, lässt sich mit der Liste der Messstellen weiter erfassen. */
+async function fromPoints({ role }: User, request: number): Promise<OverviewEntry | null> {
+  try {
+    const { data, servedAt, fromCache } =
+      await api.getWithMeta<MeasuringPointRead[]>('/measuring-points');
+    return {
+      ...EMPTY_ENTRY,
+      items: pointsAsItems(data),
+      partial: role === 'recorder',
+      servedAt,
+      fromCache,
+      pointsOnly: true,
+      asOf: fromCache ? 0 : request,
+    };
+  } catch {
+    return null; // Gemeldet wird der Fehler der Übersicht.
+  }
+}
+
 /** Lehnt nie ab: Ein Fehler steht im Eintrag, die alten Zahlen bleiben. */
 async function fetchEntry(
   range: Range,
@@ -210,12 +240,14 @@ async function fetchEntry(
   try {
     return await fromServer(range, previous, request);
   } catch (err) {
-    const noServerData = previous.items === null || previous.snapshotOnly;
-    if (err instanceof NetworkError && noServerData && user !== null) {
-      const fallback = await fromSnapshot(user);
-      if (fallback) return fallback;
+    const error = errorMessage(err, LOAD_ERROR);
+    const noServerData = previous.items === null || previous.snapshotOnly || previous.pointsOnly;
+    if (noServerData && user !== null) {
+      const isOffline = err instanceof NetworkError;
+      const fallback = isOffline ? await fromSnapshot(user) : await fromPoints(user, request);
+      if (fallback) return { ...fallback, error: isOffline ? null : error };
     }
-    return { ...previous, refreshing: false, error: errorMessage(err, LOAD_ERROR), fetchedAt: 0 };
+    return { ...previous, refreshing: false, error, fetchedAt: 0 };
   }
 }
 
@@ -227,7 +259,9 @@ export function loadOverview(range: Range, force = false): Promise<void> {
   const id = ++sequence;
   latest.set(key, id);
   const previous = entries.get(key) ?? EMPTY_ENTRY;
-  write(key, { ...previous, refreshing: true, error: null });
+  // Ohne Verbräuche gilt die Meldung weiter, bis wieder welche da sind.
+  const error = previous.pointsOnly ? previous.error : null;
+  write(key, { ...previous, refreshing: true, error });
   const request = fetchEntry(range, previous, id).then((next) => {
     if (latest.get(key) !== id) return;
     inflight.delete(key);

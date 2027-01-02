@@ -21,7 +21,15 @@ import {
 import { resetOfflineDbForTests } from '@/lib/offline/db';
 import { server } from '@/tests/server';
 
-import { WIDE, entriesPage, entry, mockEntries, mockWidth, openOverview } from './columnTestSetup';
+import {
+  heldAnswer,
+  WIDE,
+  entriesPage,
+  entry,
+  mockEntries,
+  mockWidth,
+  openOverview,
+} from './columnTestSetup';
 import { clearOverview } from './overviewStore';
 import { mockDashboard } from './testSetup';
 
@@ -118,6 +126,24 @@ describe('Unter dem Formular', () => {
     expect(screen.getByText(/^44/)).toBeInTheDocument();
   });
 
+  it('eine überholte Antwort ersetzt die neuere nicht', async () => {
+    const old = heldAnswer();
+    mockEntries(() => old.handler());
+    const { user } = openOverview('/?mp=1');
+    await atPoint('Allgemein');
+    await waitFor(() => expect(old.handler).toHaveBeenCalled());
+    mockEntries(() => entriesPage([entry(2, 10, '55', RECENT)]));
+    await save(user, 'Speichern');
+    await screen.findByText(/^55/);
+    await act(async () => {
+      old.answer(entriesPage([entry(1, 10, '11', RECENT)]));
+      await old.handler();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(screen.queryByText(/^11/)).toBeNull();
+    expect(screen.getByText(/^55/)).toBeInTheDocument();
+  });
+
   it('lädt nach Speichern und „Rückgängig“ neu', async () => {
     const seen = mockEntries();
     const { user } = openOverview('/?mp=1');
@@ -150,6 +176,8 @@ describe('Ohne Formular', () => {
     await atPoint('Brunnen');
     expect(screen.getByText(/hat kein aktives Register/)).toBeInTheDocument();
     expect(screen.queryByTestId('save-bar')).toBeNull();
+    // Gelb ist nur der Knopf zum Speichern eines Standes.
+    expect(button('Notiz hinzufügen')).not.toHaveClass('bg-action');
   });
 
   it('verrechnete Messstellen führen zur Detailseite statt in die Spalte', async () => {

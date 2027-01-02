@@ -27,6 +27,7 @@ import { useRecordColumn, type RecordColumnSource } from './useRecordColumn';
 interface RecordColumnProps extends RecordColumnSource, Omit<ColumnSelection, 'item'> {
   box: RefObject<HTMLElement | null>;
   months: string[];
+  now: Date;
   /** Wie oft der Benutzer in der Tabelle gewählt hat: Der Hinweis zum Code gilt dann nicht mehr. */
   picks: number;
 }

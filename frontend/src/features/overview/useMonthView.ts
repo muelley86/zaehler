@@ -20,7 +20,9 @@ export interface MonthView {
 
 function useShown(months: string[], overview: Overview): ShownMonths | null {
   const [kept, setKept] = useState<ShownMonths | null>(null);
-  if (overview.items === null) return kept;
+  // Messstellen ohne Verbräuche ersetzen geladene Monate nicht.
+  const isPoorer = overview.pointsOnly && kept !== null && !kept.overview.pointsOnly;
+  if (overview.items === null || isPoorer) return kept;
   const shown = { months, overview };
   if (kept?.months !== months || kept.overview.items !== overview.items) setKept(shown);
   return shown;

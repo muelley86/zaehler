@@ -11,7 +11,8 @@
 - Übersicht (`features/overview/OverviewPage.tsx`, Startseite): was fällig ist, und der Weg in den Rundgang.
   Daten kommen aus `useOverview` (`GET /dashboard?granularity=month`, Zwölf-Monats-Fenster). Der Speicher
   (`overviewStore.ts`) ist mit der Zahl in der Leiste und „Erfassen“ gemeinsam, es gibt nur eine Anfrage je
-  Fenster. Ohne Netz dient das Stammdaten-Abbild: Fällige und Rundgang gehen, Monatswerte fehlen.
+  Fenster. Ohne Netz dient das Stammdaten-Abbild: Fällige und Rundgang gehen, Monatswerte fehlen. Scheitert nur
+  `/dashboard`, kommen die Messstellen ebenso aus `/measuring-points`, mit Meldung und „Erneut versuchen“.
   - **Kopf** (`DueHeader.tsx`): „3 Zähler sind fällig“, höchstens drei Orte, „Rundgang starten“. Gezählt wird die
     gefilterte Auswahl, ein Zusatz sagt das; die Zahl in der Leiste bleibt ungefiltert. Läuft heute schon ein
     Rundgang, heißt der Knopf „Rundgang fortsetzen“, daneben „Neu starten“. Er ist das einzige Gelb im Inhalt.
@@ -23,12 +24,14 @@
   - **Ab 1200 px** (`useIsWide`) steht rechts die Spalte `RecordColumn.tsx` mit demselben Formular wie „Erfassen“,
     darunter letzte Ablesungen und Verbrauch je Monat; Leser sehen Notizen statt des Formulars. Rundgang-Knopf
     und „Erfassen“ in der Leiste entfallen.
-    - `?mp=` nennt die gewählte Messstelle (`useColumnSelection.ts`). Ohne Angabe gilt die erste fällige, sonst die
-      erste Zeile; sie wechselt nie von selbst, solange die Seite offen ist. Blendet ein Filter die gewählte aus,
+    - `?mp=` nennt die gewählte Messstelle (`useColumnSelection.ts`). Ohne Angabe gilt die erste offene, sonst die
+      erste Zeile, sonst die erste überhaupt; sie wechselt nie von selbst, solange die Seite offen ist. Blendet ein Filter die gewählte aus,
       springt die Auswahl, außer dort steht noch eine Eingabe.
-    - Nach dem Speichern eines fälligen Zählers folgt der nächste fällige der gefilterten Auswahl (`useDueWalk.ts`).
+    - Nach dem Speichern eines fälligen Zählers folgt der nächste offene der gefilterten Auswahl (`useDueWalk.ts`).
+      Offen (`useOpenPoints.ts`) heißt fällig oder halb gespeichert, aber nicht gerade gespeichert (`savedMarks.ts`).
+      Halb gespeicherte zählen auch im Kopf und in der Leiste als fällig.
     - `/erfassen` führt ab 1200 px hierher (`RecordRoute.tsx`), darunter zieht eine angefangene Erfassung dorthin um
-      (`useMoveToRecordPage.ts`). `keepForm` erhält dabei Fotos und Zeitpunkt.
+      (`useMoveToRecordPage.ts`). `keepForm` erhält dabei Fotos, Zeitpunkt und eine angefangene Lieferung.
     - Die Spalte ist nie ein eigener Rollbereich. Ist sie höher als das Fenster, scrollt sie mit, bis ihr Ende
       erreicht ist.
 - Auswertungen (`features/analysis/AnalysisPage.tsx`, Route `/auswertungen`): drei Ansichten, in der

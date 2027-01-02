@@ -75,7 +75,7 @@ describe('Laufender Rundgang', () => {
     halfSave(5);
     mockDashboard({ items: [STROM, GAS] });
     renderOverview();
-    await lead('1 Zähler ist fällig');
+    await lead('2 Zähler sind fällig');
     fireEvent.click(button('Neu starten'));
     expect(readRound(1)?.order).toEqual([5, 7]);
   });
