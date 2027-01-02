@@ -10,6 +10,14 @@ Ab v1.0.0 wird dieses File **automatisch** von
 generiert. Manuelle Einträge bitte oberhalb der nächsten Tag-Zeile
 ergänzen, sonst werden sie beim nächsten Lauf überschrieben.
 
+## [2.103.0](https://github.com/muelley86/zaehler/compare/v2.102.6...v2.103.0) (2027-01-02)
+
+
+### Funktionen
+
+* **frontend:** Zeitraum wieder zentral im Menü, Monatstabelle folgt ihm ([5a3eae8](https://github.com/muelley86/zaehler/commit/5a3eae81082bd1d5419bf7972df7a47cd9f96bca))
+* **frontend:** Zeitraum wieder zentral im Menü, Monatstabelle folgt ihm ([3d79472](https://github.com/muelley86/zaehler/commit/3d7947298852a1ffb37a67fd1635c4f04b7ebbc0))
+
 ## [2.102.6](https://github.com/muelley86/zaehler/compare/v2.102.5...v2.102.6) (2027-01-02)
 
 
