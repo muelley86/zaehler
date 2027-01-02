@@ -18,6 +18,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router';
 import { Camera, X } from 'lucide-react';
 
@@ -77,6 +78,24 @@ function isIphoneChrome(): boolean {
   if (typeof navigator === 'undefined') return false;
   const ua = navigator.userAgent;
   return /CriOS\//.test(ua) && /iPhone|iPad|iPod/.test(ua);
+}
+
+/** Die Bibliothek lehnt mit einem Text ab, nicht mit einem `Error`: deshalb zählt nur der Text. */
+function cameraErrorText(err: unknown): string {
+  const reason = err instanceof Error ? `${err.name} ${err.message}` : String(err);
+  if (!window.isSecureContext) {
+    return 'Der Browser gibt die Kamera nur über eine sichere Verbindung frei. Öffne die App über https.';
+  }
+  if (/notallowed|permission|denied/i.test(reason)) {
+    return 'Kamerazugriff verweigert. Gib die Kamera für diese Seite in den Browser-Einstellungen frei. Auf dem iPhone: Einstellungen → Apps → Browser (Safari/Chrome) → Kamera.';
+  }
+  if (/notfound|overconstrained|no.*camera/i.test(reason)) {
+    return 'Keine Kamera gefunden. Zum Scannen braucht dieses Gerät eine Kamera, am einfachsten geht es mit dem Handy.';
+  }
+  if (/notreadable/i.test(reason)) {
+    return 'Die Kamera ist belegt. Schließe andere Programme, die sie benutzen, und versuche es erneut.';
+  }
+  return 'Die Kamera konnte nicht gestartet werden.';
 }
 
 interface QrScanSheetProps {
@@ -299,19 +318,11 @@ export function QrScanSheet({ open, onClose, onScanned }: QrScanSheetProps) {
       } catch (err) {
         if (cancelled) return;
         setStarting(false);
-        // Original-Fehler in die Console — der UI-Banner zeigt sonst nur
-        // einen Fallback-Text und die echte Ursache (z. B. „Failed to
+        // Original-Fehler in die Console — der Dialog zeigt nur die Erklärung, und die echte Ursache (z. B. „Failed to
         // fetch dynamically imported module" oder „OverconstrainedError")
         // bleibt unsichtbar.
         console.error('[QrScanSheet] start failed', err);
-        const rawMsg = err instanceof Error ? err.message : String(err);
-        const msg =
-          err instanceof Error && /permission|denied|notallowed/i.test(err.message)
-            ? 'Kamerazugriff verweigert. Auf iPhone: Einstellungen → Apps → Browser (Safari/Chrome) → Kamera aktivieren. Sonst: in den Browser-Einstellungen freigeben.'
-            : err instanceof Error && /notfound|no.*camera/i.test(err.message)
-              ? 'Keine Kamera erkannt. Bitte Messstelle manuell auswählen.'
-              : `Scanner konnte nicht gestartet werden: ${rawMsg}. Bitte Messstelle manuell auswählen.`;
-        setError(msg);
+        setError(cameraErrorText(err));
       }
     })();
 
@@ -343,7 +354,8 @@ export function QrScanSheet({ open, onClose, onScanned }: QrScanSheetProps) {
 
   if (!open) return null;
 
-  return (
+  // An `body`: In der klebenden Spalte der Übersicht läge der Tabellenkopf sonst über dem Scanner.
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
@@ -386,6 +398,23 @@ export function QrScanSheet({ open, onClose, onScanned }: QrScanSheetProps) {
           </div>
         ) : null}
 
+        {error ? (
+          <div className="absolute inset-0 flex items-center justify-center p-4">
+            <div className="max-w-md space-y-4 rounded-card border-hairline border-white/20 bg-white/5 p-5 text-center text-white">
+              <p role="alert" className="text-body">
+                {error} Du kannst die Messstelle auch von Hand auswählen.
+              </p>
+              <button
+                type="button"
+                onClick={() => onCloseRef.current()}
+                className="h-11 rounded-pill bg-white/15 px-5 text-body font-semibold transition-colors hover:bg-white/25"
+              >
+                Schließen
+              </button>
+            </div>
+          </div>
+        ) : null}
+
         {unknownDecoded ? (
           <div
             data-testid="qr-scan-unknown"
@@ -397,11 +426,7 @@ export function QrScanSheet({ open, onClose, onScanned }: QrScanSheetProps) {
       </div>
 
       <div className="px-4 pt-3 pb-[env(safe-area-inset-bottom)] text-center text-caption text-white/80">
-        {error ? (
-          <div className="mx-auto max-w-md rounded-card border-hairline border-white/20 bg-white/5 p-3 text-white">
-            {error}
-          </div>
-        ) : (
+        {error ? null : (
           <div className="space-y-1">
             <div>QR-Code in den Sucher halten — die App öffnet die richtige Maske automatisch.</div>
             <div className="text-white/50">
@@ -411,6 +436,7 @@ export function QrScanSheet({ open, onClose, onScanned }: QrScanSheetProps) {
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
