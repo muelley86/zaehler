@@ -17,6 +17,7 @@ import { Suspense, lazy } from 'react';
 import type { JSX, ReactNode } from 'react';
 
 import { AppShell } from '@/components/AppShell';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { PageSkeleton } from '@/components/ui';
 import { canRecord } from '@/lib/permissions';
 import { useAuth } from '@/features/auth/auth-context';
@@ -258,96 +259,102 @@ export function App() {
 
   return (
     <AppShell>
-      <Suspense fallback={<RouteFallback />}>
-        <Routes>
-          <Route path="/" element={<OverviewPage />} />
-          <Route
-            path="/erfassen"
-            element={
-              <RecorderOnly>
-                <RecordRoute>
-                  <RecordPage />
-                </RecordRoute>
-              </RecorderOnly>
-            }
-          />
-          <Route path="/q/:token" element={<QrShortRedirect />} />
-          <Route path="/erfassungen" element={<ReadingsListPage />} />
-          <Route path="/auswertungen" element={<AnalysisPage />} />
-          {/* Detail einer verrechneten Messstelle — kein AdminOnly: das
-              Backend liefert 404, wenn der Recorder keinen Vollzugriff hat. */}
-          <Route path="/verrechnung/:id" element={<VirtualPointDetailPage />} />
-          <Route path="/sync" element={<PendingSyncPage />} />
-          <Route path="/mehr" element={<MorePage />} />
-          <Route path="/passwort-aendern" element={<ChangePasswordPage />} />
-          {/* Nach der erzwungenen Einrichtung steht diese Adresse noch im Browser. */}
-          <Route path="/2fa-einrichten" element={<Navigate to="/" replace />} />
-
-          {/* Abrechnungsmodul: Admins und Benutzer mit dem Merkmal „darf abrechnen". Eigener
-              Block, damit das Merkmal nicht die uebrige Verwaltung oeffnet. */}
-          <Route
-            path="/admin"
-            element={
-              <BillingOnly>
-                <AdminLayout />
-              </BillingOnly>
-            }
-          >
-            <Route path="abrechnungskreise" element={<BillingCirclesAdminPage />} />
-            <Route path="abrechnungskreise/:id" element={<BillingCircleDetailPage />} />
-            <Route path="abrechnungskreise/:id/assistent" element={<BillingAssistantPage />} />
-            <Route path="abrechnungskreise/:id/vergleich" element={<BillingComparePage />} />
-            <Route path="abrechnungskreise/:id/laeufe/:runId" element={<BillingRunDetailPage />} />
+      {/* Innerhalb des Rahmens: Die Navigation bleibt bedienbar. */}
+      <ErrorBoundary resetKey={location.key}>
+        <Suspense fallback={<RouteFallback />}>
+          <Routes>
+            <Route path="/" element={<OverviewPage />} />
             <Route
-              path="abrechnungskreise/:id/laeufe/:runId/anhang"
-              element={<BillingAttachmentPage />}
+              path="/erfassen"
+              element={
+                <RecorderOnly>
+                  <RecordRoute>
+                    <RecordPage />
+                  </RecordRoute>
+                </RecorderOnly>
+              }
             />
-          </Route>
+            <Route path="/q/:token" element={<QrShortRedirect />} />
+            <Route path="/erfassungen" element={<ReadingsListPage />} />
+            <Route path="/auswertungen" element={<AnalysisPage />} />
+            {/* Detail einer verrechneten Messstelle — kein AdminOnly: das
+              Backend liefert 404, wenn der Recorder keinen Vollzugriff hat. */}
+            <Route path="/verrechnung/:id" element={<VirtualPointDetailPage />} />
+            <Route path="/sync" element={<PendingSyncPage />} />
+            <Route path="/mehr" element={<MorePage />} />
+            <Route path="/passwort-aendern" element={<ChangePasswordPage />} />
+            {/* Nach der erzwungenen Einrichtung steht diese Adresse noch im Browser. */}
+            <Route path="/2fa-einrichten" element={<Navigate to="/" replace />} />
 
-          {/* Admin-Bereich. Sub-Pages rendern unter dem AdminLayout-Outlet. */}
-          <Route
-            path="/admin"
-            element={
-              <AdminOnly>
-                <AdminLayout />
-              </AdminOnly>
-            }
-          >
-            <Route index element={<AdminHubPage />} />
-            <Route path="messstellen" element={<MeasuringPointsAdminPage />} />
-            <Route path="messstellen/:id" element={<MeasuringPointDetailPage />} />
-            <Route path="standorte" element={<LocationsAdminPage />} />
-            <Route path="standorte/:id" element={<LocationDetailPage />} />
-            <Route path="hauptstandorte" element={<MainLocationsAdminPage />} />
-            <Route path="hauptstandorte/:id" element={<MainLocationDetailPage />} />
-            <Route path="eigentuemer" element={<OwnersAdminPage />} />
-            <Route path="eigentuemer/:id" element={<OwnerDetailPage />} />
-            <Route path="lieferanten" element={<SuppliersAdminPage />} />
-            <Route path="lieferanten/:id" element={<SupplierDetailPage />} />
-            <Route path="mieter" element={<MietersAdminPage />} />
-            <Route path="mieter/:id" element={<MieterDetailPage />} />
-            <Route path="verrechnung" element={<VirtualPointsAdminPage />} />
-            <Route path="benutzer" element={<UsersAdminPage />} />
-            <Route path="qr-codes" element={<QrCodesAdminPage />} />
-            <Route path="import" element={<ImportReadingsPage />} />
-            <Route path="audit" element={<AuditLogPage />} />
-            <Route path="system" element={<SystemAdminPage />} />
-            {/* Frühere Platzhalter-Seite; alte Lesezeichen landen auf der Übersicht. */}
-            <Route path="sessions" element={<Navigate to="/admin" replace />} />
-          </Route>
+            {/* Abrechnungsmodul: Admins und Benutzer mit dem Merkmal „darf abrechnen". Eigener
+              Block, damit das Merkmal nicht die uebrige Verwaltung oeffnet. */}
+            <Route
+              path="/admin"
+              element={
+                <BillingOnly>
+                  <AdminLayout />
+                </BillingOnly>
+              }
+            >
+              <Route path="abrechnungskreise" element={<BillingCirclesAdminPage />} />
+              <Route path="abrechnungskreise/:id" element={<BillingCircleDetailPage />} />
+              <Route path="abrechnungskreise/:id/assistent" element={<BillingAssistantPage />} />
+              <Route path="abrechnungskreise/:id/vergleich" element={<BillingComparePage />} />
+              <Route
+                path="abrechnungskreise/:id/laeufe/:runId"
+                element={<BillingRunDetailPage />}
+              />
+              <Route
+                path="abrechnungskreise/:id/laeufe/:runId/anhang"
+                element={<BillingAttachmentPage />}
+              />
+            </Route>
 
-          {/* Legacy-Redirects: alte Top-Level-Admin-URLs leben als
+            {/* Admin-Bereich. Sub-Pages rendern unter dem AdminLayout-Outlet. */}
+            <Route
+              path="/admin"
+              element={
+                <AdminOnly>
+                  <AdminLayout />
+                </AdminOnly>
+              }
+            >
+              <Route index element={<AdminHubPage />} />
+              <Route path="messstellen" element={<MeasuringPointsAdminPage />} />
+              <Route path="messstellen/:id" element={<MeasuringPointDetailPage />} />
+              <Route path="standorte" element={<LocationsAdminPage />} />
+              <Route path="standorte/:id" element={<LocationDetailPage />} />
+              <Route path="hauptstandorte" element={<MainLocationsAdminPage />} />
+              <Route path="hauptstandorte/:id" element={<MainLocationDetailPage />} />
+              <Route path="eigentuemer" element={<OwnersAdminPage />} />
+              <Route path="eigentuemer/:id" element={<OwnerDetailPage />} />
+              <Route path="lieferanten" element={<SuppliersAdminPage />} />
+              <Route path="lieferanten/:id" element={<SupplierDetailPage />} />
+              <Route path="mieter" element={<MietersAdminPage />} />
+              <Route path="mieter/:id" element={<MieterDetailPage />} />
+              <Route path="verrechnung" element={<VirtualPointsAdminPage />} />
+              <Route path="benutzer" element={<UsersAdminPage />} />
+              <Route path="qr-codes" element={<QrCodesAdminPage />} />
+              <Route path="import" element={<ImportReadingsPage />} />
+              <Route path="audit" element={<AuditLogPage />} />
+              <Route path="system" element={<SystemAdminPage />} />
+              {/* Frühere Platzhalter-Seite; alte Lesezeichen landen auf der Übersicht. */}
+              <Route path="sessions" element={<Navigate to="/admin" replace />} />
+            </Route>
+
+            {/* Legacy-Redirects: alte Top-Level-Admin-URLs leben als
               clientseitige 301-Hops weiter. */}
-          <Route path="/messstellen" element={<Navigate to="/admin/messstellen" replace />} />
-          <Route path="/messstellen/:id" element={<LegacyMpDetailRedirect />} />
-          <Route path="/standorte" element={<Navigate to="/admin/standorte" replace />} />
-          <Route path="/benutzer" element={<Navigate to="/admin/benutzer" replace />} />
-          <Route path="/qr-codes" element={<Navigate to="/admin/qr-codes" replace />} />
-          <Route path="/audit" element={<Navigate to="/admin/audit" replace />} />
+            <Route path="/messstellen" element={<Navigate to="/admin/messstellen" replace />} />
+            <Route path="/messstellen/:id" element={<LegacyMpDetailRedirect />} />
+            <Route path="/standorte" element={<Navigate to="/admin/standorte" replace />} />
+            <Route path="/benutzer" element={<Navigate to="/admin/benutzer" replace />} />
+            <Route path="/qr-codes" element={<Navigate to="/admin/qr-codes" replace />} />
+            <Route path="/audit" element={<Navigate to="/admin/audit" replace />} />
 
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </Suspense>
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
+      </ErrorBoundary>
     </AppShell>
   );
 }

@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { Trash2 } from 'lucide-react';
 
 import { Button, Sheet, TextField, askConfirm } from '@/components/ui';
+import { refreshOverview } from '@/features/overview/overviewStore';
 import { ApiError, api, errorMessage } from '@/lib/api';
 import { formatDateTimeDe, formatDe, localInputToIso, nowForInput, parseDe } from '@/lib/format';
 import type { DeliveryRead, RegisterRead } from '@/lib/types';
@@ -50,6 +51,7 @@ export function DeliveriesSheet({
       setNote('');
       setDeliveryAt(nowForInput());
       setTick((t) => t + 1);
+      void refreshOverview();
     } catch (err) {
       if (err instanceof ApiError) setError(err.problem.detail ?? err.problem.title);
       else if (err instanceof RangeError) setError(err.message);
@@ -68,7 +70,9 @@ export function DeliveriesSheet({
       run: () => api.delete<void>(`/deliveries/${delivery.id}`),
       errorText: 'Löschen fehlgeschlagen.',
     });
-    if (deleted) setTick((t) => t + 1);
+    if (!deleted) return;
+    setTick((t) => t + 1);
+    void refreshOverview();
   }
 
   const totalRefilled = items.reduce((acc, d) => acc + Number(d.amount), 0);

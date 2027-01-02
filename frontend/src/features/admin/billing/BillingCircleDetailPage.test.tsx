@@ -116,8 +116,9 @@ describe('BillingCircleDetailPage', () => {
       http.delete('/api/v1/billing-circles/1', () => new HttpResponse(null, { status: 204 })),
     );
     renderWithRouter(<BillingCircleDetailPage />);
-    const [button] = await screen.findAllByRole('button', { name: 'Löschen' });
-    if (button) fireEvent.click(button);
+    fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Abrechnungskreis löschen' }));
+    expect(await screen.findByText(/keine Positionen, Rechnungen/)).toBeInTheDocument();
     await answerDialog(/Abrechnungskreis .* löschen\?/, 'Löschen');
     await waitFor(() =>
       expect(navigate).toHaveBeenCalledWith('/admin/abrechnungskreise', { replace: true }),

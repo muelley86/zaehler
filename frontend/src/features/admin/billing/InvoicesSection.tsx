@@ -41,6 +41,7 @@ export function InvoicesSection({ circleId }: { circleId: number }) {
   async function remove(inv: BillingInvoiceRead) {
     const deleted = await askConfirm({
       title: `Rechnung ${inv.nummer} löschen?`,
+      text: 'Die ausgelesenen Werte und die PDF-Datei werden mit gelöscht. Gehört schon eine Abrechnung dazu, lässt sich die Rechnung nicht löschen.',
       confirmLabel: 'Löschen',
       destructive: true,
       run: () => api.delete<void>(`/billing-circles/${circleId}/invoices/${inv.id}`),

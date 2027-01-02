@@ -169,9 +169,21 @@ export function BillingAttachmentPage() {
         </Button>
       </div>
 
-      {data.empfaenger.map((e) => (
-        <Blatt key={e.owner_name} head={head} summary={summary} recipient={e} />
-      ))}
+      {/* Das Blatt behält sein Druckmaß; am schmalen Bildschirm rollt es für sich statt am Rand
+          abgeschnitten zu werden. Im Druck hebt DRUCK_CSS den Rollbereich auf. */}
+      <p className="mb-2 text-caption text-tertiary xl:hidden">
+        Passt ein Blatt nicht auf den Bildschirm, lässt es sich seitlich verschieben.
+      </p>
+      <div
+        role="region"
+        aria-label="Abrechnungsblätter"
+        tabIndex={0}
+        className="overflow-x-auto pb-2"
+      >
+        {data.empfaenger.map((e) => (
+          <Blatt key={e.owner_name} head={head} summary={summary} recipient={e} />
+        ))}
+      </div>
     </div>
   );
 }

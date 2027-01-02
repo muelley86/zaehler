@@ -13,6 +13,7 @@ import { getOfflineDb, resetOfflineDbForTests } from '@/lib/offline/db';
 import { discardItem, enqueueGroup, listItems, updateItem } from '@/lib/offline/outbox';
 import { SYNCED_EVENT, runSync } from '@/lib/offline/syncEngine';
 import type { DashboardMeasuringPoint, UserRole } from '@/lib/types';
+import { api } from '@/lib/api';
 import { FROM_CACHE_HEADER } from '@/lib/offline/apiCache';
 import { server } from '@/tests/server';
 
@@ -526,5 +527,43 @@ describe('übertragene Stände', () => {
     mockCached(due);
     const second = renderHook(() => useDueCount(true), { wrapper: as(1) });
     await waitFor(() => expect(second.result.current).toBe(1));
+  });
+});
+
+describe('Änderungen in der Verwaltung', () => {
+  it.each([
+    ['Ableseintervall', 'patch', '/measuring-points/3'],
+    ['Zählerwechsel', 'post', '/measuring-points/3/replace-meter'],
+    ['Messstelle löschen', 'delete', '/measuring-points/3'],
+    ['Register', 'patch', '/registers/9'],
+    ['Standort', 'patch', '/locations/2'],
+    ['Import', 'post', '/imports/readings/commit'],
+  ] as const)('lädt nach „%s“ sofort neu', async (_name, method, path) => {
+    const urls = mockDashboard();
+    server.use(http.all(`/api/v1${path}`, () => HttpResponse.json({})));
+    const { result } = renderHook(() => useOverview(WINDOW), { wrapper: as(7, 'admin') });
+    await waitFor(() => expect(result.current.items).not.toBeNull());
+    expect(urls).toHaveLength(1);
+    await act(async () => {
+      await api[method](path);
+    });
+    await waitFor(() => expect(urls).toHaveLength(2));
+  });
+
+  it.each([
+    ['gescheitert', '/measuring-points/3', 409],
+    ['Notiz', '/measuring-points/3/notes', 200],
+    ['Abrechnung', '/billing-circles/1/runs', 200],
+  ])('lädt nicht neu: %s', async (_name, path, status) => {
+    const urls = mockDashboard();
+    server.use(
+      http.post(`/api/v1${path}`, () => HttpResponse.json({ title: 'x', status }, { status })),
+    );
+    const { result } = renderHook(() => useOverview(WINDOW), { wrapper: as(7, 'admin') });
+    await waitFor(() => expect(result.current.items).not.toBeNull());
+    await act(async () => {
+      await api.post(path).catch(() => undefined);
+    });
+    expect(urls).toHaveLength(1);
   });
 });

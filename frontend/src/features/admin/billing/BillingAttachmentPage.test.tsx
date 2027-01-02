@@ -186,6 +186,17 @@ describe('BillingAttachmentPage', () => {
     await waitFor(() => expect(inhalt.dataset.zoom).toBe(erwartet));
   });
 
+  it('stellt die Blätter in einen Rollbereich, damit am Handy nichts abgeschnitten ist', async () => {
+    server.use(
+      http.get('/api/v1/billing-circles/1/runs/7/anhang', () => HttpResponse.json(ANHANG)),
+    );
+    renderWithRouter(<BillingAttachmentPage />);
+
+    const region = await screen.findByRole('region', { name: 'Abrechnungsblätter' });
+    expect(within(region).getByLabelText('Abrechnungsblatt Muster A KG')).toBeInTheDocument();
+    expect(region).toHaveAttribute('tabindex', '0');
+  });
+
   it('weist auf den Entwurf hin', async () => {
     server.use(
       http.get('/api/v1/billing-circles/1/runs/7/anhang', () =>

@@ -13,6 +13,7 @@ import { useState } from 'react';
 import type { ChangeEvent, ReactNode } from 'react';
 
 import { Button, LargeTitle, RowGroup, Section } from '@/components/ui';
+import { refreshOverview } from '@/features/overview/overviewStore';
 import { ApiError, api } from '@/lib/api';
 import type { RestoreCommitResponse, RestorePreviewResponse } from '@/lib/types';
 
@@ -86,6 +87,8 @@ function RestoreSection() {
       const res = await api.post<RestoreCommitResponse>(`/restore/${preview.token}/commit`);
       setResult(res);
       setPreview(null);
+      // Ist die Sitzung ungültig, führte die Anfrage zur Anmeldung und die Meldung wäre weg.
+      if (!res.relogin_required) void refreshOverview();
     } catch (err: unknown) {
       setError(errorMessage(err));
     } finally {

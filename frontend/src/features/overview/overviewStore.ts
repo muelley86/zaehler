@@ -10,6 +10,7 @@ import { NetworkError, api, errorMessage } from '@/lib/api';
 import { loadMasterDataSnapshot } from '@/lib/offline/masterData';
 import { latestPendingByRegister } from '@/lib/offline/outbox';
 import { SYNCED_EVENT, subscribeTransferred } from '@/lib/offline/syncEngine';
+import { subscribeWrites } from '@/lib/writeEvents';
 import type {
   DashboardResponse,
   DashboardVirtualMeasuringPoint,
@@ -57,6 +58,12 @@ export const EMPTY_ENTRY: OverviewEntry = {
 
 const MAX_WINDOWS = 3;
 const FRESH_MS = 30_000;
+/**
+ * Änderungen, von denen die Übersicht abhängt. Notizen zeigt sie nicht. Stände und
+ * Lieferungen fehlen hier: Wer sie ändert, ruft `refreshOverview` nach seinem Ablauf auf.
+ */
+const AFFECTS_OVERVIEW =
+  /^\/(measuring-points(?!.*\/notes$)|physical-meters|registers(?!.*\/deliveries$)|virtual-measuring-points|locations|main-locations|owners|suppliers|mieters|imports\/readings\/commit)(\/|$)/;
 const LOAD_ERROR = 'Konnte Daten nicht laden.';
 
 /** Einfüge-Reihenfolge = zuletzt benutzt am Ende. */
@@ -293,7 +300,7 @@ export function watchOverview(range: Range, nextUser: User): () => void {
   };
 }
 
-/** Nach Speichern, Rückgängig und Synchronisation. */
+/** Nach Speichern, Rückgängig, Synchronisation und Änderungen in der Verwaltung. */
 export async function refreshOverview(): Promise<void> {
   for (const [key, entry] of entries) {
     const shown = mounted.has(key);
@@ -322,6 +329,10 @@ export function clearOverview(): void {
 
 subscribeTransferred(({ userId, registerId, readingAt }) => {
   transfers = [...transfers, { userId, registerId, readingAt, mark: ++sequence }];
+});
+
+subscribeWrites((path) => {
+  if (AFFECTS_OVERVIEW.test(path)) void refreshOverview();
 });
 
 if (typeof window !== 'undefined') {

@@ -19,6 +19,7 @@ import './styles/fonts.css';
 import 'leaflet/dist/leaflet.css';
 
 import { App } from './App';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { DialogHost } from './components/ui';
 import { AuthProvider } from './features/auth/AuthProvider';
 import { OnlineStatusProvider } from './features/offline/OnlineStatusProvider';
@@ -33,16 +34,19 @@ if (!container) {
 
 createRoot(container).render(
   <StrictMode>
-    <BrowserRouter>
-      <AuthProvider>
-        <OnlineStatusProvider>
-          <FilterPrefsProvider>
-            <App />
-            <DialogHost />
-          </FilterPrefsProvider>
-        </OnlineStatusProvider>
-      </AuthProvider>
-    </BrowserRouter>
+    {/* Auffangnetz für alles außerhalb der Seiten: Rahmen, Anmeldung, Dialoge. */}
+    <ErrorBoundary>
+      <BrowserRouter>
+        <AuthProvider>
+          <OnlineStatusProvider>
+            <FilterPrefsProvider>
+              <App />
+              <DialogHost />
+            </FilterPrefsProvider>
+          </OnlineStatusProvider>
+        </AuthProvider>
+      </BrowserRouter>
+    </ErrorBoundary>
   </StrictMode>,
 );
 

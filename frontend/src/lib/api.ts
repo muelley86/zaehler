@@ -11,6 +11,7 @@ import { FROM_CACHE_HEADER } from './offline/apiCache';
 import { reportOffline, reportOnline } from './offline/connectivity';
 import { problemDetailDe, problemTitleDe } from './problemTitles';
 import type { ProblemDetails } from './types';
+import { reportWrite } from './writeEvents';
 
 const API_BASE = '/api/v1';
 
@@ -168,7 +169,9 @@ function buildRequestInit(options: RequestOptions): RequestInit {
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const resp = await fetchWithConnectivity(`${API_BASE}${path}`, buildRequestInit(options));
-  return parseJsonResponse<T>(resp, path);
+  const data = await parseJsonResponse<T>(resp, path);
+  if (options.method !== undefined) reportWrite(path);
+  return data;
 }
 
 async function upload<T>(path: string, method: 'PUT' | 'POST', formData: FormData): Promise<T> {
