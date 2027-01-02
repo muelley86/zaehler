@@ -43,6 +43,9 @@ MeterDate = Annotated[date, Field(ge=EARLIEST_DATE), AfterValidator(_not_in_futu
 #: Abgelesener Stand.
 MeterValue = Annotated[Decimal, Field(ge=0, lt=MAX_METER_VALUE)]
 
+#: End- und Anfangsstand beim Zaehlertausch, nur nach oben begrenzt.
+SwapValue = Annotated[DecimalStr, Field(lt=MAX_METER_VALUE)]
+
 
 # Ohne diese Validierung quittiert die API eine lange Passphrase mit HTTP 500
 # statt einer feldbezogenen 422 — ausgerechnet die stärksten Passwörter wären

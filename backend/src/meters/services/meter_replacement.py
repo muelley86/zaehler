@@ -208,10 +208,15 @@ def _check_initial_readings(
 ) -> None:
     """Anfangsstaende nur fuer Register des neuen Zaehlers. Nach einem Wechsel auf
     Doppeltarif hat er andere als der alte; der Stand ginge sonst still verloren."""
-    defs = inherited_defs or registers_for(
-        measuring_point.type,
-        is_bidirectional=measuring_point.is_bidirectional,
-        has_dual_tariff=measuring_point.has_dual_tariff,
+    # Eine leere Liste (Heizung ohne aktives Register) ist eine Angabe, kein Fehlen.
+    defs = (
+        inherited_defs
+        if inherited_defs is not None
+        else registers_for(
+            measuring_point.type,
+            is_bidirectional=measuring_point.is_bidirectional,
+            has_dual_tariff=measuring_point.has_dual_tariff,
+        )
     )
     expected = {d.obis_code for d in defs}
     unknown = set(initial_readings) - expected

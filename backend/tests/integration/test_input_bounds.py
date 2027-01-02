@@ -135,3 +135,52 @@ def test_plausibilitaetswarnung_nennt_die_ortszeit(admin_client: TestClient) -> 
         )
         assert resp.status_code == status, resp.text
     assert "01.07.2026 00:30" in resp.json()["detail"]
+
+
+def test_unmoeglich_grosser_stand_beim_anlegen_und_tauschen_ergibt_422(
+    admin_client: TestClient,
+) -> None:
+    created = admin_client.post(
+        f"{B}/measuring-points",
+        json={
+            "name": "Z",
+            "type": "water",
+            "serial_number": "Z",
+            "installed_at": "2024-01-01",
+            "initial_values": {"water": "1e400"},
+        },
+    )
+    assert created.status_code == 422, created.text
+    mp = _water(admin_client)
+    for field in ("final_readings", "initial_readings"):
+        body: dict[str, Any] = {
+            "final_readings": {"water": "5"},
+            "initial_readings": {"water": "0"},
+            "removed_at": "2024-06-30",
+            "new_serial_number": "N",
+            "installed_at": "2024-06-30",
+        }
+        body[field] = {"water": "1e20"}
+        resp = admin_client.post(f"{B}/measuring-points/{mp['id']}/replace-meter", json=body)
+        assert resp.status_code == 422, resp.text
+
+
+def test_zaehlertausch_ohne_aktives_heizungsregister(admin_client: TestClient) -> None:
+    mp = _water(
+        admin_client,
+        type="heating",
+        heating_source="gas",
+        initial_values={},
+        registers=[{"label": "Heizung", "unit": "kWh", "accepts_deliveries": False}],
+    )
+    admin_client.patch(f"{B}/registers/{_register(mp)}", json={"is_active": False})
+    resp = admin_client.post(
+        f"{B}/measuring-points/{mp['id']}/replace-meter",
+        json={
+            "final_readings": {},
+            "removed_at": "2024-06-30",
+            "new_serial_number": "N",
+            "installed_at": "2024-06-30",
+        },
+    )
+    assert resp.status_code == 200, resp.text
