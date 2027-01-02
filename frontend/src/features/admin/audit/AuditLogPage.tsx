@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 
-import { EmptyState, LargeTitle, Section } from '@/components/ui';
+import { Button, EmptyState, LargeTitle, Section } from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
 import { formatDateDe } from '@/lib/format';
 import type { AuditLogRead } from '@/lib/types';
@@ -44,18 +44,47 @@ function actionTone(action: string): string {
   return 'bg-fill text-secondary';
 }
 
+/** Einträge je Anfrage; kommen weniger, war es der letzte Teil. */
+const PAGE_SIZE = 200;
+
+function fetchEntries(beforeId?: number): Promise<AuditLogRead[]> {
+  const before = beforeId === undefined ? '' : `&before_id=${beforeId}`;
+  return api.get<AuditLogRead[]>(`/audit-log?limit=${PAGE_SIZE}${before}`);
+}
+
 export function AuditLogPage() {
   const [rows, setRows] = useState<AuditLogRead[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState<string | null>(null);
 
   useEffect(() => {
-    api
-      .get<AuditLogRead[]>('/audit-log')
-      .then(setRows)
+    fetchEntries()
+      .then((first) => {
+        setRows(first);
+        setHasMore(first.length === PAGE_SIZE);
+      })
       .catch((err: unknown) => {
         setError(errorMessage(err, 'Daten konnten nicht geladen werden.'));
       });
   }, []);
+
+  async function loadOlder() {
+    const last = rows?.at(-1);
+    if (!last) return;
+    setLoadingMore(true);
+    setMoreError(null);
+    try {
+      const older = await fetchEntries(last.id);
+      setRows((prev) => [...(prev ?? []), ...older]);
+      setHasMore(older.length === PAGE_SIZE);
+    } catch (err) {
+      setMoreError(errorMessage(err, 'Ältere Einträge konnten nicht geladen werden.'));
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   const grouped = useMemo(() => {
     if (!rows) return [];
@@ -90,7 +119,12 @@ export function AuditLogPage() {
 
   return (
     <>
-      <LargeTitle title="Änderungsprotokoll" subtitle={`${rows.length} Einträge gesamt`} />
+      <LargeTitle
+        title="Änderungsprotokoll"
+        subtitle={
+          hasMore ? `Die letzten ${rows.length} Einträge` : `${rows.length} Einträge gesamt`
+        }
+      />
       {rows.length === 0 ? (
         <EmptyState title="Keine Einträge" />
       ) : (
@@ -132,6 +166,18 @@ export function AuditLogPage() {
               </ul>
             </Section>
           ))}
+          {moreError ? (
+            <p role="alert" className="text-center text-caption text-danger">
+              {moreError}
+            </p>
+          ) : null}
+          {hasMore ? (
+            <div className="flex justify-center">
+              <Button variant="bordered" onClick={() => void loadOlder()} disabled={loadingMore}>
+                {loadingMore ? 'Lade…' : 'Ältere Einträge laden'}
+              </Button>
+            </div>
+          ) : null}
         </div>
       )}
     </>

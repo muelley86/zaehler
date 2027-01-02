@@ -233,7 +233,7 @@ fachliche Ablauf steht in `docs/features.md`.
 
 ## Audit (Admin)
 
-- `GET /audit-log`
+- `GET /audit-log?limit=&before_id=` (neueste zuerst; `before_id` = letzte ID der vorigen Seite)
 
 ## Health
 
