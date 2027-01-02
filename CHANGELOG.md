@@ -10,6 +10,14 @@ Ab v1.0.0 wird dieses File **automatisch** von
 generiert. Manuelle Einträge bitte oberhalb der nächsten Tag-Zeile
 ergänzen, sonst werden sie beim nächsten Lauf überschrieben.
 
+## [2.102.5](https://github.com/muelley86/zaehler/compare/v2.102.4...v2.102.5) (2027-01-02)
+
+
+### Fehlerbehebungen
+
+* **frontend:** Suche vergrößert am iPhone nicht mehr die Seite ([eeae39e](https://github.com/muelley86/zaehler/commit/eeae39edf521af7d873508e2beb82a07780111e1))
+* **frontend:** Suche vergrößert am iPhone nicht mehr die Seite ([aebf324](https://github.com/muelley86/zaehler/commit/aebf324f621ac975cfc6163fb0302666d909cdb6))
+
 ## [2.102.4](https://github.com/muelley86/zaehler/compare/v2.102.3...v2.102.4) (2027-01-02)
 
 
