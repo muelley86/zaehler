@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { ADMIN_SECTIONS, sectionsFor } from './adminNav';
+import { ADMIN_SECTIONS, groupsFor, sectionsFor } from './adminNav';
 
 describe('sectionsFor', () => {
   it('zeigt Admins alle Bereiche', () => {
@@ -28,5 +28,23 @@ describe('sectionsFor', () => {
 
   it('führt keine Seite, die nur aus Platzhaltern besteht', () => {
     expect(ADMIN_SECTIONS.map((s) => s.to)).not.toContain('/admin/sessions');
+  });
+});
+
+describe('groupsFor', () => {
+  it('ordnet die Bereiche wie im Haus gebraucht, mit vollen Namen', () => {
+    const groups = groupsFor({ role: 'admin', can_billing: false });
+    expect(groups.map(({ label, items }) => [label, items.map((item) => item.label)])).toEqual([
+      ['Haus', ['Messstellen', 'Zählerstandorte', 'Hauptstandorte', 'Verrechnete Messstellen']],
+      ['Personen und Verträge', ['Eigentümer', 'Mieter', 'Lieferanten']],
+      ['Abrechnung', ['Abrechnungskreise']],
+      ['System', ['Benutzer', 'QR-Codes', 'Import', 'Änderungsprotokoll', 'Sicherung']],
+    ]);
+  });
+
+  it('lässt leere Gruppen weg', () => {
+    const groups = groupsFor({ role: 'reader', can_billing: true });
+    expect(groups.map((group) => group.label)).toEqual(['Abrechnung']);
+    expect(groupsFor({ role: 'reader', can_billing: false })).toEqual([]);
   });
 });

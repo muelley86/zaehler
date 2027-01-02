@@ -72,7 +72,7 @@ export function AuditLogPage() {
   if (error) {
     return (
       <>
-        <LargeTitle title="Audit-Log" />
+        <LargeTitle title="Änderungsprotokoll" />
         <div className="rounded-card border-hairline border-danger/40 bg-danger/10 p-3 text-danger">
           {error}
         </div>
@@ -82,7 +82,7 @@ export function AuditLogPage() {
   if (!rows) {
     return (
       <>
-        <LargeTitle title="Audit-Log" />
+        <LargeTitle title="Änderungsprotokoll" />
         <div className="text-tertiary">Lade…</div>
       </>
     );
@@ -90,7 +90,7 @@ export function AuditLogPage() {
 
   return (
     <>
-      <LargeTitle title="Audit-Log" subtitle={`${rows.length} Einträge gesamt`} />
+      <LargeTitle title="Änderungsprotokoll" subtitle={`${rows.length} Einträge gesamt`} />
       {rows.length === 0 ? (
         <EmptyState title="Keine Einträge" />
       ) : (

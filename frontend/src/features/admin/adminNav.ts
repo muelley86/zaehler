@@ -1,15 +1,9 @@
 /**
- * Single-Source-of-Truth fuer alle Admin-Sub-Routen.
+ * Alle Bereiche der Verwaltung, in Gruppen. Daraus entstehen das Untermenü ab 768 px
+ * ({@link AdminLayout}) und die Liste auf `/admin` ({@link AdminHubPage}).
  *
- * Wird verwendet von:
- *  - {@link AdminLayout} - rendert die Sub-Sidebar (Desktop) und den
- *    horizontalen Tab-Strip (Mobile).
- *  - {@link AdminHubPage} - rendert das Card-Grid auf /admin.
- *
- * Reihenfolge ist die Anzeige-Reihenfolge in beiden Sichten. Wer einen
- * neuen Admin-Bereich anlegt, ergaenzt hier einen Eintrag und legt unter
- * features/admin/<slug>/ die Page-Komponente an. App.tsx-Route nicht
- * vergessen.
+ * Die Reihenfolge ist die Anzeige-Reihenfolge. Ein neuer Bereich braucht hier einen Eintrag,
+ * eine Seite unter `features/admin/<slug>/` und eine Route in `App.tsx`.
  */
 
 import type { ReactNode } from 'react';
@@ -30,22 +24,16 @@ import {
 } from 'lucide-react';
 import { createElement } from 'react';
 
-export type AdminSectionColor = 'primary' | 'electricity' | 'water' | 'heating';
+export type AdminGroup = 'Haus' | 'Personen und Verträge' | 'Abrechnung' | 'System';
 
 export interface AdminNavItem {
-  /** Absoluter Pfad, immer ``/admin/...``. */
+  /** Absoluter Pfad, immer `/admin/...`. */
   to: string;
-  /** Anzeige-Label (Sidebar, Tab-Strip, Hub-Card). */
   label: string;
-  /** Optionales Kuerzel fuer den Tab-Strip auf schmalen Viewports. */
-  short?: string;
-  /** lucide-Icon (16-20 px). */
   icon: ReactNode;
-  /** Kurzbeschreibung fuer die Hub-Card. */
   description: string;
-  /** Farbton der Hub-Card-Icon-Box. */
-  color: AdminSectionColor;
-  /** Auch fuer Benutzer mit dem Merkmal ``can_billing`` sichtbar (sonst nur Admins). */
+  group: AdminGroup;
+  /** Auch für Benutzer mit dem Merkmal `can_billing` sichtbar (sonst nur Admins). */
   billing?: true;
 }
 
@@ -55,63 +43,56 @@ export const ADMIN_SECTIONS: AdminNavItem[] = [
     label: 'Messstellen',
     icon: createElement(Gauge, { size: 18 }),
     description: 'Zähler, Register, Tarife',
-    color: 'electricity',
+    group: 'Haus',
   },
   {
     to: '/admin/standorte',
     label: 'Zählerstandorte',
-    short: 'Zählerstand.',
     icon: createElement(MapPin, { size: 18 }),
     description: 'Adressen und Geo-Punkte',
-    color: 'water',
+    group: 'Haus',
   },
   {
     to: '/admin/hauptstandorte',
     label: 'Hauptstandorte',
-    short: 'Haupt.',
     icon: createElement(Building2, { size: 18 }),
     description: 'Fassen mehrere Zählerstandorte zusammen',
-    color: 'water',
-  },
-  {
-    to: '/admin/eigentuemer',
-    label: 'Eigentümer',
-    short: 'Eigt.',
-    icon: createElement(User, { size: 18 }),
-    description: 'Stammdaten und zugeordnete Messstellen',
-    color: 'primary',
-  },
-  {
-    to: '/admin/lieferanten',
-    label: 'Lieferanten',
-    short: 'Lief.',
-    icon: createElement(Handshake, { size: 18 }),
-    description: 'Stammdaten und zugeordnete Messstellen',
-    color: 'primary',
-  },
-  {
-    to: '/admin/mieter',
-    label: 'Mieter',
-    short: 'Miet.',
-    icon: createElement(KeyRound, { size: 18 }),
-    description: 'Stammdaten und zugeordnete Messstellen',
-    color: 'primary',
+    group: 'Haus',
   },
   {
     to: '/admin/verrechnung',
     label: 'Verrechnete Messstellen',
-    short: 'Verrechn.',
     icon: createElement(Sigma, { size: 18 }),
     description: 'Virtuelle Messstellen aus +/− Komponenten',
-    color: 'electricity',
+    group: 'Haus',
+  },
+  {
+    to: '/admin/eigentuemer',
+    label: 'Eigentümer',
+    icon: createElement(User, { size: 18 }),
+    description: 'Stammdaten und zugeordnete Messstellen',
+    group: 'Personen und Verträge',
+  },
+  {
+    to: '/admin/mieter',
+    label: 'Mieter',
+    icon: createElement(KeyRound, { size: 18 }),
+    description: 'Stammdaten und zugeordnete Messstellen',
+    group: 'Personen und Verträge',
+  },
+  {
+    to: '/admin/lieferanten',
+    label: 'Lieferanten',
+    icon: createElement(Handshake, { size: 18 }),
+    description: 'Stammdaten und zugeordnete Messstellen',
+    group: 'Personen und Verträge',
   },
   {
     to: '/admin/abrechnungskreise',
     label: 'Abrechnungskreise',
-    short: 'Abrechn.',
     icon: createElement(Receipt, { size: 18 }),
     description: 'Stromabrechnung: Kreise und abgerechnete Messstellen',
-    color: 'electricity',
+    group: 'Abrechnung',
     billing: true,
   },
   {
@@ -119,44 +100,55 @@ export const ADMIN_SECTIONS: AdminNavItem[] = [
     label: 'Benutzer',
     icon: createElement(Users, { size: 18 }),
     description: 'Konten, Rollen, Zugriffe',
-    color: 'primary',
+    group: 'System',
   },
   {
     to: '/admin/qr-codes',
     label: 'QR-Codes',
     icon: createElement(QrCode, { size: 18 }),
     description: 'Token-Vorrat und Druck',
-    color: 'primary',
+    group: 'System',
   },
   {
     to: '/admin/import',
     label: 'Import',
     icon: createElement(Upload, { size: 18 }),
     description: 'Historische Zählerstände aus Excel/CSV',
-    color: 'electricity',
+    group: 'System',
   },
   {
     to: '/admin/audit',
-    label: 'Audit',
+    label: 'Änderungsprotokoll',
     icon: createElement(ScrollText, { size: 18 }),
-    description: 'Änderungs-Log',
-    color: 'heating',
+    description: 'Wer wann was geändert hat',
+    group: 'System',
   },
   {
     to: '/admin/system',
-    label: 'System',
+    label: 'Sicherung',
     icon: createElement(Database, { size: 18 }),
     description: 'Backup und Wiederherstellung',
-    color: 'heating',
+    group: 'System',
   },
 ];
 
 /**
- * Sichtbare Bereiche fuer den angemeldeten Benutzer: Admins sehen alles, Benutzer mit dem Merkmal
- * ``can_billing`` nur die Abrechnung.
+ * Sichtbare Bereiche für den angemeldeten Benutzer: Admins sehen alles, Benutzer mit dem Merkmal
+ * `can_billing` nur die Abrechnung.
  */
 export function sectionsFor(me: { role: string; can_billing: boolean } | null): AdminNavItem[] {
   if (me?.role === 'admin') return ADMIN_SECTIONS;
   if (me?.can_billing) return ADMIN_SECTIONS.filter((s) => s.billing);
   return [];
+}
+
+/** Die sichtbaren Bereiche nach Gruppen; leere Gruppen fehlen. */
+export function groupsFor(
+  me: Parameters<typeof sectionsFor>[0],
+): { label: AdminGroup; items: AdminNavItem[] }[] {
+  const visible = sectionsFor(me);
+  return [...new Set(visible.map((section) => section.group))].map((label) => ({
+    label,
+    items: visible.filter((section) => section.group === label),
+  }));
 }

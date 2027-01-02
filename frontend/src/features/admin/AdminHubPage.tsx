@@ -1,22 +1,11 @@
 /**
- * Hub-Seite unter ``/admin``.
- *
- * Card-Grid mit allen Sektionen aus {@link ADMIN_SECTIONS}. Pro Card eine
- * farbige Icon-Box, Titel, Kurzbeschreibung und — wo sinnvoll — ein
- * Counter (Anzahl Datensaetze). Counter werden parallel ueber
- * ``Promise.allSettled`` geladen; faellt ein einzelner Endpoint aus,
- * blendet die jeweilige Card den Counter einfach aus, der Rest
- * funktioniert weiter.
- *
- * Audit / System zeigen keinen Counter:
- * Audit waere uninformativ ("200 Eintraege"), die anderen beiden sind in
- * PR 4 noch Skelette.
+ * `/admin`: alle Bereiche der Verwaltung in Gruppen, wo sinnvoll mit Anzahl. Fällt ein
+ * Endpunkt aus, fehlt nur dessen Anzahl.
  */
 
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router';
 
-import { LargeTitle } from '@/components/ui';
+import { LargeTitle, Row, RowGroup, Section } from '@/components/ui';
 import { api } from '@/lib/api';
 import type {
   LocationRead,
@@ -28,11 +17,10 @@ import type {
   SupplierRead,
   UserRead,
 } from '@/lib/types';
-import { cx } from '@/components/ui/cx';
 
 import { useAuth } from '@/features/auth/auth-context';
 
-import { sectionsFor, type AdminNavItem, type AdminSectionColor } from './adminNav';
+import { groupsFor } from './adminNav';
 
 interface Counts {
   '/admin/messstellen'?: number;
@@ -45,16 +33,8 @@ interface Counts {
   '/admin/qr-codes'?: number;
 }
 
-const COLOR_BG: Record<AdminSectionColor, string> = {
-  primary: 'bg-primary-soft text-primary-deep',
-  electricity: 'bg-electricity/15 text-electricity',
-  water: 'bg-water/15 text-water',
-  heating: 'bg-oil/15 text-oil',
-};
-
 export function AdminHubPage() {
   const { me } = useAuth();
-  const sichtbar = sectionsFor(me);
   const [counts, setCounts] = useState<Counts>({});
 
   useEffect(() => {
@@ -88,39 +68,25 @@ export function AdminHubPage() {
 
   return (
     <>
-      <LargeTitle title="Verwaltung" subtitle="Konten, Daten, System" />
-
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3" data-testid="admin-hub-grid">
-        {sichtbar.map((s) => (
-          <HubCard key={s.to} section={s} counter={counts[s.to as keyof Counts]} />
+      <LargeTitle title="Verwaltung" />
+      <div className="grid items-start gap-5 xl:grid-cols-2">
+        {groupsFor(me).map(({ label, items }) => (
+          <Section key={label} header={<h2>{label}</h2>}>
+            <RowGroup>
+              {items.map((section) => (
+                <Row
+                  key={section.to}
+                  to={section.to}
+                  icon={section.icon}
+                  label={section.label}
+                  sublabel={section.description}
+                  value={counts[section.to as keyof Counts]}
+                />
+              ))}
+            </RowGroup>
+          </Section>
         ))}
       </div>
     </>
-  );
-}
-
-function HubCard({ section, counter }: { section: AdminNavItem; counter: number | undefined }) {
-  return (
-    <Link
-      to={section.to}
-      data-testid={`admin-hub-card-${section.to}`}
-      className="group rounded-card border-hairline border-border bg-surface p-5 transition-colors hover:border-border-strong hover:bg-fill/50"
-    >
-      <div className="flex items-start justify-between">
-        <div
-          className={cx(
-            'flex h-10 w-10 items-center justify-center rounded-[10px]',
-            COLOR_BG[section.color],
-          )}
-        >
-          {section.icon}
-        </div>
-        {counter !== undefined ? (
-          <span className="num text-caption-bold text-tertiary">{counter}</span>
-        ) : null}
-      </div>
-      <div className="mt-3 text-headline tracking-tight text-label">{section.label}</div>
-      <div className="text-caption text-tertiary">{section.description}</div>
-    </Link>
   );
 }

@@ -1,11 +1,4 @@
-/**
- * Smoke-Tests fuer das AdminLayout.
- *
- * Wir validieren zwei Behauptungen:
- *  - Die Sub-Sidebar enthaelt alle 8 Admin-Sektionen plus den Übersicht-Eintrag.
- *  - Bei Aufruf von ``/admin/benutzer`` markiert react-router den korrekten
- *    NavLink mit ``aria-current="page"``.
- */
+/** Untermenü der Verwaltung: alle Bereiche, der aktive markiert. */
 
 import { describe, expect, it, vi } from 'vitest';
 
@@ -14,7 +7,7 @@ vi.mock('@/features/auth/auth-context', () => ({
   useAuth: () => ({ me: { id: 1, username: 'admin', role: 'admin', can_billing: false } }),
 }));
 import { Route, Routes } from 'react-router';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 
 import { renderWithRouter } from '@/tests/render';
 
@@ -42,7 +35,6 @@ describe('AdminLayout', () => {
     renderWithRouter(harness(), { initialEntries: ['/admin'] });
     const sidebar = screen.getByTestId('admin-sub-sidebar');
     expect(sidebar).toBeInTheDocument();
-    // Übersicht (Hub) + 8 Sektionen
     for (const s of ADMIN_SECTIONS) {
       expect(sidebar.querySelector(`a[href="${s.to}"]`)).not.toBeNull();
     }
@@ -62,19 +54,12 @@ describe('AdminLayout', () => {
     expect(screen.getByTestId('stub-messstellen')).toBeInTheDocument();
   });
 
-  it('holt den aktiven Eintrag ins Bild und scrollt dabei nur die Leiste', () => {
-    const offsetLeft = vi.spyOn(HTMLElement.prototype, 'offsetLeft', 'get').mockReturnValue(600);
-    const offsetWidth = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(80);
-    const clientWidth = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(390);
-    try {
-      renderWithRouter(harness(), { initialEntries: ['/admin/benutzer'] });
-      const strip = screen.getByTestId('admin-tab-strip');
-      expect(strip.scrollLeft).toBe(445); // 600 − (390 − 80) / 2
-      expect(strip.parentElement?.parentElement?.scrollLeft).toBe(0);
-    } finally {
-      offsetLeft.mockRestore();
-      offsetWidth.mockRestore();
-      clientWidth.mockRestore();
+  it('gliedert das Untermenü in Gruppen und hat keine Reiterleiste', () => {
+    renderWithRouter(harness(), { initialEntries: ['/admin'] });
+    const menus = screen.getAllByRole('navigation', { name: 'Verwaltung' });
+    expect(menus).toHaveLength(1);
+    for (const group of ['Haus', 'Personen und Verträge', 'Abrechnung', 'System']) {
+      expect(within(menus[0]!).getByText(group)).toBeInTheDocument();
     }
   });
 });

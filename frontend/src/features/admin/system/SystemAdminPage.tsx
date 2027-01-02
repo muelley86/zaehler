@@ -248,7 +248,7 @@ function ActionRow({ title, description, action }: ActionRowProps) {
 export function SystemAdminPage() {
   return (
     <>
-      <LargeTitle title="System & Backup" subtitle="Sichern und Wiederherstellen" />
+      <LargeTitle title="Sicherung" subtitle="Sichern und Wiederherstellen" />
 
       <Section header="Backup">
         <Card padded={false}>
