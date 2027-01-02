@@ -226,9 +226,13 @@ describe('ReportsPage — gespeicherte Auswertungen', () => {
         return HttpResponse.json({ ...SAVED, id: 2 }, { status: 201 });
       }),
     );
-    const prompt = vi.spyOn(window, 'prompt').mockReturnValue('Meine Auswertung');
     renderWithRouter(<ReportsPage />);
     fireEvent.click(await screen.findByRole('button', { name: /Speichern/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Auswertung speichern' });
+    fireEvent.change(within(dialog).getByLabelText('Name der Auswertung'), {
+      target: { value: 'Meine Auswertung' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Speichern' }));
     await waitFor(() => expect(body).not.toBeNull());
     expect(body).toMatchObject({
       name: 'Meine Auswertung',
@@ -236,7 +240,24 @@ describe('ReportsPage — gespeicherte Auswertungen', () => {
       from_date: null,
       to_date: null,
     });
-    prompt.mockRestore();
+  });
+
+  it('Löschen fragt nach und lädt die Liste neu', async () => {
+    mockEndpoints();
+    let deleted = false;
+    server.use(
+      http.get('/api/v1/report-configs', () => HttpResponse.json(deleted ? [] : [SAVED])),
+      http.delete(`/api/v1/report-configs/${SAVED.id}`, () => {
+        deleted = true;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    renderWithRouter(<ReportsPage />);
+    fireEvent.click(await screen.findByRole('button', { name: `„${SAVED.name}" löschen` }));
+    const dialog = await screen.findByRole('dialog', { name: 'Auswertung löschen?' });
+    expect(deleted).toBe(false);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Löschen' }));
+    expect(await screen.findByText(/Noch keine gespeicherten/)).toBeInTheDocument();
   });
 
   it('Erfasser sieht keinen Speichern-Button', async () => {

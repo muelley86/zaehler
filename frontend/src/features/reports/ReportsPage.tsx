@@ -15,14 +15,21 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { GlobalDateRange } from '@/components/GlobalDateRange';
-import { ChevronDown, Download, Loader2, Play, RotateCcw, Save } from 'lucide-react';
+import { Download, Loader2, Play, RotateCcw, Save } from 'lucide-react';
 
 import { useAuth } from '@/features/auth/auth-context';
-import { Button, MultiSelectDropdown, Pill, Section, Select, Switch } from '@/components/ui';
-import { cx } from '@/components/ui/cx';
+import {
+  Button,
+  MultiSelectDropdown,
+  Pill,
+  Section,
+  Select,
+  Switch,
+  askConfirm,
+  askText,
+} from '@/components/ui';
 import { api, errorMessage } from '@/lib/api';
-import { csvLine } from '@/lib/csv';
-import type { CsvCell } from '@/lib/csv';
+import { csvLine, downloadCsvFile } from '@/lib/csv';
 import { TYPE_LABELS } from '@/lib/meterLabels';
 import { useIsDesktop } from '@/lib/useMediaQuery';
 import { useFilterPrefs } from '@/features/prefs/filter-prefs-context';
@@ -37,6 +44,7 @@ import type {
   VirtualMeasuringPointRead,
 } from '@/lib/types';
 import { ComparePeriodFields, DATE_INPUT_CLASS } from './ComparePeriodFields';
+import { ReportFilterPanel } from './ReportFilterPanel';
 import { ReportResults } from './ReportResults';
 import { SavedReportsSection } from './SavedReportsSection';
 import {
@@ -46,8 +54,9 @@ import {
   buildAggregateQuery,
   comparisonCsvRows,
   diffRows,
-  displayGroupLabel,
+  mpOptions,
   mpSelectionKeys,
+  numOptions,
   periodLabel,
   resolveComparePeriod,
   resolvePeriod,
@@ -103,48 +112,12 @@ const DEFAULT_PERIOD_KIND: ReportPeriodKind = 'shared_range';
 const DEFAULT_COMPARE_KIND: CompareKind = 'previous_year';
 const XLSX_COMPARISON_HINT = 'Der Vergleich lässt sich nur als CSV exportieren.';
 
-interface NumOption {
-  id: number;
-  label: string;
-}
-
-interface MpOption {
-  value: MpSelectionKey;
-  label: string;
-}
-
-function numOptions(
-  points: MeasuringPointRead[],
-  pick: (p: MeasuringPointRead) => [number | null, string | null],
-): NumOption[] {
-  const map = new Map<number, string>();
-  for (const p of points) {
-    const [id, label] = pick(p);
-    if (id != null) map.set(id, label ?? String(id));
-  }
-  return [...map.entries()]
-    .map(([id, label]) => ({ id, label }))
-    .sort((a, b) => a.label.localeCompare(b.label));
-}
-
 /** Server-Export laden: `Content-Disposition: attachment` -> der Klick lädt
  * herunter, ohne die Seite zu verlassen. */
 function downloadFromServer(href: string): void {
   const a = document.createElement('a');
   a.href = href;
   a.click();
-}
-
-function downloadCsv(filename: string, rows: CsvCell[][]): void {
-  // Semikolon-Delimiter + UTF-8-BOM für deutsches Excel (sonst Umlaut-Müll).
-  const body = rows.map(csvLine).join('\n');
-  const blob = new Blob(['﻿' + body], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
 }
 
 export function ReportsPage() {
@@ -242,7 +215,6 @@ export function ReportsPage() {
     rememberFilters,
     TYPE_CODEC,
   );
-  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const [configs, setConfigs] = useState<ReportConfigRead[]>([]);
 
@@ -379,20 +351,10 @@ export function ReportsPage() {
     () => numOptions(points, (p) => [p.current_owner_id, p.current_owner_name]),
     [points],
   );
-  // Echte und verrechnete Messstellen gemischt, alphabetisch; verrechnete mit
-  // „(verrechnet)" wie in der Ergebnistabelle.
-  const measuringPointOptions = useMemo(() => {
-    const withLocation = (name: string, location: string | null): string =>
-      location ? `${name} · ${location}` : name;
-    const real = numOptions(points, (p) => [p.id, withLocation(p.name, p.location_name)]).map(
-      (o): MpOption => ({ value: `r:${o.id}`, label: o.label }),
-    );
-    const virtual = virtualPoints.map((v): MpOption => ({
-      value: `v:${v.id}`,
-      label: withLocation(displayGroupLabel(v.name, true), v.location_name),
-    }));
-    return [...real, ...virtual].sort((a, b) => a.label.localeCompare(b.label));
-  }, [points, virtualPoints]);
+  const measuringPointOptions = useMemo(
+    () => mpOptions(points, virtualPoints),
+    [points, virtualPoints],
+  );
   const measuringPointSelection = useMemo(
     () => mpSelectionKeys(measuringPointFilter, virtualPointFilter),
     [measuringPointFilter, virtualPointFilter],
@@ -456,11 +418,9 @@ export function ReportsPage() {
     ],
   );
 
-  const saveConfig = useCallback(() => {
-    const name = window.prompt('Name der Auswertung');
-    if (!name) return;
-    api
-      .post<ReportConfigRead>('/report-configs', {
+  const saveConfig = useCallback(async () => {
+    const saveAs = (name: string) =>
+      api.post<ReportConfigRead>('/report-configs', {
         name,
         dimension,
         granularity,
@@ -476,14 +436,15 @@ export function ReportsPage() {
           measuring_point_ids: [...measuringPointFilter],
           virtual_measuring_point_ids: [...virtualPointFilter],
         },
-      })
-      .then(() => {
-        setError(null);
-        loadConfigs();
-      })
-      .catch((err: unknown) => {
-        setError(errorMessage(err, 'Auswertung konnte nicht gespeichert werden.'));
       });
+    const name = await askText({
+      title: 'Auswertung speichern',
+      label: 'Name der Auswertung',
+      confirmLabel: 'Speichern',
+      run: async (value) => void (await saveAs(value)),
+      errorText: 'Auswertung konnte nicht gespeichert werden.',
+    });
+    if (name !== null) loadConfigs();
   }, [
     dimension,
     granularity,
@@ -501,17 +462,16 @@ export function ReportsPage() {
   ]);
 
   const deleteConfig = useCallback(
-    (c: ReportConfigRead) => {
-      if (!window.confirm(`Auswertung „${c.name}" löschen?`)) return;
-      api
-        .delete<void>(`/report-configs/${c.id}`)
-        .then(() => {
-          setError(null);
-          loadConfigs();
-        })
-        .catch((err: unknown) => {
-          setError(errorMessage(err, 'Löschen fehlgeschlagen.'));
-        });
+    async (c: ReportConfigRead) => {
+      const deleted = await askConfirm({
+        title: 'Auswertung löschen?',
+        text: `„${c.name}“ verschwindet für alle Benutzer.`,
+        confirmLabel: 'Löschen',
+        destructive: true,
+        run: () => api.delete<void>(`/report-configs/${c.id}`),
+        errorText: 'Löschen fehlgeschlagen.',
+      });
+      if (deleted) loadConfigs();
     },
     [loadConfigs],
   );
@@ -542,7 +502,8 @@ export function ReportsPage() {
 
   const exportComparisonCsv = useCallback(() => {
     if (!comparison || !comparisonPeriods) return;
-    downloadCsv('auswertung-vergleich.csv', comparisonCsvRows(comparison, comparisonPeriods));
+    const rows = comparisonCsvRows(comparison, comparisonPeriods);
+    downloadCsvFile('auswertung-vergleich.csv', rows.map(csvLine).join('\n'));
   }, [comparison, comparisonPeriods]);
 
   const exportCsv = useCallback(() => {
@@ -611,7 +572,7 @@ export function ReportsPage() {
         configs={configs}
         isAdmin={isAdmin}
         onLoad={loadConfig}
-        onDelete={deleteConfig}
+        onDelete={(config) => void deleteConfig(config)}
       />
 
       {shownError ? (
@@ -701,83 +662,56 @@ export function ReportsPage() {
         </div>
       </Section>
 
-      <Section header="Filter">
-        <button
-          type="button"
-          onClick={() => setFiltersOpen((v) => !v)}
-          aria-expanded={filtersOpen}
-          aria-controls="reports-filter-panel"
-          className="flex w-full items-center justify-between p-3 text-body-sm text-secondary"
-        >
-          <span className="flex items-center gap-2">
-            <span>Messstellen eingrenzen</span>
-            {activeFilterCount > 0 ? (
-              <span className="rounded-full bg-primary-soft px-2 py-0.5 text-caption font-semibold text-primary-deep">
-                {activeFilterCount} aktiv
-              </span>
-            ) : null}
-          </span>
-          <ChevronDown
-            size={16}
-            aria-hidden
-            className={cx('text-tertiary transition-transform', filtersOpen && 'rotate-180')}
+      <ReportFilterPanel activeCount={activeFilterCount}>
+        {measuringPointOptions.length > 0 ? (
+          <MultiSelectDropdown
+            label="Messstellen"
+            options={measuringPointOptions}
+            selected={measuringPointSelection}
+            onChange={setMeasuringPointSelection}
           />
-        </button>
-        {filtersOpen ? (
-          <div id="reports-filter-panel" className="space-y-3 border-t border-border p-3">
-            <div className="flex flex-wrap items-center gap-2">
-              {measuringPointOptions.length > 0 ? (
-                <MultiSelectDropdown
-                  label="Messstellen"
-                  options={measuringPointOptions}
-                  selected={measuringPointSelection}
-                  onChange={setMeasuringPointSelection}
-                />
-              ) : null}
-              {typeOptions.length > 0 ? (
-                <MultiSelectDropdown
-                  label="Zählerart"
-                  options={typeOptions.map((t) => ({ value: t, label: TYPE_LABELS[t] }))}
-                  selected={typeFilter}
-                  onChange={setTypeFilter}
-                />
-              ) : null}
-              {kostenstelleOptions.length > 0 ? (
-                <MultiSelectDropdown
-                  label="Kostenstelle"
-                  options={kostenstelleOptions.map((o) => ({ value: o.id, label: o.label }))}
-                  selected={kostenstelleFilter}
-                  onChange={setKostenstelleFilter}
-                />
-              ) : null}
-              {ownerOptions.length > 0 ? (
-                <MultiSelectDropdown
-                  label="Eigentümer"
-                  options={ownerOptions.map((o) => ({ value: o.id, label: o.label }))}
-                  selected={ownerFilter}
-                  onChange={setOwnerFilter}
-                />
-              ) : null}
-              {mainLocationOptions.length > 0 ? (
-                <MultiSelectDropdown
-                  label="Hauptstandort"
-                  options={mainLocationOptions.map((o) => ({ value: o.id, label: o.label }))}
-                  selected={mainLocationFilter}
-                  onChange={setMainLocationFilter}
-                />
-              ) : null}
-              {locationOptions.length > 0 ? (
-                <MultiSelectDropdown
-                  label="Standort"
-                  options={locationOptions.map((o) => ({ value: o.id, label: o.label }))}
-                  selected={locationFilter}
-                  onChange={setLocationFilter}
-                />
-              ) : null}
-            </div>
-          </div>
         ) : null}
-      </Section>
+        {typeOptions.length > 0 ? (
+          <MultiSelectDropdown
+            label="Zählerart"
+            options={typeOptions.map((t) => ({ value: t, label: TYPE_LABELS[t] }))}
+            selected={typeFilter}
+            onChange={setTypeFilter}
+          />
+        ) : null}
+        {kostenstelleOptions.length > 0 ? (
+          <MultiSelectDropdown
+            label="Kostenstelle"
+            options={kostenstelleOptions.map((o) => ({ value: o.id, label: o.label }))}
+            selected={kostenstelleFilter}
+            onChange={setKostenstelleFilter}
+          />
+        ) : null}
+        {ownerOptions.length > 0 ? (
+          <MultiSelectDropdown
+            label="Eigentümer"
+            options={ownerOptions.map((o) => ({ value: o.id, label: o.label }))}
+            selected={ownerFilter}
+            onChange={setOwnerFilter}
+          />
+        ) : null}
+        {mainLocationOptions.length > 0 ? (
+          <MultiSelectDropdown
+            label="Hauptstandort"
+            options={mainLocationOptions.map((o) => ({ value: o.id, label: o.label }))}
+            selected={mainLocationFilter}
+            onChange={setMainLocationFilter}
+          />
+        ) : null}
+        {locationOptions.length > 0 ? (
+          <MultiSelectDropdown
+            label="Standort"
+            options={locationOptions.map((o) => ({ value: o.id, label: o.label }))}
+            selected={locationFilter}
+            onChange={setLocationFilter}
+          />
+        ) : null}
+      </ReportFilterPanel>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-3">
@@ -832,7 +766,12 @@ export function ReportsPage() {
             XLSX
           </Button>
           {isAdmin ? (
-            <Button variant="tinted" size="sm" leftIcon={<Save size={16} />} onClick={saveConfig}>
+            <Button
+              variant="tinted"
+              size="sm"
+              leftIcon={<Save size={16} />}
+              onClick={() => void saveConfig()}
+            >
               Speichern
             </Button>
           ) : null}

@@ -13,12 +13,13 @@ import { useAuth } from '@/features/auth/auth-context';
 import { MeasuringPointNotes } from '@/features/measuring-point-notes/MeasuringPointNotes';
 import { PendingEntriesSection } from '@/features/offline/PendingEntriesSection';
 import { errorMessage } from '@/lib/api';
+import { downloadCsvFile } from '@/lib/csv';
 import { formatDe, todayIso } from '@/lib/format';
 import { canRecord } from '@/lib/permissions';
 import type { MeasuringPointRead } from '@/lib/types';
 import { useIsDesktop, useIsWide } from '@/lib/useMediaQuery';
 
-import { downloadCsvFile, entriesToCsv } from './entriesCsv';
+import { entriesToCsv } from './entriesCsv';
 import { EntryColumn } from './EntryColumn';
 import {
   buildRegisterIndex,

@@ -54,13 +54,3 @@ function toLine(item: EntryItem): string {
 export function entriesToCsv(items: readonly EntryItem[]): string {
   return [HEADER.join(';'), ...items.map(toLine)].join('\n');
 }
-
-export function downloadCsvFile(filename: string, csv: string): void {
-  // Die Bytefolge am Anfang sagt Excel, dass der Text UTF-8 ist.
-  const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
-}

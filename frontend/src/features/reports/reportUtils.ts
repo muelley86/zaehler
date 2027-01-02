@@ -9,11 +9,13 @@ import { shiftRangeByMonths } from '@/lib/dateRange';
 import { formatDateDe } from '@/lib/format';
 import { TYPE_LABELS } from '@/lib/meterLabels';
 import type {
+  MeasuringPointRead,
   MeterType,
   ReportDimension,
   ReportGranularity,
   ReportPeriodKind,
   ReportRow,
+  VirtualMeasuringPointRead,
 } from '@/lib/types';
 
 export const DIMENSION_LABELS: Record<ReportDimension, string> = {
@@ -382,4 +384,49 @@ export function runBlocker(g: RunGateInput): string | null {
     return 'Für Vorjahr/Vorperiode einen begrenzten Zeitraum wählen – oder Periode 2 benutzerdefiniert angeben.';
   }
   return null;
+}
+
+export interface NumOption {
+  id: number;
+  label: string;
+}
+
+export interface MpOption {
+  value: MpSelectionKey;
+  label: string;
+}
+
+/** Auswahl einer Dimension: nur, was an den Messstellen wirklich vorkommt. */
+export function numOptions(
+  points: MeasuringPointRead[],
+  pick: (p: MeasuringPointRead) => [number | null, string | null],
+): NumOption[] {
+  const map = new Map<number, string>();
+  for (const p of points) {
+    const [id, label] = pick(p);
+    if (id != null) map.set(id, label ?? String(id));
+  }
+  return [...map.entries()]
+    .map(([id, label]) => ({ id, label }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+}
+
+/**
+ * Echte und verrechnete Messstellen gemischt, alphabetisch; verrechnete mit
+ * „(verrechnet)“ wie in der Ergebnistabelle.
+ */
+export function mpOptions(
+  points: MeasuringPointRead[],
+  virtualPoints: VirtualMeasuringPointRead[],
+): MpOption[] {
+  const withLocation = (name: string, location: string | null): string =>
+    location ? `${name} · ${location}` : name;
+  const real = numOptions(points, (p) => [p.id, withLocation(p.name, p.location_name)]).map(
+    (o): MpOption => ({ value: `r:${o.id}`, label: o.label }),
+  );
+  const virtual = virtualPoints.map((v): MpOption => ({
+    value: `v:${v.id}`,
+    label: withLocation(displayGroupLabel(v.name, true), v.location_name),
+  }));
+  return [...real, ...virtual].sort((a, b) => a.label.localeCompare(b.label));
 }
