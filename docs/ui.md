@@ -14,7 +14,8 @@
   Fenster. Ohne Netz dient das Stammdaten-Abbild: Fällige und Rundgang gehen, Monatswerte fehlen. Scheitert
   `/dashboard` sonst oder gibt es kein Abbild, kommen die Messstellen aus `/measuring-points`, mit Meldung und
   „Erneut versuchen“. Speichern, „Rückgängig“, Synchronisieren sowie Ändern und Löschen unter „Erfassungen“
-  laden die Übersicht neu (`refreshOverview`).
+  laden die Übersicht neu (`refreshOverview`). Änderungen in der Verwaltung (Messstellen, Zähler, Standorte,
+  Stammdaten, Import) meldet `lib/api.ts` über `lib/writeEvents.ts`; welche Pfade zählen, steht in `overviewStore.ts`.
   - **Kopf** (`DueHeader.tsx`): „3 Zähler sind fällig“, höchstens drei Orte, „Rundgang starten“. Gezählt wird die
     gefilterte Auswahl, ein Zusatz sagt das; die Zahl in der Leiste bleibt ungefiltert. Läuft heute schon ein
     Rundgang, heißt der Knopf „Rundgang fortsetzen“, daneben „Neu starten“. Er ist das einzige Gelb im Inhalt.
@@ -321,6 +322,9 @@ Verbindlich für alle Ansichten. Farbwerte stehen nur in `frontend/src/styles/in
 - **Tabellen in der Verwaltung** erst ab `xl`; darunter Karten. Neben Haupt- und Untermenü bleiben
   bei 768 px nur rund 320 px Inhalt.
 - **Bedienflächen** auf dem Handy mindestens 40 px hoch. Icon-Knöpfe: `h-10 w-10 md:h-8 md:w-8`.
+- **Darstellungsfehler** fängt `components/ErrorBoundary.tsx` ab: einmal im Rahmen um die Seiten (Navigation bleibt,
+  ein Seitenwechsel versucht es neu), einmal in `main.tsx` um alles.
+- **Abrechnungsblatt:** behält sein A4-Maß und rollt auf schmalen Bildschirmen für sich; im Druck gilt das nicht.
 - **Meldungen** stehen dort, wo die Aktion ausgelöst wurde, nicht am Seitenanfang.
 - **Texte** deutsch und mit Umlauten, keine internen Kürzel. Englische Fehlertitel des Backends
   übersetzt `lib/problemTitles.ts`, Rollen `lib/roleLabels.ts`, das Audit-Log `auditLabels.ts`.
