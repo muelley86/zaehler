@@ -21,6 +21,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import * as overviewStore from '@/features/overview/overviewStore';
 import { renderWithRouter } from '@/tests/render';
 import { server } from '@/tests/server';
 import { api } from '@/lib/api';
@@ -173,6 +174,27 @@ describe('ReadingsListPage — Mehrfach-Löschen', () => {
     await waitFor(() => expect(bulkBody).not.toBeNull());
     expect(bulkBody).toEqual({ ids: [501] });
     expect(confirmSpy).toHaveBeenCalledOnce();
+  });
+
+  /** Die Zahl in der Leiste und die Übersicht kennen die Änderung sonst erst später. */
+  it('Löschen frischt die Übersicht auf, ein gescheitertes nicht', async () => {
+    const refreshOverview = vi.spyOn(overviewStore, 'refreshOverview').mockResolvedValue();
+    const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    _mockEndpoints([_reading(501, '120', '2025-05-01T12:00:00')]);
+    server.use(
+      http.post('/api/v1/readings/bulk-delete', () => HttpResponse.error(), { once: true }),
+    );
+    const user = userEvent.setup();
+    renderWithRouter(<ReadingsListPage />);
+    await enterSelectMode(user);
+    await user.click(await screen.findByRole('button', { name: 'Alle auswählen' }));
+    await user.click(screen.getByRole('button', { name: /Löschen \(1\)/ }));
+    await waitFor(() => expect(alert).toHaveBeenCalledTimes(1));
+    expect(refreshOverview).not.toHaveBeenCalled();
+
+    await user.click(await screen.findByRole('button', { name: /Löschen \(1\)/ }));
+    await waitFor(() => expect(refreshOverview).toHaveBeenCalledTimes(1));
+    expect(bulkBody).toEqual({ ids: [501] });
   });
 
   it('"Alle auswählen" sendet alle löschbaren IDs', async () => {
@@ -416,6 +438,19 @@ describe('ReadingsListPage — Nachladen, Filter und Bearbeiten', () => {
 
     await waitFor(() => expect(body).not.toBeNull());
     expect(body).toEqual({ note: 'x', acknowledge_warnings: false });
+  });
+
+  it('Ändern frischt die Übersicht auf', async () => {
+    const refreshOverview = vi.spyOn(overviewStore, 'refreshOverview').mockResolvedValue();
+    _recordEntries([_reading(501, '120', '2025-05-31T12:00:00Z')]);
+    server.use(http.patch('/api/v1/readings/501', () => HttpResponse.json({})));
+    const user = userEvent.setup();
+    renderWithRouter(<ReadingsListPage />);
+    await user.click(await screen.findByRole('button', { name: 'Bearbeiten' }));
+    expect(refreshOverview).not.toHaveBeenCalled();
+    await user.type(await screen.findByLabelText('Notiz'), 'x');
+    await user.click(screen.getByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expect(refreshOverview).toHaveBeenCalledTimes(1));
   });
 
   it('bleibt beim Speichern offen, damit ein Fehler sichtbar wird', async () => {

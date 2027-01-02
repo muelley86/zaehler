@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 
 import { useAuth } from '@/features/auth/auth-context';
+import { refreshOverview } from '@/features/overview/overviewStore';
 import { PhotoLightbox } from '@/features/readings/PhotoLightbox';
 import {
   Button,
@@ -413,7 +414,10 @@ export function ReadingsListPage() {
   ]);
 
   // Stabile Referenz für memoizierte Item-Komponenten.
-  const refresh = useCallback(() => setTick((t) => t + 1), []);
+  const refresh = useCallback(() => {
+    setTick((t) => t + 1);
+    void refreshOverview();
+  }, []);
 
   function reloadAll() {
     setPointsTick((t) => t + 1);
